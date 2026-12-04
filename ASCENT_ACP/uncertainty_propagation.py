@@ -183,6 +183,87 @@ def _pvec(P, keys):
     return np.array([P.get(k, np.nan) for k in keys])
 
 
+def _pen(d_um, d50, gsd, rho):
+    """Log-logistic impactor penetration (same form as sizebins)."""
+    sexp = np.log(5.25) / np.log(gsd)
+    return 1.0 / (1.0 + ((d_um * np.sqrt(rho)) / d50) ** sexp)
+
+
+def _map_psd_state(theta, dpg, raw_corr, pen_base, dpg_nominal, pen_params,
+                   lnd_sigma, n_scale):
+    """(dpg, dndlogdp) of the PSD at nuisance amplitudes ``theta``.
+
+    theta is in prior-sigma units, rows in cov_parts' D order: lnD shift,
+    concentration scale, then (when an impactor is configured) D50 x(1+0.1),
+    gsd x1.09, density +0.2 g cm-3 per sigma. theta = 0 returns exactly the
+    PSD the *_calculated products use (RI-remapped, impactor-weighted).
+    Impactor terms rescale the base weighting by the penetration ratio at
+    the nominal bin diameters, so they act multiplicatively on top of it.
+    """
+    theta = np.asarray(theta, float)
+    dnd = raw_corr * pen_base
+    if theta.size > 2:
+        d50, gsd, rho = pen_params
+        p0 = _pen(dpg_nominal, d50, gsd, rho)
+        p1 = _pen(dpg_nominal, d50 * max(1.0 + 0.1 * theta[2], 0.1),
+                  max(gsd * 1.09 ** theta[3], 1.01),
+                  max(rho + 0.2 * theta[4], 0.5))
+        dnd = dnd * np.divide(p1, p0, out=np.ones_like(p1), where=p0 > 0)
+    scale = max(1.0 + theta[1] * n_scale, 0.05)
+    return dpg * np.exp(theta[0] * lnd_sigma), dnd * scale
+
+
+def _iterated_map(y_of_theta, y_meas, N, n_theta, h=0.25, max_iter=8,
+                  tol=1e-3):
+    """MAP nuisance amplitudes under the FULL nonlinear forward model.
+
+    Minimizes (y_meas - y(theta))' N^-1 (y_meas - y(theta)) + theta'theta
+    (prior N(0, I)) by Gauss-Newton with central-difference Jacobians
+    (step h, in prior sigmas) and step-halving. The first iteration from
+    theta = 0 is the linear-Gaussian update the V6 files reported. Returns
+    (theta, Sigma_theta, n_iter) with Sigma_theta the Laplace posterior
+    covariance (I + J N^-1 J')^-1 at the solution.
+    """
+    Ninv = np.linalg.inv(N)
+    eye = np.eye(n_theta)
+
+    def jac(th):
+        rows = []
+        for k in range(n_theta):
+            e = np.zeros(n_theta)
+            e[k] = h
+            rows.append((y_of_theta(th + e) - y_of_theta(th - e)) / (2 * h))
+        return np.array(rows)                                  # K x n
+
+    def cost(th, y):
+        r = y_meas - y
+        return float(r @ Ninv @ r + th @ th)
+
+    theta = np.zeros(n_theta)
+    y = y_of_theta(theta)
+    c0 = cost(theta, y)
+    n_iter = 0
+    for n_iter in range(1, max_iter + 1):
+        J = jac(theta)
+        A = eye + J @ Ninv @ J.T
+        step = np.linalg.solve(A, J @ Ninv @ (y_meas - y) - theta)
+        lam = 1.0
+        for _ in range(6):
+            th_new = theta + lam * step
+            y_new = y_of_theta(th_new)
+            c_new = cost(th_new, y_new)
+            if c_new <= c0:
+                break
+            lam *= 0.5
+        else:
+            break  # no descent along the GN direction: at the optimum
+        theta, y, c0 = th_new, y_new, c_new
+        if np.max(np.abs(lam * step)) < tol:
+            break
+    J = jac(theta)
+    return theta, np.linalg.inv(eye + J @ Ninv @ J.T), n_iter
+
+
 def _window_uncertainty(item):
     """Compute all 1-sigma columns for one window. Never raises."""
     ts = item["ts"]
@@ -348,26 +429,40 @@ def _window_uncertainty_inner(it):
         # known-but-uncorrected shift as uncertainty.
         dPmat = np.stack([direct_secant(*p, *m)[0] for p, m in pairs])  # K x P
         K = D.shape[0]
-        M = np.linalg.inv(S + cov_yy)   # S = S_meas + D'D (6x6 data space)
-        r_hat = y_meas - y_of(dpg, dnd)
-        theta_hat = D @ M @ r_hat
-        Sig_theta = np.eye(K) - D @ M @ D.T
+        ## MAP nuisance amplitudes at the reported CRI under the full
+        ## nonlinear forward model (Gauss-Newton; the V6 files used only the
+        ## first, linear step theta = D (S + C_yy)^-1 r, whose linear
+        ## prediction y0 + D'theta did not equal the forward model of the
+        ## PSD those amplitudes describe: ~+2% UHSAS, ~+8% LAS on SEAC4RS).
+        ## Data-side covariance: measurement terms plus the CRI-posterior
+        ## spread, as in the linear update.
+        dpg_nom = dpg_all[fin]
+        pen_base = pen[fin]
+        pen_params = (it["d50"], it["gsd"], it["rho"])
+
+        def state(th):
+            return _map_psd_state(th, dpg, raw_fin_corr, pen_base, dpg_nom,
+                                  pen_params, lnd_sigma, n_scale)
+
+        def y_state(th):
+            return y_of(*state(th))
+
+        theta_hat, Sig_theta, _ = _iterated_map(
+            y_state, y_meas, S_meas + cov_yy, K)
         E2 = Sig_theta + np.outer(theta_hat, theta_hat)
         var_nuis = var_nuis + np.einsum("kp,kl,lp->p", dPmat, E2, dPmat)
         out["sizing_lnD_shift_unitless"] = float(theta_hat[0] * lnd_sigma)
-        ## MAP-fit PSD diagnostics: the nuisance-adjusted forward state at the
-        ## reported CRI. theta_hat is in 1-sigma units; row 1 of D is the
-        ## concentration-scale pattern (n_scale * y0), so the implied
-        ## multiplicative PSD factor is 1 + theta_hat[1]*n_scale. y_fit is the
-        ## first-order forward state at the MAP nuisances (all rows: lnD,
-        ## N-scale, impactor parameters) -- "the scattering the retrieval
-        ## actually attributes to the aerosol" given the PSD priors.
+        ## MAP-fit PSD diagnostics: one PSD state (the RI-remapped,
+        ## impactor-weighted PSD at the MAP lnD shift, concentration scale
+        ## and impactor parameters) forward-modeled at the reported CRI at
+        ## EVERY output wavelength -- "the optics the retrieval attributes to
+        ## the aerosol" given the PSD priors. Channels without a measurement
+        ## are predictions of that same state, not fits.
         out["psd_scale_factor_unitless"] = float(1.0 + theta_hat[1] * n_scale)
-        y_fit = y0 + D.T @ theta_hat
-        for i2, wv in enumerate(sca_w):
-            out[f"Sc{wv}_dry_fit"] = float(y_fit[i2])
-        for j2, wv in enumerate(abs_w):
-            out[f"Abs{wv}_fit"] = float(y_fit[len(sca_w) + j2])
+        c_fit = _coeffs(*state(theta_hat), rri, iri, wvls)
+        for wv in wvls:
+            out[f"Sc{wv}_dry_fit"] = float(c_fit[wv][0])
+            out[f"Abs{wv}_fit"] = float(c_fit[wv][1])
         # effective radius of the fit PSD: the (impactor-unweighted,
         # counts-conserving) sizing-remapped PSD at the reported CRI with
         # the MAP lnD shift applied; the N-scale factor cancels in the

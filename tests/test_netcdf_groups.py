@@ -147,6 +147,44 @@ def test_roundtrip_and_units(exported):
     assert 1.0 < np.nanmax(sca.values) < 1e3  # tens of Mm-1
 
 
+def test_sizer_flag_primary_only(exported):
+    o, *_ = exported
+    f = o["/windowed/observations"].to_dataset().psd_optical_sizer
+    assert f.encoding["dtype"] == np.int32  # xarray decodes the -1 fill to NaN
+    assert np.atleast_1d(f.attrs["flag_values"]).tolist() == [0]
+    assert f.attrs["flag_meanings"] == "primary_LAS"
+    vals = f.values[np.isfinite(f.values)]
+    assert vals.size > 0 and np.all(vals == 0)
+
+
+def test_sizer_flag_fallback_majority_rule(tmp_path):
+    from ASCENT_ACP import isara_bridge, sizebins
+    df, masks, res, grid, cfg = build_results()
+    cfg.psd.optical_instrument_tag = "LAS"
+    cfg.psd.fallback_instrument_tag = "UHSAS"
+    cfg.psd.fallback_caveat = "closure ~0.6"
+    frac = np.resize([0.0, 0.5, 0.51, 1.0, np.nan], len(res))
+    res["psd_fallback_mean"] = frac
+    path = netcdf_export.export(df, masks, res, grid, cfg, meta=None,
+                                path=tmp_path / "fb.nc")
+    o = xr.open_datatree(path)
+    f = o["/windowed/observations"].to_dataset().psd_optical_sizer
+    assert list(f.attrs["flag_values"]) == [0, 1]
+    assert f.attrs["flag_meanings"] == "primary_LAS fallback_UHSAS"
+    assert "UHSAS: closure ~0.6" in f.attrs["comment"]
+    g = flights.build(df, cfg)
+    centers = pd.DatetimeIndex(df.index.floor("60s") + pd.Timedelta(seconds=30))
+    exp = (pd.Series(sizebins.window_sizer_codes(frac), index=res.index)
+           .reindex(centers).to_numpy(float))
+    got = f.values[0][g.row_sec].astype(float)
+    assert np.array_equal(got, exp, equal_nan=True)
+    # the flag agrees with the per-window source the retrieval uses
+    for fr in [0.0, 0.5, 0.51, 1.0]:
+        code = sizebins.window_sizer_codes([fr])[0]
+        src = isara_bridge.window_psd_source({"psd_fallback_mean": fr})
+        assert (code == sizebins.SIZER_FALLBACK) == (src == "fallback")
+
+
 def test_row_qc_flag_bitmask(exported):
     o, *_ = exported
     obs = o["/observations"].to_dataset()

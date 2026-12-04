@@ -87,8 +87,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from . import families, flights, humidify, icartt_headers, varmap
-from . import results as results_mod, windows as windows_mod
+from . import families, flights, humidify, icartt_headers, sizebins, varmap
+from . import results as results_mod, uncertainty_models as um
+from . import windows as windows_mod
 from .windows import psd_col_name
 
 # Names of the root georeferencing coordinate variables; every (flight, time)
@@ -103,6 +104,19 @@ def wavelength_union(ch):
                    [*ch.dry_wvl_sca, *ch.dry_wvl_abs, *ch.wet_wvl_sca,
                     *(ch.val_wvl or [])]})
 
+
+CH_DRY_SCA, CH_ABS, CH_WET_SCA = 1, 2, 4
+
+
+def channel_measured_mask(ch, wvls):
+    """Per-wavelength bitmask of measured retrieval inputs (CH_* bits)."""
+    sca = {int(x) for x in ch.dry_wvl_sca}
+    ab = {int(x) for x in ch.dry_wvl_abs}
+    wet = {int(x) for x in ch.wet_wvl_sca}
+    return np.array([(CH_DRY_SCA if w in sca else 0) | (CH_ABS if w in ab else 0)
+                     | (CH_WET_SCA if w in wet else 0) for w in wvls], np.int32)
+
+
 _MM_PER_M = 1.0e6  # m-1 -> Mm-1 (ISARA outputs SI; the file convention is Mm-1)
 
 # Retr_PSD output keys that carry a wavelength, e.g. dry_cal_sca_coef_550_m-1
@@ -116,6 +130,24 @@ _STATE_RH_NOTE = {
     "wet": "humidified to the fixed wet-state RH (see wet_rh in config_json)",
     "amb": "humidified to the window-mean ambient RH (see rh_ambient)",
 }
+
+
+def _calc_psd_note(cfg):
+    """Which PSD the *_calculated products are forward-modeled on."""
+    steps = []
+    if cfg.isara.sizing_correction:
+        steps.append("the optical-sizer RI sizing remap at the reported CRI")
+    if cfg.psd.impactor_d50_aero_um > 0:
+        steps.append("impactor penetration weighting")
+    adj = (" after " + " and ".join(steps) + " only") if steps else " as archived"
+    return (
+        "forward model at the reported CRI on the window PSD (dndlogdp)"
+        + adj + "; the PSD is NOT adjusted by the concentration-scale or "
+        "lnD-shift nuisances the retrieval marginalizes over, so the dry "
+        "coefficients test PSD-vs-optics closure (see "
+        "scattering_dry_closure_ratio and psd_optical_sizer). The "
+        "coefficients the retrieval actually matched are scattering_dry_fit "
+        "/ absorption_dry_fit")
 
 # Row QC bitmask (native cadence), mirroring filtering.row_qc mask columns.
 _ROW_QC_BITS = [("cloudy", 1), ("inlet_bad", 2), ("low_signal", 4), ("low_ssa", 8)]
@@ -573,6 +605,19 @@ def _write_root(w, df, cfg, fgrid, meta):
                     + "; variables hold fill at wavelengths they do not cover. "
                     "Groups under /observations define their own wavelength "
                     "axes covering what each instrument family archives")})
+    w.raw_var("", "channel_measured", ("wavelength",),
+              channel_measured_mask(ch, wvls), dtype=np.int32, attrs={
+        "units": "1",
+        "long_name": ("which retrieval inputs are measured at each "
+                      "wavelength (bitmask; 0 = none, model output only)"),
+        "flag_masks": np.array([CH_DRY_SCA, CH_ABS, CH_WET_SCA], np.int32),
+        "flag_meanings": ("dry_scattering_measured absorption_measured "
+                          "humidified_scattering_target"),
+        "comment": ("the CRI retrieval and the *_fit PSD state are "
+                    "constrained only by flagged dry-scattering and "
+                    "absorption channels; *_calculated and *_fit values at "
+                    "unflagged wavelengths are predictions of the retrieved "
+                    "(spectrally flat) CRI and PSD")})
 
     # root georeferencing coordinates (1 Hz aircraft nav), referenced by the
     # CF "coordinates" attribute of every (flight, time) data variable
@@ -1111,6 +1156,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
     add_wvl(go, "scattering_dry_measured",
             {x: f"Sc{x}_dry_mean" for x in ch.dry_wvl_sca},
             {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+             "ancillary_variables": "channel_measured",
              "long_name": (f"window-mean dry ({cfg.psd.variant_name}) scattering "
                            f"coefficient, gamma-adjusted to "
                            f"{cfg.filters.dry_ref_rh:.0f}% RH where measured above it")})
@@ -1121,6 +1167,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
     add_wvl(go, "absorption_measured",
             {x: f"Abs{x}_mean" for x in ch.dry_wvl_abs},
             {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+             "ancillary_variables": "channel_measured",
              "long_name": "window-mean dry bulk absorption coefficient (PSAP)"})
     add_wvl(go, "absorption_measured_std",
             {x: f"Abs{x}_std" for x in ch.dry_wvl_abs},
@@ -1174,7 +1221,8 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
          f"bins came from the fallback instrument "
          f"({cfg.psd.fallback_instrument_tag or 'none configured'}) instead "
          f"of the primary ({cfg.psd.optical_instrument_tag}); windows above "
-         "0.5 use the fallback sizer's calibration RI and priors"),
+         "0.5 use the fallback sizer's calibration RI and priors (see "
+         "psd_optical_sizer)"),
         ("gamma550", "gamma_mean", "1", "window-mean scattering hygroscopic growth exponent"),
         ("f_rh_550", "fRH_mean", "1", "window-mean f(RH) 20->80% at 550 nm (LARGE)"),
         ("angstrom_exponent", "AE_mean", "1", "window-mean scattering Angstrom exponent 450-700 nm"),
@@ -1186,6 +1234,8 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
         if col in results_df:
             w.scatter2d(go, name, col_rows(col),
                         attrs={"units": units, "long_name": long_name, "cell_methods": cm})
+
+    _write_sizer_flag(w, go, results_df, cfg, win_idx, cm)
 
     psd_instr = "SMPS+" + cfg.psd.optical_instrument_tag + (
         f" (with {cfg.psd.fallback_instrument_tag} filling windows where the "
@@ -1222,11 +1272,14 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
          "weighted std under the chi2-wmean estimator; retrieval-spread "
          "proxy, not a full uncertainty)"),
         ("cri_min_chi2", "dry_CRI_min_chi2_unitless",
-         "minimum reduced chi^2 over the CRI grid (sigma: 20% scattering, "
-         "1 Mm-1 absorption; success requires <= 1)"),
+         "minimum reduced chi^2 over the CRI grid (sigma: "
+         f"{_cri_chi2_sigma_note(cfg)}; success requires <= 1)"),
         ("kappa_min_chi2", "kappa_min_chi2_unitless",
          "minimum reduced chi^2 over the kappa grid (sigma: 1% humidified "
-         "scattering; success requires <= 1)"),
+         "scattering"
+         + (" plus the nephelometer noise floor"
+            if cfg.isara.chi2_sigma in ("instrument", "instrument-cov") else "")
+         + "; success requires <= 1)"),
         ("kappa_std", "kappa_std_unitless",
          "posterior-weighted standard deviation of kappa over the grid "
          "(retrieval-spread proxy, not a full uncertainty)"),
@@ -1332,6 +1385,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
         is_coef = quant != "SSA"
         add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_calculated", col_by_wvl,
                 {"units": "Mm-1" if is_coef else "1", "cell_methods": cm,
+                 "ancillary_variables": "channel_measured",
                  "long_name": (f"MOPSMAP-calculated {_STATE_NAME[state]} "
                                f"{quant_name[quant]}"
                                + (" coefficient" if is_coef else "")
@@ -1339,7 +1393,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
                                + (" and kappa" if state != "dry" else "")),
                  "comment": (f"{_STATE_RH_NOTE[state]}; values only at wavelengths "
                              f"ISARA computed ({sorted(col_by_wvl)} nm), fill "
-                             "elsewhere"
+                             "elsewhere; " + _calc_psd_note(cfg)
                              + ("; humidified absorption is model-derived "
                                 "(absorption is only measured dry)"
                                 if state != "dry" and quant == "abs_coef" else ""))},
@@ -1381,6 +1435,99 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
     w.group_attrs(gp, {"kappa_objective": kappa_objective})
 
 
+def _psd_prior_note(cfg):
+    """PSD nuisance priors per optical sizer, as actually used per window."""
+    isa, p = cfg.isara, cfg.psd
+    lnd = isa.sizing_residual_lnd if isa.sizing_correction else um.OPC_DLND
+    note = (f"{p.optical_instrument_tag} windows: n_scale_sigma="
+            f"{isa.n_scale_sigma:g}, lnD sigma={lnd:g}")
+    if p.fallback_instrument_tag:
+        lnd_fb = (isa.fallback_sizing_residual_lnd if isa.sizing_correction
+                  else um.OPC_DLND)
+        note += (f"; {p.fallback_instrument_tag} (fallback) windows: "
+                 f"n_scale_sigma={isa.fallback_n_scale_sigma:g}, lnD "
+                 f"sigma={lnd_fb:g}; see /windowed/observations/"
+                 "psd_optical_sizer")
+    return note
+
+
+def _cri_chi2_sigma_note(cfg):
+    """What the CRI-stage chi^2 is normalized by, per isara.chi2_sigma."""
+    mode = cfg.isara.chi2_sigma
+    if mode == "instrument-cov":
+        return ("full observation+model covariance: nephelometer and PSAP "
+                "instrument models evaluated on the measured window means, "
+                "plus the correlated PSD diameter-scale, concentration-scale "
+                "and impactor-parameter nuisances (" + _psd_prior_note(cfg)
+                + "), so residuals along those directions are marginalized")
+    if mode == "instrument":
+        return ("diagonal nephelometer and PSAP instrument models evaluated "
+                "on the measured window means (no PSD/model nuisance terms)")
+    return "20% scattering, 1 Mm-1 absorption"
+
+
+def _flag_word(tag):
+    """CF flag_meanings token: blank-free, word characters only."""
+    return re.sub(r"\W+", "_", str(tag)).strip("_") or "unknown"
+
+
+def _write_sizer_flag(w, go, results_df, cfg, win_idx, cm):
+    """/windowed/observations/psd_optical_sizer: which optical sizer fed the
+    window's PSD (and therefore whose calibration RI, sizing correction and
+    nuisance priors the retrieval used), by the retrieval's own majority
+    rule. Written for every campaign; all windows are primary when no
+    fallback sizer is configured."""
+    p = cfg.psd
+    if "psd_fallback_mean" in results_df:
+        frac = results_df["psd_fallback_mean"].to_numpy(float)
+    else:
+        frac = np.zeros(len(results_df))
+    codes = sizebins.window_sizer_codes(frac)
+    primary = _flag_word(p.optical_instrument_tag)
+    values = [sizebins.SIZER_PRIMARY]
+    meanings = [f"primary_{primary}"]
+    if p.fallback_instrument_tag:
+        values.append(sizebins.SIZER_FALLBACK)
+        meanings.append(f"fallback_{_flag_word(p.fallback_instrument_tag)}")
+    isa = cfg.isara
+    lnd = (isa.sizing_residual_lnd if isa.sizing_correction else um.OPC_DLND)
+    lnd_fb = (isa.fallback_sizing_residual_lnd if isa.sizing_correction
+              else um.OPC_DLND)
+    comment = (
+        f"{sizebins.SIZER_PRIMARY} = {p.optical_instrument_tag} (calibration "
+        f"RI {p.optical_cal_ri:g} at {p.optical_lambda_nm:g} nm; PSD nuisance "
+        f"priors lnD sigma {lnd:g}, concentration-scale sigma "
+        f"{isa.n_scale_sigma:g})")
+    if p.fallback_instrument_tag:
+        comment += (
+            f"; {sizebins.SIZER_FALLBACK} = {p.fallback_instrument_tag} "
+            f"(calibration RI {p.fallback_cal_ri:g} at "
+            f"{p.fallback_lambda_nm:g} nm; priors lnD sigma {lnd_fb:g}, "
+            f"concentration-scale sigma {isa.fallback_n_scale_sigma:g}). "
+            "A window is flagged fallback when more than "
+            f"{sizebins.FALLBACK_MAJORITY:g} of its QC-valid seconds took "
+            "their optical-sizer bins from the fallback instrument (see "
+            "psd_optical_fallback_fraction for the exact share)")
+    comment += (". The two sizers can carry different PSD-amplitude biases, "
+                "so compare *_calculated vs measured optical closure "
+                "separately for each flag value")
+    caveats = [f"{p.optical_instrument_tag}: {p.optical_caveat}"
+               if p.optical_caveat else "",
+               f"{p.fallback_instrument_tag}: {p.fallback_caveat}"
+               if p.fallback_instrument_tag and p.fallback_caveat else ""]
+    caveats = [c for c in caveats if c]
+    if caveats:
+        comment += ". Known caveats: " + " | ".join(caveats)
+    w.scatter2d(go, "psd_optical_sizer", _broadcast(codes, win_idx),
+                dtype=np.int32, fill=-1, attrs={
+        "units": "1", "cell_methods": cm,
+        "long_name": ("optical particle sizer that supplied the window's "
+                      "retrieval PSD above the SMPS hand-off"),
+        "flag_values": np.array(values, np.int32),
+        "flag_meanings": " ".join(meanings),
+        "comment": comment})
+
+
 def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
     """/windowed_uncertainty: 1-sigma uncertainties mirroring /windowed.
 
@@ -1399,10 +1546,11 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
             "1-sigma uncertainties for the like-named variables under "
             "/windowed. Noise term: chi2-wmean posterior over the CRI grid "
             "(instrument sigma models) through product Jacobians; correlated "
-            "nuisances (PSD diameter scale 0.10 lnD, PSD concentration "
+            "nuisances (PSD diameter scale, PSD concentration "
             "scale, impactor D50/steepness/density, nephelometer and PSAP "
             "common-mode calibration terms) via the ensemble-gain "
-            "linearization; quadrature total. v1 simplifications: kappa "
+            "linearization (PSD priors per sizer: " + _psd_prior_note(cfg)
+            + "); quadrature total. v1 simplifications: kappa "
             "sigma is the grid-posterior std only (PSD-side nuisances "
             "largely cancel in the wet/dry ratio and are not propagated "
             "into kappa); nuisances treated independent; sigma models "
@@ -1445,9 +1593,10 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
                     (col_rows(c) for c in psd_cols), "dp_mid", attrs={
             "units": "cm-3", "cell_methods": cm,
             "long_name": sig + "the window-mean dN/dlogDp (per-bin diagonal "
-            "term: Poisson + relative; the correlated 0.10 lnD diameter-"
-            "scale term is NOT representable per bin and is instead "
-            "propagated into the retrieval uncertainties)"})
+            "term: Poisson + relative; the correlated diameter-scale and "
+            "concentration-scale terms are NOT representable per bin and "
+            "are instead propagated into the retrieval uncertainties)",
+            "comment": "correlated PSD priors: " + _psd_prior_note(cfg)})
 
     for var, col, long_name in [
         ("refractive_index_real", "dry_RRI_unitless",
@@ -1467,10 +1616,15 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
          "(correlations between wavelengths included)"),
         ("sizing_scale_shift", "sizing_lnD_shift_unitless",
          "posterior-mean log-diameter scale shift of the PSD inferred from "
-         "the fit residual (diagnostic of the correlated LAS sizing "
-         "nuisance; positive = the fit prefers larger true sizes than the "
-         "AmmSO4-calibrated labels; PSDs and products are NOT corrected by "
-         "this shift — it is counted as uncertainty)"),
+         "the fit residual (diagnostic of the correlated optical-sizer "
+         "sizing nuisance; positive = the fit prefers larger true sizes "
+         "than the sizer's bin diameters"
+         + (" after the RI sizing remap at the reported CRI"
+            if cfg.isara.sizing_correction else
+            " (calibration-RI labels)")
+         + "; the sizer and its calibration RI are given by "
+         "/windowed/observations/psd_optical_sizer; PSDs and products are "
+         "NOT corrected by this shift, it is counted as uncertainty)"),
         ("angstrom_exponent_ambient_calculated", "amb_AE_unitless",
          sig + "the ambient calculated 450-700 nm scattering Angstrom exponent "
          "(correlations between wavelengths included)"),
@@ -1485,17 +1639,24 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
     # nuisance-MAP solve)
     grt = "/windowed/retrievals"
     fit_note = (
-        "first-order forward state at the MAP nuisance amplitudes: the "
-        "measured PSD adjusted by the concentration-scale factor "
-        "(psd_scale_factor_fit), the lnD shift (/windowed_uncertainty/"
-        "retrievals/sizing_scale_shift) and the impactor-parameter terms, "
-        "each conditioned on the fit residual under its prior "
-        f"(n_scale_sigma={cfg.isara.n_scale_sigma:g}, "
-        f"lnD sigma={cfg.isara.sizing_residual_lnd if cfg.isara.sizing_correction else 0.10:g}). "
-        "This is the coefficient the retrieval attributes to the aerosol; "
-        "its residual vs the measured coefficient should be at instrument "
-        "level when the nuisance model is adequate. The archived dndlogdp "
-        "is NOT modified.")
+        "forward model (reported CRI) of ONE fitted PSD state: the PSD used "
+        "for the *_calculated products, adjusted by the MAP concentration-"
+        "scale factor (psd_scale_factor_fit), lnD shift (/windowed_"
+        "uncertainty/retrievals/sizing_scale_shift) and impactor-parameter "
+        "terms. The amplitudes minimize the measured-minus-modeled misfit "
+        "under the measurement covariance plus their Gaussian priors ("
+        + _psd_prior_note(cfg) + "), solved with the full nonlinear forward "
+        "model (Gauss-Newton). Constrained by data only at the channels "
+        "flagged in /channel_measured; values at other wavelengths are "
+        "predictions of the same state, not fits (fill where the "
+        "uncertainty stage did not compute them). The priors shrink each "
+        "amplitude toward zero, and the nuisance set (overall size shift, "
+        "concentration scale, impactor) cannot reproduce spectral-shape "
+        "errors, so residuals vs the measured coefficients of up to about "
+        "1-sigma of the nephelometer are expected and, being systematic "
+        "within a campaign, cannot be attributed to PSD shape vs "
+        "nephelometer spectral calibration (or the spectrally flat CRI "
+        "assumption). The archived dndlogdp is NOT modified.")
     if "reff_fit_um" in unc_df:
         w.scatter2d(grt, "effective_radius_fit", col_rows("reff_fit_um"),
                     attrs={
@@ -1516,15 +1677,15 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
             "units": "1", "cell_methods": cm,
             "long_name": ("MAP multiplicative concentration-scale factor of "
                           "the PSD inferred from the fit residual"),
-            "comment": ("1 + theta*sigma_N with prior sigma_N = "
-                        f"{cfg.isara.n_scale_sigma:g} (isara.n_scale_sigma); "
+            "comment": ("1 + theta*sigma_N with the sizer-specific prior "
+                        "sigma_N (" + _psd_prior_note(cfg) + "); "
                         "values below 1 mean the sizer counts more particles "
                         "than the optical closure supports (and vice versa). "
                         "Diagnostic only -- the archived PSD is not rescaled.")})
     for name, col_by_wvl, quant in [
-            ("scattering_dry_fit", {x: f"Sc{x}_dry_fit" for x in ch.dry_wvl_sca},
+            ("scattering_dry_fit", {x: f"Sc{x}_dry_fit" for x in wvls},
              "scattering"),
-            ("absorption_dry_fit", {x: f"Abs{x}_fit" for x in ch.dry_wvl_abs},
+            ("absorption_dry_fit", {x: f"Abs{x}_fit" for x in wvls},
              "absorption")]:
         if any(c in unc_df for c in col_by_wvl.values()):
             w.scatter3d(grt, name,
@@ -1535,7 +1696,8 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
                 "long_name": (f"forward-modeled dry {quant} coefficient at "
                               "the retrieved CRI and the MAP-adjusted (fit) "
                               "PSD"),
-                "comment": fit_note})
+                "comment": fit_note,
+                "ancillary_variables": "channel_measured"})
 
     if "uncertainty_flag" in unc_df:
         vals = _broadcast(unc_df["uncertainty_flag"].to_numpy(float), win_idx)

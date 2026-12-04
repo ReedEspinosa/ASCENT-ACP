@@ -56,10 +56,11 @@
   "impactor_d50_aero_um": 1.0,
   "impactor_gsd": 1.15,
   "impactor_rho_gcm3": 1.77,
-  "optical_cal_ri": 1.58
+  "optical_cal_ri": 1.58,
+  "optical_caveat": "LAS dN/dlogDp falls 3-10x below the UHSAS and APS above ~0.3-0.45 um (non-physical step between the 398 and 447 nm bins), giving a dry-scattering closure (calculated/measured, 550 nm) of ~0.6 on every flight; the fit compensates with a uniform lnD shift and concentration scale, a stand-in for a size-dependent loss (2026-12-02 analysis)."
  },
  "output": {
-  "version": "V6"
+  "version": "V7"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",

@@ -184,6 +184,23 @@ forward evaluations):
    nuisance model is adequate (SEAC4RS LAS 2-flight: raw closure 0.60 ->
    fit 0.98, decomposed as scale 1.14 x lnD +0.11). The archived
    dndlogdp is never modified.
+5. **Nonlinear fit state (V7, 2026-12-03):** the linear step above is
+   only the first Gauss-Newton iteration. y0 + D' theta_hat is not the
+   forward model of the PSD that theta_hat describes (scattering is
+   convex in lnD and the scale and shift terms multiply): on SEAC4RS the
+   adjusted PSD scattered ~2% (UHSAS) to ~8% (LAS) more than the linear
+   prediction. V7 minimizes
+   (y_meas - y(theta))' (S_meas + Cov_yy)^-1 (y_meas - y(theta)) + theta'theta
+   with the full forward model (central-difference Jacobians, step
+   halving; `uncertainty_propagation._iterated_map`) and reports
+   `*_dry_fit` as Mie on that one PSD state at every output wavelength
+   (`/channel_measured` marks which channels constrain it). Sigma_theta
+   in item 2 becomes the Laplace covariance (I + J N^-1 J')^-1 at the
+   solution. SEAC4RS check (300 windows): scattering closure unchanged
+   (fit/meas 0.93-1.04), LAS lnD shift 0.109 -> 0.090, nuisance sigma of
+   calculated 550 nm scattering -17% (LAS) / +4% (UHSAS). The CRI-stage
+   marginalization (S = S_meas + D'D, D at reference CRI 1.52/0.005) is
+   still linear in theta; D varies < 2.5% across the RRI grid.
 
 Documented v1 simplifications: kappa sigma is the grid-posterior std
 only (PSD nuisances cancel in the wet/dry ratio — an assumption under

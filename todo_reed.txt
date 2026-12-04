@@ -463,3 +463,58 @@ GENERAL
   never configured for SEAC4RS); workaround is a second plain
   invocation. Consider an align-skip config flag or lazy checkpoint
   re-evaluation.
+- CONSIDER (discussed 2026-12-02, deferred: PSD error modes look
+  campaign-specific and the code should stay generic): add a
+  size-dependent counting-efficiency nuisance (e.g. a slope of ln N vs
+  ln D above the SMPS hand-off) to the PSD nuisance set. The current
+  lnD-shift + concentration-scale pair cannot tilt the scattering
+  spectrum without a large amplitude change (UHSAS: lnD 1-sigma gives
+  +18/+20/+23% at 450/550/700), so spectral-shape errors survive the fit
+  almost untouched (SEAC4RS UHSAS windows: fit/meas 0.93 at 450, 1.03 at
+  700, fit AE -0.25 vs neph; removing it would cost ~24 in prior chi^2 vs
+  ~2 for leaving it). Same term would represent the SEAC4RS LAS loss above
+  ~0.3-0.45 um better than the uniform +0.11 lnD shift it gets now.
+- CONSIDER (2026-12-02): SPECTRALLY FLAT CRI is a likely generic error
+  source. Across every V6 campaign/sizer the fit under-predicts 450 nm
+  scattering (fit/meas 0.90-0.99, median ~0.95) while 550 sits at ~0.99;
+  an RRI dispersion of ~0.005-0.01 between 450 and 550 nm (plausible for
+  organics/BrC) would add a few % at 450. Option: one RRI-slope parameter
+  (grid becomes 3-D or a marginalized nuisance). Competing explanation:
+  nephelometer 450 nm calibration/truncation (SEAC4RS sub vs total neph
+  differ by ~9%).
+- CONSIDER (2026-12-02): set the PSD nuisance prior widths empirically
+  across campaigns (spread of the MAP theta vs its prior), rather than
+  per-campaign tuning; only add a new generic nuisance (sizer
+  counting-efficiency slope, RRI slope) if its MAP is nonzero across
+  several campaigns. V6 fit/meas at 450/550/700 and fit AE residual:
+  ACTIVATE20 0.95/1.01/1.05 -0.21; ACTIVATE21 0.99/1.01/0.95 +0.08;
+  ACTIVATE22 0.98/1.01/0.95 +0.06; DAQ13CA 0.91/0.94/0.96 -0.14;
+  DAQ13TX 0.90/0.99/0.96 -0.15; DAQ14 0.93/0.95/0.96 -0.07;
+  SEAC4RS-LAS 0.96/0.99/0.99 -0.06; SEAC4RS-UHSAS 0.93/0.99/1.03 -0.25.
+- CONSIDER (2026-12-02): pool the PSD nuisances per flight x sizer
+  (theta_window = theta_flight + small delta). On SEAC4RS 91% of the
+  log-closure variance is flight x sizer. Hierarchical Gauss-Newton with
+  block-arrow normal equations (eliminate per-window CRI/delta, 5x5
+  flight system). Caveat: pooling constrains within-flight RRI variation,
+  not the flight-mean RRI, which stays degenerate with the flight lnD
+  shift. V6 SEAC4RS theta statistics (2026-12-03): between-flight share
+  of theta_lnD variance 61% UHSAS / 41% LAS; the within-flight part is
+  NOT white (autocorr 0.77 at 1 min, 0.51 at 5 min, 0.33 at 10 min,
+  ~0 by 40 min for UHSAS; LAS ~0.15 by 10 min) and tracks altitude
+  (r = 0.51 / 0.37), i.e. the profile / air-mass timescale. So pool at
+  flight x sizer level (optionally + a generic ln(pressure) term), NOT a
+  short-timescale smoother, which would absorb real aerosol (RRI) change.
+  -> Draft design: NUISANCE_POOLING_PLAN.md (2026-12-03, for review).
+- CHECK at V7 (2026-12-03): with the nonlinear fit state, SEAC4RS LAS
+  windows over-predict absorption (fit/meas 1.18 at 470, 1.15 at 532;
+  V6 linear values were ~1.05 but were not the forward model of any PSD).
+  Scattering still closes (0.96-1.00). Per window this is noise: the IRI
+  that would close absorption on the fitted PSD is 14% lower (median), but
+  that is only 0.23 sigma_IRI (IRI 1-sigma ~61% relative; absorption
+  sigma ~55%). It is systematic, though: same sign in 99% of 150 LAS
+  windows (mean z 0.32 +/- 0.02); UHSAS windows show none (-4%, z -0.08,
+  31% positive). This is an internal-consistency gap, not a measured IRI
+  bias. Candidates: the linear nuisance marginalization in the CRI stage,
+  or the uniform lnD-shift + N-scale being the wrong shape for the LAS
+  size-dependent loss (it inflates volume, hence absorption, more than a
+  correct shape would). Compare LAS vs UHSAS IRI on overlap after V7.

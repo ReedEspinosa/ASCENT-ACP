@@ -104,6 +104,27 @@ def apply_optical_fallback(df, grid, psd_cfg):
     return out, fallback_rows
 
 
+# A window whose QC-valid seconds are more than this fraction fallback rows
+# is treated as a fallback-sizer window (calibration RI, sizing correction
+# and nuisance priors of the fallback instrument).
+FALLBACK_MAJORITY = 0.5
+
+SIZER_PRIMARY = 0
+SIZER_FALLBACK = 1
+
+
+def window_sizer_codes(fallback_fraction):
+    """Per-window optical-sizer code from the windowed fallback fraction.
+
+    SIZER_PRIMARY / SIZER_FALLBACK by the same majority rule the retrieval
+    uses (``isara_bridge.window_psd_source``); NaN fractions (no QC-valid
+    seconds) stay NaN so the export writes fill there.
+    """
+    frac = np.asarray(fallback_fraction, float)
+    codes = np.where(frac > FALLBACK_MAJORITY, SIZER_FALLBACK, SIZER_PRIMARY)
+    return np.where(np.isfinite(frac), codes, np.nan)
+
+
 def build_grid(df, psd_cfg):
     """Concatenate SMPS and LAS bins (ascending) and truncate to the variant cut.
 

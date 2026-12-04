@@ -184,6 +184,12 @@ class PSDConfig:
     fallback_bins_csv: str = ""
     fallback_cal_ri: float = 1.58
     fallback_lambda_nm: float = 633.0
+    # Free-text, campaign-specific caveats on each optical sizer (known
+    # closure biases etc.), written into the comment of the windowed
+    # psd_optical_sizer flag so users can see why one sizer's windows may
+    # deserve less trust. "" = no caveat.
+    optical_caveat: str = ""
+    fallback_caveat: str = ""
     # Hand-off diameter when the SMPS and LAS bin ranges overlap (0 = the
     # instruments must not overlap, the ACTIVATE case). SMPS bins with
     # center <= stitch and LAS bins with center > stitch are kept.

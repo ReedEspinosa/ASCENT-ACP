@@ -1,6 +1,44 @@
-# ASCENT-ACP netCDF Output v2–v6 + Single-Pass Driver — Design Spec
+# ASCENT-ACP netCDF Output v2–v7 + Single-Pass Driver — Design Spec
 
-Status: **implemented (v6, 2026-09-08)**.
+Status: **implemented (v7, 2026-12-03)**.
+
+## v7 addendum (2026-12-03) — optical-sizer flag, nonlinear fit state, metadata fixes
+
+Prompted by the SEAC4RS closure review (Qian Tan): the "calculated vs
+measured" scatter splits by optical sizer (LAS-fallback windows ~0.6, UHSAS
+windows drifting 0.8 -> 1.5 by flight).
+- **`/windowed/observations/psd_optical_sizer`** (int32, fill -1):
+  0 = primary sizer, 1 = fallback sizer, by the same >0.5 majority rule the
+  retrieval uses (`sizebins.FALLBACK_MAJORITY`, shared with
+  `isara_bridge.window_psd_source`). `flag_meanings` carry the instrument
+  tags (`primary_UHSAS fallback_LAS`); the comment lists each sizer's
+  calibration RI/wavelength and PSD nuisance priors. Written for every
+  campaign (all 0 without a fallback).
+- **`psd.optical_caveat` / `psd.fallback_caveat`** (config, free text):
+  campaign-specific known biases appended to the flag comment. Set for
+  SEAC4RS in both `seac4rs_2013_*full.json` configs.
+- Metadata corrections: `cri_min_chi2` now states the chi^2 normalization
+  actually used (`isara.chi2_sigma`; default full observation+model
+  covariance, not "20% scattering"); `*_dry_fit`, `psd_scale_factor_fit`,
+  `/windowed_uncertainty` group comment and the `dndlogdp` sigma list the
+  PSD priors per sizer (fallback windows use `isara.fallback_*`, not the
+  primary values); `sizing_scale_shift` no longer says "LAS" /
+  "AmmSO4-calibrated labels"; every `*_calculated` comment states that it is
+  the reported CRI on the RI-remapped, impactor-weighted archived PSD with
+  no nuisance adjustment, and points to `*_dry_fit`.
+- **Nonlinear fit state** (`uncertainty_propagation._iterated_map`,
+  `_map_psd_state`): the PSD nuisance MAP is now solved by Gauss-Newton
+  with the full forward model (V6 reported only the first linear step,
+  whose linear prediction was ~2% (UHSAS) to ~8% (LAS) below the forward
+  model of its own PSD state). `*_dry_fit` is Mie on that one PSD state at
+  every output wavelength, consistent with `psd_scale_factor_fit`,
+  `sizing_scale_shift` and `effective_radius_fit`; the nuisance term of
+  the uncertainty budget uses the converged theta and its Laplace
+  covariance.
+- **`/channel_measured(wavelength)`** bitmask (1 dry scattering, 2
+  absorption, 4 humidified target), referenced via `ancillary_variables`
+  from the measured, calculated and fit coefficients; fit/calculated
+  values at unflagged wavelengths are predictions of the same state.
 
 ## v6 addendum (2026-09-08) — optical-sizer fallback, RH source chain, fit r_eff
 

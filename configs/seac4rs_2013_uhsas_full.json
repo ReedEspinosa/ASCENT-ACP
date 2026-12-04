@@ -65,10 +65,12 @@
   "fallback_instrument_tag": "LAS",
   "fallback_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/SEAC4RS_LAS_bins.csv",
   "fallback_cal_ri": 1.58,
-  "fallback_lambda_nm": 633.0
+  "fallback_lambda_nm": 633.0,
+  "optical_caveat": "V6 dry-scattering closure (calculated/measured, 550 nm) drifts from ~0.8-1.0 (Aug 6-19) to 1.2-1.5 (Aug 23-Sep 4) as the UHSAS bins above ~0.3 um rise relative to the LAS and APS; within flights closure also falls with altitude (~1.24 below 1 km, ~0.90 at 5-8 km). Cause unresolved (2026-12-02 analysis).",
+  "fallback_caveat": "LAS dN/dlogDp falls 3-10x below the UHSAS and APS above ~0.3-0.45 um (non-physical step between the 398 and 447 nm bins), giving a dry-scattering closure of ~0.6 on every flight; the fit compensates with lnD shift ~+0.11 and concentration scale ~1.1, a uniform-shift stand-in for a size-dependent loss (2026-12-02 analysis)."
  },
  "output": {
-  "version": "V6"
+  "version": "V7"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",

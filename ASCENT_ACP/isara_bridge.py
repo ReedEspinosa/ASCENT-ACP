@@ -15,6 +15,7 @@ import pandas as pd
 
 from . import sizing_correction as szc
 from . import uncertainty_models as um
+from .sizebins import FALLBACK_MAJORITY
 from .windows import psd_col_name
 
 # Set per-process by _worker_init (workers) or import_isara (serial path)
@@ -53,7 +54,8 @@ def window_psd_source(row):
         frac = float(frac)
     except (TypeError, ValueError):
         frac = 0.0
-    return "fallback" if np.isfinite(frac) and frac > 0.5 else "primary"
+    return ("fallback" if np.isfinite(frac) and frac > FALLBACK_MAJORITY
+            else "primary")
 
 
 def select_sizing(states, source):
