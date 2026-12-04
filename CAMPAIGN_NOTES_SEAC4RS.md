@@ -121,3 +121,42 @@ NOT applied (no fudge factors).
 - Ambient-state climatology is physically sensible: SSA rising with
   loading (0.96 -> 0.99), ambient RRI falling with extinction
   (water uptake, 1.46 -> 1.39), AE 2.1-2.5 (fine smoke), IRI < 0.01.
+
+## V6 closure review (2026-12-02/03, prompted by Qian Tan)
+
+Qian's `scattering_dry_calculated` vs measured scatter (V6 submicronUHSAS)
+shows rays and departures far beyond the 8% nephelometer sigma. Findings:
+
+- **The rays are sizers and flights.** Sizer alone explains 77% of the
+  variance of log(calculated/measured) scattering, flight x sizer 91%.
+  LAS-fallback windows (flights 08-12, 08-26 and from 09-06 on) close at
+  0.615 (p10-p90 0.55-0.71) on every flight; UHSAS windows drift from
+  0.80 (08-06) through ~1.0 (08-14..08-19) to 1.53 (09-04). Swapping the
+  LAS spectrum into UHSAS windows gives 0.54-0.69 on every flight, so the
+  LAS bias is stable and the UHSAS drifts.
+- **LAS deficit above ~0.3 um.** LAS agrees with UHSAS and SMPS to 10-20%
+  at 0.1-0.25 um, then falls to 0.3-0.4x UHSAS at 0.398 um and 0.05-0.15x
+  at 0.447-0.9 um, with a non-physical ~6x step between the 398 and
+  447 nm bins. APS (rho 1.6) is 4-7x above the LAS at 0.45-0.6 um. 77% of
+  calculated 550 nm scattering comes from D > 0.3 um (7% of number, 56% of
+  volume), so this loss costs ~40% of the scattering. Cause unknown (gain
+  stage crossover / PSL resonance handling?); ask LARGE.
+- **UHSAS drift.** UHSAS/APS at 0.5 um rises from ~1-1.5 to ~3.5 over
+  08-21..09-02; closure also falls with altitude within flights (1.24
+  below 1 km, 0.90 at 5-8 km; r = -0.49 after removing flight means).
+- **Nephelometer is not the problem.** Submicron neph + PSAP vs NOAA CRDS
+  extinction at 532 nm: 0.96-1.13 per flight (total neph 0.87-1.09).
+  Submicron scattering exceeds total by ~9% (relative neph calibration).
+- **Uncertainty view.** |calc - meas| is 2.1 (UHSAS) / 4.8 (LAS) neph
+  sigmas but ~1 sigma of the published `*_calculated` uncertainty, which
+  carries the PSD nuisances (18% / 61%). `*_dry_fit` closes at 0.99 (550).
+  Residual spectral tilt (UHSAS fit 0.93 at 450, 1.03 at 700) survives
+  because the nuisances cannot tilt the spectrum without a large
+  amplitude change.
+
+Code response (V7): `psd_optical_sizer` flag with config caveats, nonlinear
+fit state at all wavelengths, `channel_measured`, metadata fixes (see
+NETCDF_OUTPUT_SPEC.md v7). Deferred: generic counting-efficiency or RRI
+dispersion nuisances, empirical cross-campaign priors, flight-level
+nuisance pooling (NUISANCE_POOLING_PLAN.md). Diagnostic figure:
+ACMAP_Meloe/Qians_SEACR4RS_Concerns/SEAC4RS_closure_diagnosis.png.
