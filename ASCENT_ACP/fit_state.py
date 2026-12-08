@@ -48,6 +48,7 @@ EXTREME_IRI_SLOPE_SIGMAS = 3.0
 COARSE_SHARE_FLAG = 0.10
 GATE_QUANTILE = 0.999
 HOLDOUT_WVL = 550
+MIN_PSD_BINS = 10   # as V7's observation covariance
 
 # fit_quality_flag bits (spec Sect. 5.4)
 FQ_LARGE_AMPLITUDE = 1
@@ -218,6 +219,8 @@ def _state_step(it, base, rri, iri_ref, theta0, S_meas, keep=None):
 
 def fit_window(it):
     """All V8 outputs of one window: (retrieval dict, uncertainty dict)."""
+    if int(np.sum(it["fin"])) < MIN_PSD_BINS:
+        raise ValueError(f"fewer than {MIN_PSD_BINS} valid PSD bins ({int(np.sum(it['fin']))})")
     sizing = isara_bridge.select_sizing(_SIZING, it["psd_source"])
     S_meas = up.measurement_cov(it["sca_meas"], it["abs_meas"], it["sca_w"],
                                 it["abs_w"], it["window_s"], it["regime"])
@@ -671,12 +674,13 @@ def campaign_pass(res, unc, cfg):
     regime = cfg.isara.neph_regime or ("pm1" if cfg.psd.impactor_d50_aero_um > 0 else "pm10")
     info = {"curvature_rms": {}}
     attempted = res.get("attempt_flag_CRI_unitless", pd.Series(0, index=res.index)) == 2
+    converged = res.get("fit_converged", pd.Series(0, index=res.index)) == 1
     codes = sizebins.window_sizer_codes(res.get("psd_fallback_mean", pd.Series(0.0, index=res.index)).fillna(0.0))
     res["_sizer"] = codes
     curv = pd.Series(np.nan, index=res.index)
     if "curvature_err_550" in res:
         for code in np.unique(codes[np.isfinite(codes)]):
-            sel = attempted & (res["_sizer"] == code) & res["curvature_err_550"].notna()
+            sel = converged & (res["_sizer"] == code) & res["curvature_err_550"].notna()
             if sel.sum() >= 5:
                 c = float(np.sqrt(np.mean(res.loc[sel, "curvature_err_550"] ** 2)))
                 info["curvature_rms"][int(code)] = c

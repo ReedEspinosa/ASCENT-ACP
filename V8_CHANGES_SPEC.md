@@ -1,7 +1,8 @@
 # V8 changes spec
 
-Written 2026-12-07 (Reed + Claude). Status: **DRAFT FOR FINAL REVIEW, not
-implemented.** Baseline: V7 (commit acee2f8, files of 2026-12-03).
+Written 2026-12-07 (Reed + Claude). Status: **IMPLEMENTED 2026-12-07**
+(ASCENT-ACP 89a307a and later, ISARA_code dd1b9b8); as-built deviations in
+Sect. 13. Baseline: V7 (commit acee2f8, files of 2026-12-03).
 
 Reviewed 2026-12-07 in a second session, with a numerical emulation of
 the state step on five campaigns (`scripts/v8_state_step_checks.py`,
@@ -641,3 +642,44 @@ should be reopened. Old item numbers in brackets.
    reviewed for SEAC4RS (it is the test of the correction) **[review]**.
 
 Total ~8 days.
+
+## 13. As built (2026-12-07)
+
+Deviations from and additions to the text above, found while building:
+
+- **Interpolated sizer remap.** The state uses the optical-sizer RI remap
+  interpolated bilinearly between the four bracketing grid candidates
+  (`sizing_correction.interpolate`), not the nearest candidate. With the
+  nearest candidate the alternation cycled (period 2-3, RRI +-0.0015) when
+  the CRI sat between grid nodes, which on SEAC4RS is the norm (RRI 1.515,
+  between 1.51 and 1.52): 84 of 448 test windows did not converge. The
+  ISARA grid search itself keeps its exact per-candidate remap.
+- **RRI secant acceleration; convergence on distance, not step.** RRI is
+  prior-bound, so the CRI step closes only ~10% of the gap to the fixed
+  point per pass, and a step below 0.001 is not convergence: starts from
+  1.48 to 1.55 stopped at RRI 1.502-1.524 (T2 failed on the amplitude
+  diagnostic, 1.00-1.08; products within 0.05%). The RRI update is a
+  secant step on the fixed-point residual, and convergence is judged on
+  the estimated distance |g / (1 - f')| < 0.001. All starts now land at
+  1.5110-1.5115 (amplitude 1.044 +- 0.001).
+- **N_max = 15** (`fit_max_iter`), not 6: the secant needs 5-7 passes from
+  far starts, and windows V7 could not retrieve (grid-centre start) up to
+  ~12. With N_max = 8 the first full run left 1.9-3.6% of the ACTIVATE,
+  DISCOVER-AQ 2013TX/2014 and KORUS-AQ windows unconverged, almost all
+  grid-centre starts; 19 of 20 sampled converge within 15.
+- Windows with fewer than 10 valid PSD bins (QC-passing windows without any
+  sizer data: 125 on ACTIVATE 2022, 3 on DISCOVER-AQ 2013TX) are skipped
+  with a clean reason, as V7's ValueError did; they stay
+  `retrieval_qc_flag = 2`.
+- The curvature term is computed over CONVERGED windows (the gate depends
+  on it, so it cannot use the gate's own outcome).
+- **T2 IRI-slope test** checks two regimes: with realistic PSAP sigmas w
+  is shrunk toward its N(0, 1) prior and its sigma covers the truth; at
+  high SNR it is recovered (w = 1.5 +- 0.1).
+- **Curvature term** is applied to modeled scattering AND extinction (which
+  contains it) at wavelengths without a scattering measurement, in all
+  three states.
+- `uncertainty_flag` bit 4 (V7 "min chi^2 near gate") is unused.
+- Coarse sizers as configured: APS (aerodynamic) on SEAC4RS and DISCOVER-AQ;
+  the optical LAS itself on ACTIVATE and KORUS-AQ (optical diameters,
+  ACTIVATE/KORUSAQ LAS bin tables).

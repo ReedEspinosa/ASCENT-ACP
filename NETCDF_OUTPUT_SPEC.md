@@ -1,6 +1,51 @@
-# ASCENT-ACP netCDF Output v2–v7 + Single-Pass Driver — Design Spec
+# ASCENT-ACP netCDF Output v2–v8 + Single-Pass Driver — Design Spec
 
-Status: **implemented (v7, 2026-12-03)**.
+Status: **implemented (v8, 2026-12-07)**.
+
+## v8 addendum (2026-12-07) — per-window optical fit state; "modeled" products
+
+Build spec `V8_CHANGES_SPEC.md`; theory `THEORY.md` Sect. 0; code
+`ASCENT_ACP/fit_state.py`. Every product now comes from one fit state per
+window (adjusted PSD, CRI with spectral IRI, kappa).
+
+Removed from `/windowed/retrievals`: `{scattering,absorption,extinction,
+ssa}_dry_calculated`, `scattering_dry_fit`, `absorption_dry_fit`,
+`scattering_dry_closure_ratio` (approximately 1/`psd_correction_amplitude`
+at 550 nm), `psd_scale_factor_fit`, `effective_radius_fit`,
+`dndlogdp_wet`, `dndlogdp_ambient`, `surface_beyond_grid_{wet,ambient}`,
+`cri_min_chi2`, `cri_n_accepted`, `refractive_index_{real,imag}_accepted_std`,
+`kappa_min_chi2`, `kappa_std`. Removed from `/windowed_uncertainty/
+retrievals`: `sizing_scale_shift` and the `*_calculated` sigmas.
+
+Renamed: `*_{dry,wet,ambient}_calculated` and `*_dry_fit` ->
+`{scattering,absorption,extinction,ssa}_{dry,wet,ambient}_modeled`
+(the same four quantities in every state); uncertainty
+`angstrom_exponent_{dry,ambient}_calculated` -> `..._modeled` (wavelength
+pair = lowest/highest dry scattering channel, in the comment).
+
+Added to `/windowed/retrievals`: `refractive_index_imag_spectral_slope`
+(w; `refractive_index_imag[_wet,_ambient]` are now at 532 nm),
+`psd_correction_scale`, `psd_correction_slope`, `psd_correction_amplitude`,
+`psd_correction_amplitude_z`, `psd_correction_slope_z`,
+`fit_residual_chi2`, `fit_dof`, `fit_quality_flag` (bits: 1/2 large
+correction amplitude/slope, 4 PSD fit prior-limited, 8 exact fit, 16
+coarse share > 0.1, 32 not converged, 64 IRI slope prior-limited, 128
+extreme IRI slope), `coarse_scattering_fraction`; group attributes
+`curvature_term_<sizer>` and `comment` (the fit-state description).
+Added to `/windowed_uncertainty/retrievals`: sigmas of
+`refractive_index_imag_spectral_slope`, `psd_correction_scale`,
+`psd_correction_slope` and every `*_modeled` product (joint Laplace
+budget; group comment).
+
+Semantics: `retrieval_qc_flag` = 2 now means "alternation not converged
+or residual chi^2 beyond its 99.9% quantile"; windows with the
+large-correction bits are released. `uncertainty_flag` bit 4 (V7
+min-chi2-near-gate) is unused. KORUS-AQ now has fit outputs and sigmas
+(the V6/V7 uncertainty stage failed on every window: hard-coded 450 nm
+Angstrom exponent). Config: `isara.fit_scale_prior_ln`, `fit_slope_prior`,
+`iri_slope_prior`, `iri_ref_nm`, `fit_max_iter`; `psd.coarse_instrument_tag`,
+`coarse_bins_csv`, `coarse_diameter`. ISARA_code merge dd1b9b8 (spectral
+IRI, optional gates).
 
 ## v7 addendum (2026-12-03) — optical-sizer flag, nonlinear fit state, metadata fixes
 

@@ -264,8 +264,9 @@ class IsaraConfig:
     fit_slope_prior: float = 5.0
     iri_slope_prior: float = 1.0
     iri_ref_nm: float = 532.0
-    # 8, not the spec's 6: the RRI secant needs 5-7 passes from far starts
-    fit_max_iter: int = 8
+    # 15, not the spec's 6: the RRI secant needs 5-7 passes from far starts
+    # and up to ~12 from the grid centre (windows V7 could not retrieve)
+    fit_max_iter: int = 15
     # nephelometer f_rel regime for sigma_scattering; "" = auto: "pm1" when
     # an impactor is configured (submicron variant), else "pm10".
     neph_regime: str = ""

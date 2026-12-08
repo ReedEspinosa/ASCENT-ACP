@@ -237,10 +237,26 @@ def build_panels(nb):
                 return p
         return None
 
-    sca_fit = first_path("windowed/retrievals/scattering_dry_fit",
+    # V8 files: one fit state, every product *_modeled; V7 and older: *_fit /
+    # *_calculated
+    sca_fit = first_path("windowed/retrievals/scattering_dry_modeled",
+                         "windowed/retrievals/scattering_dry_fit",
                          "windowed/retrievals/scattering_dry_calculated")
-    abs_fit = first_path("windowed/retrievals/absorption_dry_fit",
+    abs_fit = first_path("windowed/retrievals/absorption_dry_modeled",
+                         "windowed/retrievals/absorption_dry_fit",
                          "windowed/retrievals/absorption_dry_calculated")
+    sca_wet = first_path("windowed/retrievals/scattering_wet_modeled",
+                         "windowed/retrievals/scattering_wet_calculated")
+    sca_dry_state = first_path("windowed/retrievals/scattering_dry_modeled",
+                               "windowed/retrievals/scattering_dry_calculated")
+    sca_amb = first_path("windowed/retrievals/scattering_ambient_modeled",
+                         "windowed/retrievals/scattering_ambient_calculated")
+    ssa_mod = first_path("windowed/retrievals/ssa_dry_modeled",
+                         "windowed/retrievals/ssa_dry_calculated")
+    rri_err = first_path("windowed_uncertainty/retrievals/refractive_index_real",
+                         "windowed/retrievals/refractive_index_real_accepted_std")
+    iri_err = first_path("windowed_uncertainty/retrievals/refractive_index_imag",
+                         "windowed/retrievals/refractive_index_imag_accepted_std")
     rri_lo, rri_hi = rri_search_range(nb)
     coalb = lambda v: 1.0 - v
 
@@ -260,7 +276,7 @@ def build_panels(nb):
                    C_MEAS,
                    err=wl_get("windowed/observations/scattering_dry_measured_std",
                               ch_sca)),
-                 S(lbl("dry fit", ch_sca), wl_get(sca_fit, ch_sca), C_CALC),
+                 S(lbl("dry modeled", ch_sca), wl_get(sca_fit, ch_sca), C_CALC),
                  S("humid synth (80%)",
                    lambda f: nb.get(
                        "windowed/observations/scattering_humidified_synthesized", f),
@@ -272,14 +288,13 @@ def build_panels(nb):
                  # error and sits below synth by exactly that factor.
                  S(lbl("wet fit (enh x dry meas)", ch_sca),
                    (lambda f, c=ch_sca:
-                    nb.get("windowed/retrievals/scattering_wet_calculated", f)[:, c]
-                    / nb.get("windowed/retrievals/scattering_dry_calculated", f)[:, c]
+                    nb.get(sca_wet, f)[:, c]
+                    / nb.get(sca_dry_state, f)[:, c]
                     * nb.get("windowed/observations/scattering_dry_measured", f)[:, c])
                    if ch_sca is not None else None,
                    "#e39aa5"),
                  S(lbl("ambient model", ch_sca),
-                   wl_get("windowed/retrievals/scattering_ambient_calculated",
-                          ch_sca),
+                   wl_get(sca_amb, ch_sca),
                    C_RIGHT)],
                 "scattering (Mm$^{-1}$)")]))
     panels.append(dict(
@@ -289,14 +304,13 @@ def build_panels(nb):
                    C_MEAS,
                    err=wl_get("windowed/observations/absorption_measured_std",
                               ch_abs)),
-                 S(lbl("abs fit", ch_abs), wl_get(abs_fit, ch_abs), C_CALC)],
+                 S(lbl("abs modeled", ch_abs), wl_get(abs_fit, ch_abs), C_CALC)],
                 "absorption (Mm$^{-1}$)"),
               A([S(lbl("co-albedo meas", ch_ssa),
                    wl_get("windowed/observations/ssa_measured", ch_ssa, coalb),
                    "#6ea9ec"),
                  S(lbl("co-albedo fit", ch_ssa),
-                   wl_get("windowed/retrievals/ssa_dry_calculated", ch_ssa,
-                          coalb),
+                   wl_get(ssa_mod, ch_ssa, coalb),
                    "#e39aa5")],
                 "co-albedo (1$-$SSA)")]))
     panels.append(dict(
@@ -305,16 +319,12 @@ def build_panels(nb):
         axes=[A([S("real RI",
                    lambda f: nb.get("windowed/retrievals/refractive_index_real", f),
                    C_LEFT,
-                   err=lambda f: nb.get(
-                       "windowed/retrievals/refractive_index_real_accepted_std",
-                       f))],
+                   err=(lambda f: nb.get(rri_err, f)) if rri_err else None)],
                 "real RI", ylim=(rri_lo - 0.005, rri_hi + 0.005)),
               A([S("imag RI",
                    lambda f: nb.get("windowed/retrievals/refractive_index_imag", f),
                    C_RIGHT,
-                   err=lambda f: nb.get(
-                       "windowed/retrievals/refractive_index_imag_accepted_std",
-                       f))],
+                   err=(lambda f: nb.get(iri_err, f)) if iri_err else None)],
                 "imag RI", log=True)]))
     ams_units = ams[0][2] if ams else ""
     if re.search(r"microgram|ug ?s?m-3|ugsm-3", ams_units, re.IGNORECASE) \

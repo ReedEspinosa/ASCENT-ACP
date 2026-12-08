@@ -463,9 +463,10 @@ GENERAL
   never configured for SEAC4RS); workaround is a second plain
   invocation. Consider an align-skip config flag or lazy checkpoint
   re-evaluation.
-- CONSIDER (discussed 2026-12-02, deferred: PSD error modes look
-  campaign-specific and the code should stay generic): add a
-  size-dependent counting-efficiency nuisance (e.g. a slope of ln N vs
+- [IMPLEMENTED IN V8, 2026-12-07: it is the fitted hinged slope of the
+  V8 fit state, V8_CHANGES_SPEC.md R2/Sect. 3.2.] CONSIDER (discussed
+  2026-12-02, deferred: PSD error modes look campaign-specific and the
+  code should stay generic): add a size-dependent counting-efficiency nuisance (e.g. a slope of ln N vs
   ln D above the SMPS hand-off) to the PSD nuisance set. The current
   lnD-shift + concentration-scale pair cannot tilt the scattering
   spectrum without a large amplitude change (UHSAS: lnD 1-sigma gives
@@ -474,7 +475,9 @@ GENERAL
   700, fit AE -0.25 vs neph; removing it would cost ~24 in prior chi^2 vs
   ~2 for leaving it). Same term would represent the SEAC4RS LAS loss above
   ~0.3-0.45 um better than the uniform +0.11 lnD shift it gets now.
-- CONSIDER (2026-12-02): SPECTRALLY FLAT CRI is a likely generic error
+- [PARTLY DONE IN V8: the IRI now has a fitted spectral slope w; RRI
+  dispersion still deferred (V8_CHANGES_SPEC.md Sect. 10).] CONSIDER
+  (2026-12-02): SPECTRALLY FLAT CRI is a likely generic error
   source. Across every V6 campaign/sizer the fit under-predicts 450 nm
   scattering (fit/meas 0.90-0.99, median ~0.95) while 550 sits at ~0.99;
   an RRI dispersion of ~0.005-0.01 between 450 and 550 nm (plausible for
@@ -504,7 +507,11 @@ GENERAL
   (r = 0.51 / 0.37), i.e. the profile / air-mass timescale. So pool at
   flight x sizer level (optionally + a generic ln(pressure) term), NOT a
   short-timescale smoother, which would absorb real aerosol (RRI) change.
-  -> Draft design: NUISANCE_POOLING_PLAN.md (2026-12-03, for review).
+  -> Draft design: NUISANCE_POOLING_PLAN.md (2026-12-03). TABLED 2026-12-07:
+  pooling cannot make within-flight RRI retrievable in a sizing-corrected
+  run (scattering barely responds to RRI with the remap), and what it
+  would do instead is closer to massaging than a product. Superseded by
+  the per-window V8 fit state (PSD_FIT_STATE_PLAN.md, V8_CHANGES_SPEC.md).
 - CHECK at V7 (2026-12-03): with the nonlinear fit state, SEAC4RS LAS
   windows over-predict absorption (fit/meas 1.18 at 470, 1.15 at 532;
   V6 linear values were ~1.05 but were not the forward model of any PSD).
@@ -518,3 +525,8 @@ GENERAL
   or the uniform lnD-shift + N-scale being the wrong shape for the LAS
   size-dependent loss (it inflates volume, hence absorption, more than a
   correct shape would). Compare LAS vs UHSAS IRI on overlap after V7.
+- V8 SHIPPED 2026-12-07 (see V8_CHANGES_SPEC.md Sect. 13 for as-built
+  notes; validation in processing_logs/v8_run_20261207/V8_VALIDATION.md).
+  Follow-ups: (1) T5 for DISCOVER-AQ 2013CA/2014 needs LAS-variant configs
+  (both archive a LAS); (2) consider an f(RH)/kappa sigma check against
+  DASH-SP; (3) ASIA-AQ 2024 and DISCOVER-AQ 2011 still have no V6+ output.

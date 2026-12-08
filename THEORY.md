@@ -1,10 +1,112 @@
-# ASCENT-ACP pipeline: theory basis (as implemented, v5-layout era, 2026-09-03)
+# ASCENT-ACP pipeline: theory basis (as implemented; Sect. 0 = V8, 2026-12-07)
 
 The algorithm as it stands, end to end, with pointers to the deeper
 documents: `GRASP_KERNEL_PLAN.md` (forward-engine investigation),
 `UNCERTAINTY_MODULE_PLAN.md` (uncertainty design + decisions),
 `NETCDF_OUTPUT_SPEC.md` (file layout), `todo_reed.txt` (findings log,
 open items), and ISARA_code/`THEORY.md` (the retrieval core).
+
+## 0. V8: per-window optical fit state (2026-12-07; supersedes Sects. 5-6 for the products)
+
+Build spec: `V8_CHANGES_SPEC.md` (evidence in `PSD_FIT_STATE_PLAN.md`);
+code: `ASCENT_ACP/fit_state.py`. Sects. 5 and 6 below describe the V6/V7
+design and remain correct for the starting CRI and as history.
+
+**What the products are.** Scattering, absorption, extinction and SSA at
+every output wavelength, dry, at the humidified reference RH and at
+ambient RH, are computed by Mie from ONE state per window: an adjusted
+PSD, a CRI (spectrally flat RRI; IRI with k(lambda) = IRI_532
+(lambda/532)^-w) and kappa. At the measured channels the modeled dry
+values agree with the measurements by construction, to within the
+residual two PSD parameters cannot remove (scattering curvature, about
+1-2%); that agreement is not a closure test. The adjusted PSD is a fitting
+device, not a product; the archived dndlogdp is never modified.
+
+**The state.** The archived window PSD is remapped for the optical-sizer
+calibration RI at the CRI (as V7, but the remap is now interpolated
+bilinearly between grid candidates, see below), weighted by the impactor
+penetration, then multiplied by a concentration scale (all bins) and by
+(D_nom/0.2 um)^s on optical-sizer bins above 0.2 um (hinged
+counting-efficiency slope). Priors: ln(scale) ~ N(0, 2^2), s ~ N(0, 5^2)
+(near-flat regularizers, not statements about the sizer), w ~ N(0, 1).
+The diameter shift and the impactor terms are held at their calibration
+priors and enter only the uncertainty.
+
+**Algorithm.** Start at the V7 CRI (archived PSD, all PSD nuisances
+marginalized linearly, gate min reduced chi^2 <= 1); windows V7 could not
+retrieve start at the RRI grid centre with the IRI of the gate-free grid
+minimum. Then alternate, both halves under the measurement covariance
+S_meas only:
+- state step: Gauss-Newton for (ln scale, s, w) at the current CRI;
+- CRI step: the ISARA grid search (chi2-wmean, quadrature weights,
+  posterior-mean RRI, continuous posterior-median IRI) on the adjusted
+  PSD, w fixed, acceptance gate off.
+RRI is prior-bound, so the CRI step contracts slowly toward the fixed point
+(about 10% of the gap per pass) and small steps are not convergence; the
+RRI update is secant-accelerated on the fixed-point residual, and
+convergence is judged on the estimated distance to the fixed point
+(< 0.001 in RRI, IRI step < 1%, PSD/w steps < 0.005/0.01/0.01), within
+`fit_max_iter` = 15 passes (windows V7 could not retrieve start at the grid
+centre and need up to ~12). Kappa is then fitted once on the converged
+state (ratio objective, gate off). The fixed point is self-consistent but
+is a block-coordinate posterior estimate, not the minimum of one cost
+(the CRI step takes posterior summaries over the bounded grid).
+
+**Build notes (2026-12-07).**
+- Interpolated remap: with the nearest-candidate remap of V7 the
+  alternation cycled (period 2-3, RRI +-0.0015) when the CRI sat between
+  two grid nodes (SEAC4RS: RRI 1.515, between 1.51 and 1.52); 19% of
+  windows failed to converge. `sizing_correction.interpolate` makes the
+  state continuous in the CRI.
+- Start independence (T2): without the secant, starts from 1.48 to 1.55
+  stopped at RRI 1.502-1.524 (amplitude diagnostic 1.00-1.08, products
+  within 0.05%); with it, 1.5110-1.5115 and amplitude 1.044 +- 0.001.
+
+**Reporting convention.** Products are reported at the fitted (posterior)
+state with posterior uncertainty. The V6/V7 convention ("products are
+reported at theta = 0 ... the known-but-uncorrected shift counted as
+uncertainty", Sect. 6 item 2) is retired: theta = 0 is the prior mean of
+the nuisances, not an estimate of anything, and reporting there was
+inconsistent with the retrieval's own posterior.
+
+**Priors decide what the data cannot.** With the sizer RI remap on,
+scattering barely responds to RRI, so RRI does not compete with the PSD
+modes for the amplitude; the fitted scale carries it and RRI stays at its
+uniform-grid prior. Which PSD mode takes the amplitude and the tilt is set
+by the choice of fitted and held modes; the products hardly depend on it
+(PSD_FIT_STATE_PLAN E1: 0.3-1.8% per prior sigma of the held modes).
+Kappa and IRI are effective values conditional on the RI prior and the PSD
+state.
+
+**Uncertainty.** The joint Laplace covariance, under the measurement
+covariance of the dry channels and the wet enhancement, of the fitted
+parameters (ln scale, s, w, IRI, RRI under its uniform-grid variance,
+kappa) and the held modes (diameter shift, impactor D50, steepness,
+density; N(0,1) in prior-sigma units), evaluated at the reported state
+(held modes at 0, not at the joint mode: a small approximation covered by
+E1), contracted with every product's finite-difference sensitivities.
+The symmetric Laplace conditional variance of IRI (1/H_ii) is replaced by
+the grid-posterior variance conditional on RRI, C' = C + (v_grid -
+1/H_ii) e e' (one-sided IRI near zero; PSD for any v_grid >= 0). Scattering
+and extinction at wavelengths without a scattering measurement also carry
+the per-campaign x sizer curvature term: the rms relative error of 550 nm
+predicted by a fit without that channel. Sigmas are conditional on the PSD
+error model and exclude shape errors outside the fitted modes; they fall
+sharply for LAS windows because the amplitude is now pinned by the
+nephelometer rather than by the concentration prior, which is real under
+the stated priors and optimistic for shape-sensitive products of sizers
+with a known size-dependent loss (SEAC4RS LAS).
+
+**Gate and flags.** With 0-2 degrees of freedom left (4 fitted
+parameters against 4-6 channels) the V7 reduced-chi^2 gate no longer
+means anything. A window fails (retrieval_qc_flag 2) only if the
+alternation does not converge or its residual chi^2 under S_meas plus the
+curvature term exceeds the 99.9% quantile for its degrees of freedom; in
+practice the scattering residual never fails, so quality control rests on
+`fit_quality_flag` (large correction against fixed reference sigmas 0.25
+on ln amplitude and 0.4 on the slope, prior-limited fits, exact fits,
+coarse share > 10%, non-convergence, extreme IRI slope). Flagged windows
+are released with their products.
 
 ## 1. Data flow
 
@@ -164,7 +266,9 @@ forward evaluations):
    each nuisance's DIRECT product sensitivity (signed secant at fixed
    CRI). Products are reported at theta = 0, so the known-but-uncorrected
    shift theta_hat contributes to the uncertainty rather than being
-   corrected (per project decision — no fudge factors). Directions the
+   corrected (per project decision — no fudge factors). [RETIRED in V8,
+   Sect. 0: products are now reported at the fitted state; theta = 0 is
+   only the prior mean of the nuisances.] Directions the
    measurements observe collapse toward measurement precision (e.g.
    calculated scattering at measured wavelengths); unobserved directions
    stay at prior width (e.g. most of the AE tilt).
