@@ -708,7 +708,16 @@ measurement sigmas are now complete (V7 lost them with the 450 nm bug).
   0.42-0.85 um (median excess 3.0x -> 1.9x; the APS undercounts at its
   small end) but further from the SMPS at 0.1-0.26 um (archived +4%,
   adjusted +2x): the scale also acts below the 0.2 um hinge. A finding,
-  not a V8 redesign trigger (the products do not see those sizes).
+  not a V8 redesign trigger. [Corrected 2026-12-08: the products DO see
+  those sizes. In the fit state D <= 0.2 um carries ~10% of Sc550, ~21% of
+  Abs532 and ~29% of volume. The scale is the factor at the hinge,
+  extrapolated there by the power law from ~0.3-0.5 um, where the data pin
+  it. Archived UHSAS and LAS both match the SMPS at 0.14-0.26 um to within
+  10%. An anchored test (factor 1 at D <= 0.2 um, exp(a x + c x^2) above,
+  x = ln(D/0.2 um), 100 matched windows) moves scattering products, SSA
+  and kappa by < 1% / <= 0.002, but IRI by +8.6% (UHSAS) / +2.5% (LAS)
+  and unmeasured abs450 by -4%; residual chi2 0.13 -> 0.9 (1 dof); T5
+  IRI agreement 1.000 -> 1.05. Open decision.]
 - **T3, gate and coverage:** 97-100% of attempted windows pass; failures
   are PSAP artifacts (ACTIVATE 2022: median absorption ~59 Mm-1 at ~10
   Mm-1 scattering; ACTIVATE 2021: 96% negative absorption) and DISCOVER-AQ

@@ -172,7 +172,8 @@ closure). The two sizers' fit states agree on every product to 0.1-0.3%
 (T5), so the sizer choice no longer matters for the products; the LAS
 IRI is 14% below V7 and its absorption now closes (1.04). Curvature term
 ~3%; coarse share ~3%. The adjusted UHSAS PSD is 2x above the SMPS at
-0.1-0.26 um (the scale acts below the 0.2 um hinge): the PSD correction
+0.1-0.26 um (the scale acts below the 0.2 um hinge; this lowers IRI by
+~8% on UHSAS windows, see V8_CHANGES_SPEC.md Sect. 14): the PSD correction
 is a fitting device, not a better PSD. IRI spectral slope is prior-bound
 in nearly every window (two absorption channels; bit 64 on 100%); in the
 top-10% absorption windows w ~ +0.12 to +0.16, i.e. slightly brown.
