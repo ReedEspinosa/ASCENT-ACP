@@ -67,8 +67,12 @@ is why the V7 fit state still misses SEAC4RS UHSAS scattering by 7% at
 
 **R1. Fit two PSD-side parameters per window, from the dry scattering
 channels:** a concentration scale (the existing mode, all bins) and one
-tilt mode. Both get weak priors so the data decide. Starting values, to
-be confirmed in T3: sd 0.5 on ln(scale), sd 1.0 on the slope. These fit
+tilt mode. Both get near-flat priors so the data decide: sd 2.0 on
+ln(scale), sd 5.0 on the slope, to be confirmed in T3. (Corrected
+2026-12-07 in the V8 spec review. The first values here, 0.5 and 1.0,
+were too tight: under S_meas a slope prior of 1.0 halved the fitted
+slope on SEAC4RS UHSAS and left 450 nm 4.7% low;
+`scripts/v8_state_step_checks.py`.) These fit
 priors are deliberately wider than the reference sigmas used for the
 flags in R8: a prior tight enough to make "3 sigma" meaningful would
 also stop the fit from reproducing the nephelometer spectrum, because
@@ -111,10 +115,13 @@ state and that kappa. E1 was computed this way.
 **R6. One state, all products.** No product may mix the adjusted and
 the archived PSD. The archived `dndlogdp` is never modified.
 
-**R7. Uncertainty of a modeled product** = Laplace covariance of the
-fitted parameters under the measurement covariance, plus the unfitted
-modes of R3 at prior width through their direct product sensitivities,
-plus the RRI prior. The V7 term that counted the known-but-uncorrected
+**R7. Uncertainty of a modeled product** = the JOINT Laplace covariance,
+under the measurement covariance, of the fitted parameters and the
+unfitted modes of R3 (each with its own prior; RRI likewise), contracted
+with the product sensitivities to all of them. (Corrected 2026-12-07:
+the first wording added the R3 modes separately at prior width, which
+double counts because fitted and unfitted modes are anti-correlated; it
+gives 25-58% on modeled Sc550 against 6.5-7.4% joint.) The V7 term that counted the known-but-uncorrected
 shift as uncertainty goes away, because the correction is now applied.
 Calibration errors do not average down: at a measured wavelength the
 modeled sigma must come out close to the measurement sigma.
@@ -313,10 +320,11 @@ Decided 2026-12-07 (Reed):
   and the large-end check of T5b. DISCOVER-AQ 2013TX stays total-inlet
   (T6).
 
-Still open:
+Nothing is open. Decided by Reed 2026-12-07: windows carrying the
+large-correction flag are released with their products; users filter on
+the flag or the z-scores.
 
-- Prior widths for scale and slope in the fit (R1), after T3.
-- Whether windows carrying the large-correction flag are released.
-- If T5b shows the power-law slope contradicts the SMPS overlap: hinge
-  it above the overlap, or accept it as a fitting device (E1 says the
-  products hardly care).
+Closed 2026-12-07 (see `V8_CHANGES_SPEC.md` Sect. 11): prior widths for
+scale and slope (2.0 and 5.0); the slope is hinged, acting only on
+optical-sizer bins above D0 = 0.2 um, which fits the same as the plain
+power law of R2 on all nine files (`scripts/fit_state_checks.py`, D6).

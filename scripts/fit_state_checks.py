@@ -18,6 +18,8 @@ windows whose optical bins come from the primary sizer are used.
       power law.
   D5  Size of the fitted corrections in units of the calibration priors:
       share of windows beyond 2 and 3 sigma in amplitude or slope.
+  D6  Hinged slope: the same power law applied only to optical-sizer bins
+      above D0, leaving the sizes the scattering cannot see untouched.
 
 Run:  python scripts/fit_state_checks.py FILE.nc [FILE.nc ...]
       (no argument: the two SEAC4RS V6 files; ~1.5 min per file)
@@ -232,6 +234,8 @@ def run(path):
         def full(p):
             if mode == 'lnD':
                 return sca(dp * np.exp(p * lsig), dn)
+            if mode == 'hinge':
+                return sca(dp, dn * np.where(opt & (dp > D0), (dp / D0) ** p, 1.0))
             return sca(dp, dn * np.where(opt, (dp / D0) ** p, 1.0))
         calc = lambda p: full(p)[keep]
         ym_all, ym = ym, ym[keep]
@@ -336,6 +340,28 @@ def run(path):
           + f';  amplitude correction beyond a factor 2: {100 * S["amp_gt2x"]:.0f}%')
     late = R.groupby('flight').slope.median()
     print('    per-flight median |s| / 0.4: ' + ', '.join(f'{(dates[i] if dates else i)}: {abs(v) / 0.4:.1f}' for i, v in late.items()))
+
+    # ------------------------------ D6 ------------------------------------------
+    Hh, TSh = [], []
+    for f, raw, fin, cols, ym in sample:
+        ph, ah, rh = fit2(raw, fin, cols, ym, 'hinge')
+        Hh.append((ph, ah, rh))
+        dpr = remapped(0, dpg_all[fin], (raw * pen)[fin], cols); opt = mask[fin]
+        slh = lambda p: np.log(sca(dpr[0], dpr[1] * np.where(opt & (dpr[0] > D0), (dpr[0] / D0) ** p, 1.0)))
+        dl = (slh(0.1) - slh(-0.1)) / 0.2
+        TSh.append(dl[0] - dl[-1])
+    Hh = np.array(Hh)
+    small = 0.12
+    print(f'\nD6. hinged slope (optical bins above {D0} um only) against the plain power law, {len(Hh)} windows:')
+    print(f'    residual rms: hinged {np.median(Hh[:, 2]):.3f}, plain {R.rms_slope.median():.3f};  '
+          f'tilt per unit slope: hinged {np.median(TSh):+.3f}, plain {tilt_per_s:+.3f}')
+    print(f'    slope s: hinged {np.median(Hh[:, 0]):+.2f} (p10..p90 {np.percentile(Hh[:, 0], 10):+.2f}..{np.percentile(Hh[:, 0], 90):+.2f}), '
+          f'plain {R.slope.median():+.2f};  |s| > 1.2: hinged {100 * np.mean(np.abs(Hh[:, 0]) > 1.2):.0f}%, plain {100 * (np.abs(R.slope) > 1.2).mean():.0f}%')
+    print(f'    scale: hinged x{np.median(Hh[:, 1]):.2f}, plain x{R.a_slope.median():.2f};  '
+          f'correction factor applied to counts at {small} um: hinged x{np.median(Hh[:, 1]):.2f}, '
+          f'plain x{np.median(R.a_slope * (small / D0) ** R.slope):.2f}')
+    S.update(hinge_rms=float(np.median(Hh[:, 2])), hinge_slope=float(np.median(Hh[:, 0])), hinge_scale=float(np.median(Hh[:, 1])),
+             hinge_tilt_per_s=float(np.median(TSh)), hinge_flag=float(np.mean(np.abs(Hh[:, 0]) > 1.2)))
     d.close()
     print('SUMMARY ' + json.dumps({k: (round(float(v), 3) if isinstance(v, (float, np.floating)) else v)
                                    for k, v in S.items()}))
