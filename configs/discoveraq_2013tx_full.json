@@ -71,7 +71,9 @@
   "impactor_d50_aero_um": 0.0,
   "optical_cal_ri": 1.58,
   "optical_instrument_tag": "UHSAS",
-  "optical_lambda_nm": 1054.0
+  "optical_lambda_nm": 1054.0,
+  "coarse_instrument_tag": "APS",
+  "coarse_diameter": "aerodynamic"
  },
  "isara": {
   "sizing_correction": true
@@ -96,6 +98,6 @@
   "n_workers": 6
  },
  "output": {
-  "version": "V7"
+  "version": "V8"
  }
 }

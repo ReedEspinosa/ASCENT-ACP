@@ -69,6 +69,42 @@ def _coeffs(dpg_um, dnd_cm3, rri, iri, wvls):
     return out
 
 
+def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime):
+    """Measurement covariance S_meas [(Mm^-1)^2], channel order [sca..., abs...].
+
+    The UM f_rel values are MARGINAL per-channel sigmas whose cross-channel
+    correlation is unquantified (one gas calibration is common; per-
+    wavelength truncation corrections are not). Split the variance evenly:
+    half independent (diagonal), half common (rank-1), which preserves each
+    channel's marginal sigma exactly. Same for the PSAP scattering-
+    subtraction term across the absorption block.
+    """
+    n_s, n_a = len(sca_wvls), len(abs_wvls)
+    t = window_s
+    y_sca_meas = np.array([sca_meas[w] for w in sca_wvls])
+    b_sp_near = np.array([sca_meas[min(sca_meas, key=lambda ws: abs(ws - wv))]
+                          for wv in abs_wvls])
+    abs_meas_v = np.array([abs_meas[w] for w in abs_wvls])
+    S = np.zeros((n_s + n_a, n_s + n_a))
+    half = 1.0 / np.sqrt(2.0)
+    for i, wv in enumerate(sca_wvls):
+        a = um.NEPH_A[int(wv)]
+        S[i, i] = (a ** 2 * (um.NEPH_T_REF / t)
+                   + (a * np.sqrt(um.NEPH_T_REF / um.NEPH_ZERO_DUR)) ** 2
+                   + (half * um.NEPH_FREL[regime] * y_sca_meas[i]) ** 2)
+    for j in range(n_a):
+        t_eff = max(t, um.PSAP_T_INTERNAL)
+        S[n_s + j, n_s + j] = (um.PSAP_A ** 2 * (um.PSAP_T_REF / t_eff)
+                               + um.PSAP_FLOOR ** 2
+                               + (um.PSAP_FREL * abs_meas_v[j]) ** 2
+                               + (half * um.PSAP_FSCA_ERR * b_sp_near[j]) ** 2)
+    v = np.r_[half * um.NEPH_FREL[regime] * y_sca_meas, np.zeros(n_a)]
+    S += np.outer(v, v)
+    v = np.r_[np.zeros(n_s), half * um.PSAP_FSCA_ERR * b_sp_near]
+    S += np.outer(v, v)
+    return S
+
+
 def cov_parts(dpg, dnd_weighted, raw_dnd, pen_params, sca_meas, abs_meas,
               sca_wvls, abs_wvls, wvls, window_s, regime,
               ref_cri=(1.52, 0.005), lnd_sigma=None, n_scale_sigma=None):
@@ -91,33 +127,7 @@ def cov_parts(dpg, dnd_weighted, raw_dnd, pen_params, sca_meas, abs_meas,
                         + [c[w][1] for w in abs_wvls])
 
     y0 = yvec(dpg, dnd_weighted)
-    y_sca_meas = np.array([sca_meas[w] for w in sca_wvls])
-    b_sp_near = np.array([sca_meas[min(sca_meas, key=lambda ws: abs(ws - wv))]
-                          for wv in abs_wvls])
-    abs_meas_v = np.array([abs_meas[w] for w in abs_wvls])
-
-    S = np.zeros((n_s + n_a, n_s + n_a))
-    # measurement. The UM f_rel values are MARGINAL per-channel sigmas whose
-    # cross-channel correlation is unquantified (one gas calibration is
-    # common; per-wavelength truncation corrections are not). Split the
-    # variance evenly: half independent (diagonal), half common (rank-1),
-    # which preserves each channel's marginal sigma exactly.
-    half = 1.0 / np.sqrt(2.0)
-    for i, wv in enumerate(sca_wvls):
-        a = um.NEPH_A[int(wv)]
-        S[i, i] = (a ** 2 * (um.NEPH_T_REF / t)
-                   + (a * np.sqrt(um.NEPH_T_REF / um.NEPH_ZERO_DUR)) ** 2
-                   + (half * um.NEPH_FREL[regime] * y_sca_meas[i]) ** 2)
-    for j in range(n_a):
-        t_eff = max(t, um.PSAP_T_INTERNAL)
-        S[n_s + j, n_s + j] = (um.PSAP_A ** 2 * (um.PSAP_T_REF / t_eff)
-                               + um.PSAP_FLOOR ** 2
-                               + (um.PSAP_FREL * abs_meas_v[j]) ** 2
-                               + (half * um.PSAP_FSCA_ERR * b_sp_near[j]) ** 2)
-    v = np.r_[half * um.NEPH_FREL[regime] * y_sca_meas, np.zeros(n_a)]
-    S += np.outer(v, v)
-    v = np.r_[np.zeros(n_s), half * um.PSAP_FSCA_ERR * b_sp_near]
-    S += np.outer(v, v)
+    S = measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, t, regime)
     # model nuisances (secant dy at the reference CRI)
     sD = np.exp(um.OPC_DLND if lnd_sigma is None else lnd_sigma)
     sN = um.OPC_DN_SCALE if n_scale_sigma is None else n_scale_sigma
@@ -214,7 +224,7 @@ def _map_psd_state(theta, dpg, raw_corr, pen_base, dpg_nominal, pen_params,
 
 
 def _iterated_map(y_of_theta, y_meas, N, n_theta, h=0.25, max_iter=8,
-                  tol=1e-3):
+                  tol=1e-3, theta0=None):
     """MAP nuisance amplitudes under the FULL nonlinear forward model.
 
     Minimizes (y_meas - y(theta))' N^-1 (y_meas - y(theta)) + theta'theta
@@ -222,24 +232,27 @@ def _iterated_map(y_of_theta, y_meas, N, n_theta, h=0.25, max_iter=8,
     (step h, in prior sigmas) and step-halving. The first iteration from
     theta = 0 is the linear-Gaussian update the V6 files reported. Returns
     (theta, Sigma_theta, n_iter) with Sigma_theta the Laplace posterior
-    covariance (I + J N^-1 J')^-1 at the solution.
+    covariance (I + J N^-1 J')^-1 at the solution. ``h`` may be a scalar or
+    one step per parameter; ``theta0`` warm-starts the iteration.
     """
     Ninv = np.linalg.inv(N)
     eye = np.eye(n_theta)
+    hv = np.broadcast_to(np.asarray(h, float), (n_theta,))
 
     def jac(th):
         rows = []
         for k in range(n_theta):
             e = np.zeros(n_theta)
-            e[k] = h
-            rows.append((y_of_theta(th + e) - y_of_theta(th - e)) / (2 * h))
+            e[k] = hv[k]
+            rows.append((y_of_theta(th + e) - y_of_theta(th - e)) / (2 * hv[k]))
         return np.array(rows)                                  # K x n
 
     def cost(th, y):
         r = y_meas - y
         return float(r @ Ninv @ r + th @ th)
 
-    theta = np.zeros(n_theta)
+    theta = (np.zeros(n_theta) if theta0 is None
+             else np.asarray(theta0, float).copy())
     y = y_of_theta(theta)
     c0 = cost(theta, y)
     n_iter = 0

@@ -125,3 +125,52 @@ def apply(state, k, dpg_um, dndlogdp, cols=None):
     w = state["wr"][k] if cols is None else state["wr"][k][cols]
     return (np.asarray(dpg_um, float) * np.exp(sh),
             np.asarray(dndlogdp, float) / w)
+
+
+def interpolate(state, rri, iri):
+    """(shift, wr) full-width arrays bilinearly interpolated between the four
+    grid candidates bracketing (rri, iri) (linear in RRI and in IRI on the
+    non-uniform IRI ladder; clamped at the grid edges).
+
+    A continuous alternative to ``nearest_candidate``: the V8 fit state
+    alternates the CRI and the PSD correction, and a remap that jumps
+    between grid nodes makes that alternation cycle when the CRI sits
+    between two nodes.
+    """
+    g = state["cri_grid"]
+    lut = state.get("_lut")
+    if lut is None:
+        R = np.unique(g[:, 0])
+        I_ = np.unique(g[:, 1])
+        index = {(float(a), float(b)): k for k, (a, b) in enumerate(g)}
+        lut = state["_lut"] = (R, I_, index)
+    R, I_, index = lut
+
+    def bracket(axis, v):
+        if axis.size < 2:
+            return 0, 0, 0.0
+        i0 = int(np.clip(np.searchsorted(axis, v) - 1, 0, axis.size - 2))
+        f = float(np.clip((v - axis[i0]) / (axis[i0 + 1] - axis[i0]), 0.0, 1.0))
+        return i0, i0 + 1, f
+
+    r0, r1, fr = bracket(R, rri)
+    i0, i1, fi = bracket(I_, iri)
+    shift = 0.0
+    wr = 0.0
+    for (ri, wgt_r) in ((r0, 1 - fr), (r1, fr)):
+        for (ii, wgt_i) in ((i0, 1 - fi), (i1, fi)):
+            wgt = wgt_r * wgt_i
+            if wgt == 0:
+                continue
+            k = index[(float(R[ri]), float(I_[ii]))]
+            shift = shift + wgt * state["shift"][k]
+            wr = wr + wgt * state["wr"][k]
+    return np.asarray(shift, float), np.asarray(wr, float)
+
+
+def apply_arrays(shift, wr, dpg_um, dndlogdp, cols=None):
+    """``apply`` with explicit (shift, wr) arrays (e.g. from ``interpolate``)."""
+    sh = shift if cols is None else shift[cols]
+    w = wr if cols is None else wr[cols]
+    return (np.asarray(dpg_um, float) * np.exp(sh),
+            np.asarray(dndlogdp, float) / w)

@@ -81,7 +81,10 @@
   "psd_max_um": 5.0,
   "inlet_cutoff_um": 5.0,
   "smps_min_dp_um": 0.0,
-  "impactor_d50_aero_um": 0.0
+  "impactor_d50_aero_um": 0.0,
+  "coarse_instrument_tag": "LAS",
+  "coarse_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/ACTIVATE_LAS_bins.csv",
+  "coarse_diameter": "optical"
  },
  "isara": {
   "size_equ": "cs",
@@ -124,6 +127,6 @@
   "flight_marker_instrument": "ACTIVATE-SUMMARY"
  },
  "output": {
-  "version": "V7"
+  "version": "V8"
  }
 }

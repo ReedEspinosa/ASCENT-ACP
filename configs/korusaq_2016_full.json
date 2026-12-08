@@ -67,7 +67,10 @@
   "impactor_d50_aero_um": 0.0,
   "optical_cal_ri": 1.58,
   "optical_instrument_tag": "LAS",
-  "optical_lambda_nm": 633.0
+  "optical_lambda_nm": 633.0,
+  "coarse_instrument_tag": "LAS",
+  "coarse_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/KORUSAQ_LAS_bins.csv",
+  "coarse_diameter": "optical"
  },
  "isara": {
   "sizing_correction": true,
@@ -95,6 +98,6 @@
   "n_workers": 6
  },
  "output": {
-  "version": "V7"
+  "version": "V8"
  }
 }

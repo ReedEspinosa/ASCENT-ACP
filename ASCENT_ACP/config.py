@@ -190,6 +190,14 @@ class PSDConfig:
     # deserve less trust. "" = no caveat.
     optical_caveat: str = ""
     fallback_caveat: str = ""
+    # Coarse sizer for the supermicron-share diagnostic (V8
+    # coarse_scattering_fraction; not a retrieval input): column tag (APS,
+    # or the optical sizer itself on ACTIVATE), an optional bin table
+    # (else diameters are parsed from the column names) and whether its
+    # bins are "aerodynamic" (APS) or "optical" diameters. "" disables.
+    coarse_instrument_tag: str = ""
+    coarse_bins_csv: str = ""
+    coarse_diameter: str = "aerodynamic"
     # Hand-off diameter when the SMPS and LAS bin ranges overlap (0 = the
     # instruments must not overlap, the ACTIVATE case). SMPS bins with
     # center <= stitch and LAS bins with center > stitch are kept.
@@ -247,6 +255,17 @@ class IsaraConfig:
     # sizer (psd.fallback_instrument_tag); the LAS values by default.
     fallback_sizing_residual_lnd: float = 0.10
     fallback_n_scale_sigma: float = 0.20
+    # V8 per-window PSD fit state (V8_CHANGES_SPEC.md Sect. 3). Priors of
+    # the fitted modes: ln(concentration scale), counting-efficiency slope
+    # on optical-sizer bins above fit_state.SLOPE_D0_UM, IRI spectral slope
+    # w (k = IRI_ref (lambda/iri_ref_nm)^-w). n_scale_sigma and the lnD
+    # sigmas above stay in use for the starting CRI and the held modes.
+    fit_scale_prior_ln: float = 2.0
+    fit_slope_prior: float = 5.0
+    iri_slope_prior: float = 1.0
+    iri_ref_nm: float = 532.0
+    # 8, not the spec's 6: the RRI secant needs 5-7 passes from far starts
+    fit_max_iter: int = 8
     # nephelometer f_rel regime for sigma_scattering; "" = auto: "pm1" when
     # an impactor is configured (submicron variant), else "pm10".
     neph_regime: str = ""

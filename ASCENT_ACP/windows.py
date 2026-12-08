@@ -102,3 +102,22 @@ def aggregate(df, optical, masks, grid, cfg):
     out.index = out.index + half
     out.index.name = "time"
     return out
+
+
+def aggregate_columns(df, cols, masks, cfg, names=None):
+    """Window means of extra per-bin columns (same windows, valid rows and
+    min-count rule as the PSD bins of ``aggregate``), indexed by window
+    center. Used for the V8 coarse-sizer share (not a retrieval input)."""
+    w = cfg.window
+    grouper = pd.Grouper(freq=f"{w.window_s}s", label="left")
+    sub = df.loc[masks["valid"].reindex(df.index, fill_value=False), list(cols)]
+    sub = sub.apply(pd.to_numeric, errors="coerce")
+    sub = sub.where(sub > -777)
+    g = sub.groupby(grouper)
+    mean, count = g.mean(), g.count()
+    out = mean.where(count >= w.min_valid_points_per_bin)
+    out.index = out.index + pd.Timedelta(seconds=w.window_s / 2)
+    out.index.name = "time"
+    if names is not None:
+        out.columns = list(names)
+    return out

@@ -87,7 +87,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from . import families, flights, humidify, icartt_headers, sizebins, varmap
+from . import families, fit_state, flights, icartt_headers, sizebins, varmap
 from . import results as results_mod, uncertainty_models as um
 from . import windows as windows_mod
 from .windows import psd_col_name
@@ -132,22 +132,60 @@ _STATE_RH_NOTE = {
 }
 
 
-def _calc_psd_note(cfg):
-    """Which PSD the *_calculated products are forward-modeled on."""
-    steps = []
-    if cfg.isara.sizing_correction:
-        steps.append("the optical-sizer RI sizing remap at the reported CRI")
-    if cfg.psd.impactor_d50_aero_um > 0:
-        steps.append("impactor penetration weighting")
-    adj = (" after " + " and ".join(steps) + " only") if steps else " as archived"
+_D0 = fit_state.SLOPE_D0_UM
+_REF_AMP = fit_state.REF_SIGMA_LN_AMPLITUDE
+_REF_SLOPE = fit_state.REF_SIGMA_SLOPE
+
+_FIT_STATE_GROUP_NOTE = (
+    "V8 per-window optical fit state ('fit, then model everything'; "
+    "V8_CHANGES_SPEC.md, THEORY.md). The archived PSD is adjusted along two "
+    "modes (concentration scale psd_correction_scale and counting-efficiency "
+    "slope psd_correction_slope) until Mie on it reproduces the measured dry "
+    "scattering; the CRI (spectrally flat RRI, IRI with a spectral slope) and "
+    "the PSD correction are alternated to convergence under the measurement "
+    "covariance; kappa is fitted once on the converged state. Every *_modeled "
+    "product (dry, wet, ambient) is computed from that one state. The adjusted "
+    "PSD is a fitting device, not a product; the archived dndlogdp is never "
+    "modified. Products are reported at the fitted (posterior) state: the "
+    "V6/V7 convention of reporting at the archived PSD and counting the known "
+    "shift as uncertainty is retired. RRI is prior-bound (uniform search "
+    "grid); kappa and the IRI are effective values conditional on that prior "
+    "and on the PSD state.")
+
+
+def _modeled_note(cfg):
+    """What every *_modeled product is."""
     return (
-        "forward model at the reported CRI on the window PSD (dndlogdp)"
-        + adj + "; the PSD is NOT adjusted by the concentration-scale or "
-        "lnD-shift nuisances the retrieval marginalizes over, so the dry "
-        "coefficients test PSD-vs-optics closure (see "
-        "scattering_dry_closure_ratio and psd_optical_sizer). The "
-        "coefficients the retrieval actually matched are scattering_dry_fit "
-        "/ absorption_dry_fit")
+        "computed by Mie from the window's optical fit state (adjusted PSD, "
+        "CRI with spectral IRI, kappa). At the channels flagged in "
+        "/channel_measured the modeled dry values agree with the measurements "
+        "by construction, to within the residual two PSD parameters cannot "
+        "remove (scattering curvature); that agreement is NOT a closure test. "
+        "Values at unflagged wavelengths are predictions of the same state. "
+        "Uncertainties (/windowed_uncertainty) are conditional on the PSD "
+        "error model and exclude PSD shape errors outside the fitted modes")
+
+
+def _coarse_note(cfg):
+    p = cfg.psd
+    if not p.coarse_instrument_tag:
+        return "no coarse sizer configured (fill)"
+    base = (f"coarse sizer {p.coarse_instrument_tag} ({p.coarse_diameter} diameters, "
+            f"converted with density {p.impactor_rho_gcm3:g} g cm-3), Mie at the "
+            "window's CRI; ")
+    if p.impactor_d50_aero_um > 0:
+        return base + (
+            "coarse scattering = the coarse sizer's PSD weighted by 1 - P(D_aero), "
+            "P the retrieval's own impactor penetration (exactly what the impactor "
+            "removes), divided by that plus the modeled dry scattering. Absorption "
+            "channels are total-inlet, so a large share means supermicron "
+            "absorption (dust) can fold into the fitted IRI. > 0.1 sets "
+            "fit_quality_flag bit 16")
+    return base + (
+        "total-inlet run: supermicron (D_aero > 1 um) scattering of the modeled "
+        "state plus coarse-sizer bins beyond the retrieval PSD range, divided by "
+        "the modeled dry scattering plus that beyond-range part. > 0.1 sets "
+        "fit_quality_flag bit 16")
 
 # Row QC bitmask (native cadence), mirroring filtering.row_qc mask columns.
 _ROW_QC_BITS = [("cloudy", 1), ("inlet_bad", 2), ("low_signal", 4), ("low_ssa", 8)]
@@ -613,11 +651,10 @@ def _write_root(w, df, cfg, fgrid, meta):
         "flag_masks": np.array([CH_DRY_SCA, CH_ABS, CH_WET_SCA], np.int32),
         "flag_meanings": ("dry_scattering_measured absorption_measured "
                           "humidified_scattering_target"),
-        "comment": ("the CRI retrieval and the *_fit PSD state are "
-                    "constrained only by flagged dry-scattering and "
-                    "absorption channels; *_calculated and *_fit values at "
-                    "unflagged wavelengths are predictions of the retrieved "
-                    "(spectrally flat) CRI and PSD")})
+        "comment": ("the window's optical fit state is constrained only by "
+                    "the flagged dry-scattering and absorption channels (and "
+                    "kappa by the humidified target); *_modeled values at "
+                    "unflagged wavelengths are predictions of that state")})
 
     # root georeferencing coordinates (1 Hz aircraft nav), referenced by the
     # CF "coordinates" attribute of every (flight, time) data variable
@@ -1054,12 +1091,12 @@ def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
         "comment": ("Each native-cadence sample carries the value of the 60 s "
                     "window containing it; seconds with no window are filled. "
                     "/observations = window QC and QC-valid measured means; "
-                    "/retrievals = ISARA retrieval outputs.")})
+                    "/retrievals = the per-window optical fit state and its modeled products.")})
     gp = "/windowed/observations"
     w.group_attrs(gp, {
         "long_name": "window QC and QC-valid-only measured window means"})
     w.group_attrs("/windowed/retrievals", {
-        "long_name": "ISARA retrieval outputs (MOPSMAP grid search)"})
+        "long_name": "per-window optical fit state and modeled products (ISARA CRI grid search + V8 PSD fit state)"})
 
     # shared retrieval coordinates (wavelength dim lives at root). The size
     # dimension is named "dp_mid" so the bin-center-diameter variable is a
@@ -1189,10 +1226,8 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
                     "variable is the fitting target of the kappa retrieval (not an "
                     "independent validation). Under kappa_objective='ratio' (see "
                     "/windowed/retrievals) the fitted quantity is the enhancement: "
-                    "scattering_wet_calculated/scattering_dry_calculated matches "
-                    "this variable divided by scattering_dry_measured; under "
-                    "'absolute' the wet_calculated coefficient matched it "
-                    "directly.")})
+                    "scattering_wet_modeled/scattering_dry_modeled matches this "
+                    "variable divided by scattering_dry_measured.")})
 
     if f"Sc{wet_w}_amb_mean" in results_df:
         w.scatter2d(go, "scattering_ambient_synthesized",
@@ -1248,68 +1283,128 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
         "long_name": "window-mean dry number size distribution dN/dlogDp "
                      f"({psd_instr})"})
 
-    cri_note = ("the retrieval assumes a spectrally flat refractive index "
-                "(one value fit jointly to all channels)")
+    iri_ref = int(round(cfg.isara.iri_ref_nm))
+    state_note = (
+        "an EFFECTIVE value of the window's optical fit state (adjusted PSD, "
+        "CRI, kappa), conditional on the RRI prior (the bounded search grid) "
+        "and on the PSD state; see the group comment")
     mix_note = ("volume-weighted mix of the retrieved dry CRI with water "
-                "(1.33+0i) at the kappa-Kohler growth factor; spectrally flat")
-    for var, col, long_name in [
-        ("refractive_index_real", "dry_RRI_unitless",
-         f"ISARA-retrieved real part of the dry complex refractive index; {cri_note}"),
-        ("refractive_index_imag", "dry_IRI_unitless",
-         f"ISARA-retrieved imaginary part of the dry complex refractive index; {cri_note}"),
-        ("kappa", "kappa_unitless",
-         "ISARA-retrieved hygroscopicity parameter (kappa-Kohler, single bulk "
-         "value; fit objective in group attribute kappa_objective)"),
-        ("cri_n_accepted", "dry_CRI_n_accepted_unitless",
-         "number of CRI grid candidates matching the measurements within "
-         "tolerance (reduced chi^2 <= 1 under the chi2-wmean estimator)"),
-        ("refractive_index_real_accepted_std", "dry_RRI_accepted_std_unitless",
-         "spread of the real refractive index over the grid (posterior-"
-         "weighted std under the chi2-wmean estimator; retrieval-spread "
-         "proxy, not a full uncertainty)"),
-        ("refractive_index_imag_accepted_std", "dry_IRI_accepted_std_unitless",
-         "spread of the imaginary refractive index over the grid (posterior-"
-         "weighted std under the chi2-wmean estimator; retrieval-spread "
-         "proxy, not a full uncertainty)"),
-        ("cri_min_chi2", "dry_CRI_min_chi2_unitless",
-         "minimum reduced chi^2 over the CRI grid (sigma: "
-         f"{_cri_chi2_sigma_note(cfg)}; success requires <= 1)"),
-        ("kappa_min_chi2", "kappa_min_chi2_unitless",
-         "minimum reduced chi^2 over the kappa grid (sigma: 1% humidified "
-         "scattering"
-         + (" plus the nephelometer noise floor"
-            if cfg.isara.chi2_sigma in ("instrument", "instrument-cov") else "")
-         + "; success requires <= 1)"),
-        ("kappa_std", "kappa_std_unitless",
-         "posterior-weighted standard deviation of kappa over the grid "
-         "(retrieval-spread proxy, not a full uncertainty)"),
-        ("refractive_index_real_wet", "wet_RRI_unitless",
-         f"real refractive index of the wet state; {mix_note}"),
-        ("refractive_index_imag_wet", "wet_IRI_unitless",
-         f"imaginary refractive index of the wet state; {mix_note}"),
-        ("growth_factor_wet", "wet_gf_unitless",
-         "kappa-Kohler diameter growth factor of the wet state"),
-        ("refractive_index_real_ambient", "amb_RRI_unitless",
-         f"real refractive index of the ambient state; {mix_note}"),
-        ("refractive_index_imag_ambient", "amb_IRI_unitless",
-         f"imaginary refractive index of the ambient state; {mix_note}"),
-        ("growth_factor_ambient", "amb_gf_unitless",
-         "kappa-Kohler diameter growth factor of the ambient state (at rh_ambient)"),
+                "(1.33+0i) at the kappa-Kohler growth factor; the imaginary "
+                f"part is reported at {iri_ref} nm")
+    for var, col, units, long_name, comment in [
+        ("refractive_index_real", "dry_RRI_unitless", "1",
+         "dry real refractive index of the fit state (spectrally flat)",
+         "prior-bound: with the optical-sizer RI remap on, the scattering "
+         "barely responds to RRI, so the value stays near the centre of the "
+         f"uniform search-grid prior [{cfg.isara.rri_min:g}, "
+         f"{cfg.isara.rri_max:g}]; it carries no independent information. "
+         + state_note),
+        ("refractive_index_imag", "dry_IRI_unitless", "1",
+         f"dry imaginary refractive index of the fit state at {iri_ref} nm",
+         f"k(lambda) = refractive_index_imag (lambda/{iri_ref} nm)^-w with w "
+         "in refractive_index_imag_spectral_slope; constrained mainly by the "
+         "absorption channels. " + state_note),
+        ("refractive_index_imag_spectral_slope", "iri_slope_unitless", "1",
+         "spectral slope w of the dry imaginary refractive index",
+         f"k(lambda) = k_{iri_ref} (lambda/{iri_ref} nm)^-w; w = 0 is a "
+         "spectrally flat IRI (which already gives an absorption Angstrom "
+         "exponent near 1.4 for fine-mode PSDs). Prior N(0, "
+         f"{cfg.isara.iri_slope_prior:g}^2): prior-bound where absorption is "
+         "too weak to show its spectral shape (fit_quality_flag bit 64), "
+         "data-driven in absorbing plumes."),
+        ("kappa", "kappa_unitless", "1",
+         "hygroscopicity parameter of the fit state (kappa-Kohler, single bulk value)",
+         "fitted once on the converged state so that the modeled scattering "
+         "enhancement at the wet wavelength reproduces the synthesized "
+         "target (ratio objective). The search grid extends slightly "
+         "negative (isara.kappa_min): negative values are effective "
+         "(enhancement target below 1) and humidified products are only "
+         "computed for kappa >= 0. " + state_note),
+        ("refractive_index_real_wet", "wet_RRI_unitless", "1",
+         "real refractive index of the wet state", mix_note),
+        ("refractive_index_imag_wet", "wet_IRI_unitless", "1",
+         f"imaginary refractive index of the wet state at {iri_ref} nm", mix_note),
+        ("growth_factor_wet", "wet_gf_unitless", "1",
+         "kappa-Kohler diameter growth factor of the wet state",
+         "humidified PSDs can be rebuilt by growing dndlogdp by this factor"),
+        ("refractive_index_real_ambient", "amb_RRI_unitless", "1",
+         "real refractive index of the ambient state", mix_note),
+        ("refractive_index_imag_ambient", "amb_IRI_unitless", "1",
+         f"imaginary refractive index of the ambient state at {iri_ref} nm", mix_note),
+        ("growth_factor_ambient", "amb_gf_unitless", "1",
+         "kappa-Kohler diameter growth factor of the ambient state (at rh_ambient)",
+         "humidified PSDs can be rebuilt by growing dndlogdp by this factor"),
+        ("psd_correction_scale", "psd_correction_scale", "1",
+         "fitted concentration scale of the PSD fit state (all bins)",
+         "dN/dlogDp x scale; prior N(0, "
+         f"{cfg.isara.fit_scale_prior_ln:g}^2) on ln(scale), near-flat. Part "
+         "of a fitting device: the adjusted PSD is not a product and the "
+         "archived dndlogdp is never modified."),
+        ("psd_correction_slope", "psd_correction_slope", "1",
+         "fitted counting-efficiency slope s of the PSD fit state",
+         f"dN/dlogDp x (D/{_D0:g} um)^s on optical-sizer bins with nominal "
+         f"D > {_D0:g} um only (hinged; smaller bins and the SMPS get the "
+         f"scale alone); prior N(0, {cfg.isara.fit_slope_prior:g}^2), "
+         "near-flat. Fitting device; see psd_correction_scale."),
+        ("psd_correction_amplitude", "psd_correction_amplitude", "1",
+         "amplitude of the PSD correction: modeled dry 550 nm scattering of "
+         "the fit state over that of the archived PSD at the same CRI",
+         "pivot-independent; approximately the inverse of the V7 "
+         "scattering_dry_closure_ratio at 550 nm (up to the curvature "
+         "residual). Records how far the archived PSD was from optical "
+         "closure."),
+        ("psd_correction_amplitude_z", "psd_correction_amplitude_z", "1",
+         "z-score of the PSD correction amplitude",
+         f"ln(psd_correction_amplitude) / {_REF_AMP:g}; fixed reference sigma, "
+         "the same for every campaign and sizer (the prior-predictive spread "
+         "of the PSD error modes at nominal 1 sigma). |z| > 3 sets "
+         "fit_quality_flag bit 1. It marks disagreement between the sizer and "
+         "the nephelometer, not which one is wrong."),
+        ("psd_correction_slope_z", "psd_correction_slope_z", "1",
+         "z-score of the PSD correction slope",
+         f"psd_correction_slope / {_REF_SLOPE:g}; fixed reference sigma, the "
+         "same for every campaign and sizer. |z| > 3 sets fit_quality_flag "
+         "bit 2."),
+        ("fit_residual_chi2", "fit_residual_chi2", "1",
+         "residual chi^2 of the converged fit state at the measured dry channels",
+         "(measured - modeled)' S_meas^-1 (measured - modeled) over the dry "
+         "scattering and absorption channels; degrees of freedom in fit_dof. "
+         "Mostly spectral curvature of the scattering, plus the third "
+         "absorption channel where there is one."),
+        ("coarse_scattering_fraction", "coarse_scattering_fraction", "1",
+         "supermicron share of 550 nm scattering",
+         _coarse_note(cfg)),
     ]:
         if col in results_df:
-            attrs = {"units": "1", "long_name": long_name, "cell_methods": cm}
-            if var == "kappa":
-                attrs["comment"] = (
-                    "the search grid extends slightly negative (floor "
-                    "isara.kappa_min, default -0.1): negative values are "
-                    "EFFECTIVE, capturing windows whose synthesized wet/dry "
-                    "enhancement target is below 1 (gamma-parameterization "
-                    "noise around f~1, particle restructuring); they are "
-                    "consistent with zero hygroscopic growth, not literal "
-                    "water loss. Humidified-state products (dndlogdp_wet/"
-                    "ambient, wet/ambient CRI and growth factors) are only "
-                    "computed for kappa >= 0.")
+            attrs = {"units": units, "long_name": long_name, "cell_methods": cm}
+            if comment:
+                attrs["comment"] = comment
             w.scatter2d(gp, var, col_rows(col), attrs=attrs)
+
+    if "fit_dof" in results_df:
+        w.scatter2d(gp, "fit_dof", col_rows("fit_dof"), dtype=np.int32, fill=-1, attrs={
+            "units": "1", "cell_methods": cm,
+            "long_name": "degrees of freedom left in the fit state",
+            "comment": ("dry scattering + absorption channels minus the 4 fitted "
+                        "parameters (concentration scale, slope, IRI, IRI "
+                        "spectral slope); 0 = exact fit with no internal check "
+                        "(fit_quality_flag bit 8)")})
+    if "fit_quality_flag" in results_df:
+        w.scatter2d(gp, "fit_quality_flag", col_rows("fit_quality_flag"),
+                    dtype=np.int32, fill=-1, attrs={
+            "units": "1", "cell_methods": cm,
+            "long_name": "quality bits of the window's fit state (bitmask)",
+            "flag_masks": np.array(sorted(fit_state.FQ_MEANINGS), np.int32),
+            "flag_meanings": " ".join(fit_state.FQ_MEANINGS[k] for k in sorted(fit_state.FQ_MEANINGS)),
+            "comment": ("windows carrying bits 1 or 2 (large PSD correction) are "
+                        "RELEASED with their products; filter on this flag or on "
+                        "the z-scores. Bits 1-2: |z| > 3 against fixed reference "
+                        "sigmas; 4/64: posterior sd > 0.7 prior sd (PSD modes / "
+                        "IRI spectral slope); 8: no degrees of freedom; 16: "
+                        "coarse_scattering_fraction > 0.1; 32: the CRI/state "
+                        "alternation did not converge (such windows fail the "
+                        "gate); 128: |w| > 3 prior sigmas (e.g. PSAP spectral "
+                        "artifacts)")})
 
     for col, var in [("attempt_flag_CRI_unitless", "attempt_flag_cri"),
                      ("attempt_flag_kappa_unitless", "attempt_flag_kappa")]:
@@ -1317,61 +1412,29 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
             vals = _broadcast(results_df[col].fillna(0).to_numpy(float), win_idx)
             w.scatter2d(gp, var, vals, dtype=np.int32, fill=-1, attrs={
                 "units": "1",
-                "long_name": f"ISARA {var.split('_')[-1].upper()} retrieval attempt flag",
+                "long_name": f"{var.split('_')[-1].upper()} retrieval attempt flag",
                 "flag_values": np.array([0, 1, 2], np.int32),
                 "flag_meanings": "not_attempted attempted_but_failed success",
                 "cell_methods": cm})
 
-    # humidified PSDs, remapped onto the dry bin grid (surface-conserving);
-    # negative (effective) kappa is not literal water uptake -> no grown PSD
-    if "kappa_unitless" in results_df:
-        kappa = results_df["kappa_unitless"].to_numpy(float)
-        kappa = np.where(kappa < 0, np.nan, kappa)
-        psd = results_df[[psd_col_name(d) for d in grid.dpg_um]].to_numpy(float)
-        psd_states = [("wet", np.full(len(results_df), float(cfg.filters.wet_rh)))]
-        if "RH_amb_mean" in results_df:
-            psd_states.append(("ambient", results_df["RH_amb_mean"].to_numpy(float)))
-        remap_note = (
-            "dry PSD grown by the bulk kappa-Kohler growth factor (uniform log-"
-            "diameter shift; one gf for all sizes) and remapped back onto the "
-            "dry bin grid conserving SURFACE AREA exactly; number and volume "
-            "are conserved only approximately. Surface grown past the last "
-            "bin edge is in the companion surface_beyond_grid variable. NaN "
-            "where kappa (or ambient RH) is unavailable.")
-        for tag, rh_state in psd_states:
-            gf = humidify.growth_factor(kappa, rh_state)
-            dnd = np.full_like(psd, np.nan)
-            spill = np.full(len(results_df), np.nan)
-            for i in range(len(results_df)):
-                if np.isfinite(gf[i]):
-                    dnd[i], spill[i] = humidify.humidified_psd(
-                        psd[i], grid.dpg_um, grid.dpl_um, grid.dpu_um, gf[i])
-            w.scatter3d(gp, f"dndlogdp_{tag}",
-                        (_broadcast(dnd[:, k], win_idx) for k in range(psd.shape[1])),
-                        "dp_mid", attrs={
-                "units": "cm-3", "cell_methods": cm,
-                "long_name": (f"{tag}-state number size distribution dN/dlogDp "
-                              "on the dry bin grid"),
-                "comment": remap_note})
-            w.scatter2d(gp, f"surface_beyond_grid_{tag}",
-                        _broadcast(spill, win_idx), attrs={
-                "units": "um2 cm-3", "cell_methods": cm,
-                "long_name": (f"{tag}-state surface concentration grown past "
-                              "the largest PSD bin edge"),
-                "comment": ("companion to dndlogdp_" + tag + "; 0 when the "
-                            "grown distribution fits the grid")})
-
     if "retrieval_qc_flag" in results_df:
         vals = _broadcast(results_df["retrieval_qc_flag"].to_numpy(float), win_idx)
         w.scatter2d(gp, "retrieval_qc_flag", vals, dtype=np.int32, fill=-1, attrs={
-            "units": "1", "long_name": "why a window has or lacks an ISARA retrieval",
+            "units": "1", "long_name": "why a window has or lacks a retrieval",
             "flag_values": np.array(sorted(results_mod.RETRIEVAL_QC_MEANINGS), np.int32),
             "flag_meanings": " ".join(results_mod.RETRIEVAL_QC_MEANINGS[k]
                                       for k in sorted(results_mod.RETRIEVAL_QC_MEANINGS)),
+            "comment": ("V8 gate: attempted windows fail when the CRI/state "
+                        "alternation does not converge, or when the residual "
+                        "chi^2 at convergence (S_meas plus the curvature term "
+                        "on the scattering channels) exceeds its "
+                        f"{100 * fit_state.GATE_QUANTILE:g}% quantile for the "
+                        "window's degrees of freedom. Parameter plausibility "
+                        "does not fail a window (see fit_quality_flag)."),
             "cell_methods": cm})
 
-    # forward-calculated optical properties, one variable per (quantity, state)
-    # on the shared wavelength dimension
+    # modeled optical properties of the fit state, one variable per
+    # (quantity, state) on the shared wavelength dimension
     quant_name = {"sca_coef": "scattering", "abs_coef": "absorption",
                   "ext_coef": "extinction", "SSA": "ssa"}
     calc = {}  # (state, quant) -> {wvl: column}
@@ -1383,56 +1446,39 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
             int(m.group("wvl"))] = str(col)
     for (state, quant), col_by_wvl in calc.items():
         is_coef = quant != "SSA"
-        add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_calculated", col_by_wvl,
+        add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_modeled", col_by_wvl,
                 {"units": "Mm-1" if is_coef else "1", "cell_methods": cm,
                  "ancillary_variables": "channel_measured",
-                 "long_name": (f"MOPSMAP-calculated {_STATE_NAME[state]} "
-                               f"{quant_name[quant]}"
+                 "long_name": (f"modeled {_STATE_NAME[state]} {quant_name[quant]}"
                                + (" coefficient" if is_coef else "")
-                               + " for the retrieved refractive index"
-                               + (" and kappa" if state != "dry" else "")),
-                 "comment": (f"{_STATE_RH_NOTE[state]}; values only at wavelengths "
-                             f"ISARA computed ({sorted(col_by_wvl)} nm), fill "
-                             "elsewhere; " + _calc_psd_note(cfg)
+                               + " of the window's optical fit state"),
+                 "comment": (f"{_STATE_RH_NOTE[state]}; " + _modeled_note(cfg)
                              + ("; humidified absorption is model-derived "
                                 "(absorption is only measured dry)"
                                 if state != "dry" and quant == "abs_coef" else ""))},
                 scale=_MM_PER_M if is_coef else 1.0)
 
-    # dry scattering closure ratio: forward-modeled (retrieved CRI, sizing-
-    # corrected PSD) over measured, per dry scattering channel. Diagnoses the
-    # PSD amplitude error the optical closure sees (sizer under/overcounting).
-    def closure_rows(x):
-        cal = results_df[f"dry_cal_sca_coef_{x}_m-1"].to_numpy(float) * _MM_PER_M
-        meas = results_df[f"Sc{x}_dry_mean"].to_numpy(float)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            ratio = np.where(meas > 0, cal / meas, np.nan)
-        return _broadcast(ratio, win_idx)
-
-    kappa_objective = ("ratio" if any(str(c).startswith("kappa_dry_closure_")
-                                      for c in results_df.columns) else "absolute")
-    w.scatter3d(gp, "scattering_dry_closure_ratio",
-                (closure_rows(x)
-                 if (x in ch.dry_wvl_sca
-                     and f"dry_cal_sca_coef_{x}_m-1" in results_df
-                     and f"Sc{x}_dry_mean" in results_df) else None
-                 for x in wvls), "wavelength", attrs={
-        "units": "1", "cell_methods": cm,
-        "long_name": ("dry scattering closure ratio "
-                      "(MOPSMAP-calculated / measured)"),
-        "comment": ("QC diagnostic: the forward-modeled dry scattering from "
-                    "the (sizing-corrected) PSD at the retrieved CRI, divided "
-                    "by the nephelometer measurement. Values far from 1 "
-                    "indicate PSD amplitude errors (optical-sizer counting/"
-                    "sizing biases) that the bounded CRI grid cannot absorb. "
-                    f"kappa_objective='{kappa_objective}': "
-                    + ("kappa fits the wet/dry scattering ENHANCEMENT, so "
-                       "this amplitude error cancels out of kappa"
-                       if kappa_objective == "ratio" else
-                       "kappa fit the ABSOLUTE humidified coefficient, so "
-                       "this amplitude error leaked directly into kappa "
-                       "(closure < 1 inflates kappa, > 1 deflates it)"))})
-    w.group_attrs(gp, {"kappa_objective": kappa_objective})
+    curv = {}
+    if "curvature_term" in results_df:
+        codes = sizebins.window_sizer_codes(
+            results_df.get("psd_fallback_mean", pd.Series(0.0, index=results_df.index)).fillna(0.0))
+        for code in (sizebins.SIZER_PRIMARY, sizebins.SIZER_FALLBACK):
+            v = results_df["curvature_term"][codes == code].dropna()
+            if len(v):
+                tag = (cfg.psd.optical_instrument_tag if code == sizebins.SIZER_PRIMARY
+                       else cfg.psd.fallback_instrument_tag)
+                curv[f"curvature_term_{_flag_word(tag)}"] = float(v.iloc[0])
+    w.group_attrs(gp, {"kappa_objective": cfg.isara.kappa_objective,
+                       "comment": _FIT_STATE_GROUP_NOTE, **curv,
+                       "curvature_term_note": (
+                           "rms relative error of the 550 nm scattering predicted "
+                           "from a fit without that channel, per optical sizer; "
+                           "added to the sigma of modeled scattering and extinction "
+                           "at wavelengths without a scattering measurement"
+                           if curv else
+                           "no curvature term: fewer than three scattering "
+                           "channels (or 550 nm not measured), so there is no "
+                           "hold-out")})
 
 
 def _psd_prior_note(cfg):
@@ -1449,21 +1495,6 @@ def _psd_prior_note(cfg):
                  f"sigma={lnd_fb:g}; see /windowed/observations/"
                  "psd_optical_sizer")
     return note
-
-
-def _cri_chi2_sigma_note(cfg):
-    """What the CRI-stage chi^2 is normalized by, per isara.chi2_sigma."""
-    mode = cfg.isara.chi2_sigma
-    if mode == "instrument-cov":
-        return ("full observation+model covariance: nephelometer and PSAP "
-                "instrument models evaluated on the measured window means, "
-                "plus the correlated PSD diameter-scale, concentration-scale "
-                "and impactor-parameter nuisances (" + _psd_prior_note(cfg)
-                + "), so residuals along those directions are marginalized")
-    if mode == "instrument":
-        return ("diagonal nephelometer and PSAP instrument models evaluated "
-                "on the measured window means (no PSD/model nuisance terms)")
-    return "20% scattering, 1 Mm-1 absorption"
 
 
 def _flag_word(tag):
@@ -1508,9 +1539,10 @@ def _write_sizer_flag(w, go, results_df, cfg, win_idx, cm):
             f"{sizebins.FALLBACK_MAJORITY:g} of its QC-valid seconds took "
             "their optical-sizer bins from the fallback instrument (see "
             "psd_optical_fallback_fraction for the exact share)")
-    comment += (". The two sizers can carry different PSD-amplitude biases, "
-                "so compare *_calculated vs measured optical closure "
-                "separately for each flag value")
+    comment += (". The two sizers can carry different PSD biases; compare the "
+                "PSD correction diagnostics (psd_correction_amplitude, "
+                "psd_correction_slope and their z-scores) separately for each "
+                "flag value")
     caveats = [f"{p.optical_instrument_tag}: {p.optical_caveat}"
                if p.optical_caveat else "",
                f"{p.fallback_instrument_tag}: {p.fallback_caveat}"
@@ -1541,21 +1573,28 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
     gp = "/windowed_uncertainty/retrievals"
     wvls = wavelength_union(ch)
     um_doc = "ACMAP_Meloe/ISARA/aerosol_insitu_uncertainty_models.md"
+    ae_lo, ae_hi = min(ch.dry_wvl_sca), max(ch.dry_wvl_sca)
     w.group_attrs("/windowed_uncertainty", {
         "comment": (
             "1-sigma uncertainties for the like-named variables under "
-            "/windowed. Noise term: chi2-wmean posterior over the CRI grid "
-            "(instrument sigma models) through product Jacobians; correlated "
-            "nuisances (PSD diameter scale, PSD concentration "
-            "scale, impactor D50/steepness/density, nephelometer and PSAP "
-            "common-mode calibration terms) via the ensemble-gain "
-            "linearization (PSD priors per sizer: " + _psd_prior_note(cfg)
-            + "); quadrature total. v1 simplifications: kappa "
-            "sigma is the grid-posterior std only (PSD-side nuisances "
-            "largely cancel in the wet/dry ratio and are not propagated "
-            "into kappa); nuisances treated independent; sigma models "
-            "evaluated on MEASURED window means. Source error models: "
-            + um_doc),
+            "/windowed. V8: the JOINT Laplace covariance, under the measurement "
+            "covariance (dry scattering, absorption and the wet enhancement), of "
+            "the fitted parameters (ln concentration scale, counting-efficiency "
+            "slope, IRI spectral slope, IRI, RRI under its uniform-grid prior, "
+            "kappa) and the held PSD modes at their calibration priors (diameter "
+            "shift; impactor D50, steepness and density; " + _psd_prior_note(cfg)
+            + "), evaluated at the reported state, contracted with each "
+            "product's sensitivities. The IRI variance conditional on the other "
+            "parameters is replaced by the grid-posterior variance conditional "
+            "on RRI (one-sided near zero). Scattering and extinction at "
+            "wavelengths without a scattering measurement also carry the "
+            "per-sizer curvature term (group attributes of /windowed/"
+            "retrievals). Conditional on the PSD error model: PSD shape errors "
+            "outside the fitted modes are not included, so sigmas of "
+            "shape-sensitive products can be optimistic, especially for sizers "
+            "with a known size-dependent loss (see psd_optical_sizer). Sigmas "
+            "fall sharply where the amplitude is now pinned by the "
+            "nephelometer (LAS windows). Source error models: " + um_doc),
         "sigma_convention": "1-sigma, symmetric",
     })
 
@@ -1585,129 +1624,57 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
                     col_rows("Sc_wet_sigma"), attrs={
             "units": "Mm-1", "cell_methods": cm,
             "long_name": sig + "the synthesized humidified scattering "
-            "(v1: nephelometer model only; gamma-parameterization term "
-            "not yet included)"})
+            "(nephelometer model plus the 1% gamma-parameterization term)"})
     psd_cols = [f"psd_sigma_{psd_col_name(d)}" for d in grid.dpg_um]
     if all(c in unc_df for c in psd_cols):
         w.scatter3d(go, "dndlogdp",
                     (col_rows(c) for c in psd_cols), "dp_mid", attrs={
             "units": "cm-3", "cell_methods": cm,
             "long_name": sig + "the window-mean dN/dlogDp (per-bin diagonal "
-            "term: Poisson + relative; the correlated diameter-scale and "
-            "concentration-scale terms are NOT representable per bin and "
-            "are instead propagated into the retrieval uncertainties)",
-            "comment": "correlated PSD priors: " + _psd_prior_note(cfg)})
+            "term: Poisson + relative; the correlated PSD error modes are not "
+            "representable per bin and enter the retrieval uncertainties)",
+            "comment": "held PSD-mode priors: " + _psd_prior_note(cfg)})
 
     for var, col, long_name in [
         ("refractive_index_real", "dry_RRI_unitless",
-         sig + "the retrieved dry real refractive index (full budget)"),
+         sig + "the dry real refractive index (joint budget; essentially the "
+         "uniform-grid prior width)"),
         ("refractive_index_imag", "dry_IRI_unitless",
-         sig + "the retrieved dry imaginary refractive index (full budget)"),
+         sig + "the dry imaginary refractive index at the reference wavelength "
+         "(joint budget, grid-posterior conditional variance)"),
+        ("refractive_index_imag_spectral_slope", "iri_slope_unitless",
+         sig + "the IRI spectral slope w"),
         ("kappa", "kappa_unitless",
-         sig + "kappa (v1: grid-posterior std only)"),
+         sig + "kappa (joint budget: PSD state, RRI prior, wet enhancement; "
+         "grid-posterior spread for negative effective kappa)"),
         ("refractive_index_real_wet", "wet_RRI_unitless", sig + "the wet-state RRI"),
         ("refractive_index_imag_wet", "wet_IRI_unitless", sig + "the wet-state IRI"),
         ("growth_factor_wet", "wet_gf_unitless", sig + "the wet growth factor"),
         ("refractive_index_real_ambient", "amb_RRI_unitless", sig + "the ambient RRI"),
         ("refractive_index_imag_ambient", "amb_IRI_unitless", sig + "the ambient IRI"),
         ("growth_factor_ambient", "amb_gf_unitless", sig + "the ambient growth factor"),
-        ("angstrom_exponent_dry_calculated", "dry_AE_unitless",
-         sig + "the dry calculated 450-700 nm scattering Angstrom exponent "
-         "(correlations between wavelengths included)"),
-        ("sizing_scale_shift", "sizing_lnD_shift_unitless",
-         "posterior-mean log-diameter scale shift of the PSD inferred from "
-         "the fit residual (diagnostic of the correlated optical-sizer "
-         "sizing nuisance; positive = the fit prefers larger true sizes "
-         "than the sizer's bin diameters"
-         + (" after the RI sizing remap at the reported CRI"
-            if cfg.isara.sizing_correction else
-            " (calibration-RI labels)")
-         + "; the sizer and its calibration RI are given by "
-         "/windowed/observations/psd_optical_sizer; PSDs and products are "
-         "NOT corrected by this shift, it is counted as uncertainty)"),
-        ("angstrom_exponent_ambient_calculated", "amb_AE_unitless",
-         sig + "the ambient calculated 450-700 nm scattering Angstrom exponent "
-         "(correlations between wavelengths included)"),
+        ("angstrom_exponent_dry_modeled", "dry_AE_unitless",
+         sig + f"the modeled dry {ae_lo}-{ae_hi} nm scattering Angstrom exponent"),
+        ("angstrom_exponent_ambient_modeled", "amb_AE_unitless",
+         sig + f"the modeled ambient {ae_lo}-{ae_hi} nm scattering Angstrom exponent"),
+        ("psd_correction_scale", "psd_correction_scale", sig + "the fitted concentration scale"),
+        ("psd_correction_slope", "psd_correction_slope", sig + "the fitted counting-efficiency slope"),
     ]:
         if col in unc_df:
-            w.scatter2d(gp, var, col_rows(col),
-                        attrs={"units": "1", "long_name": long_name,
-                               "cell_methods": cm})
-
-    # MAP-fit PSD point estimates -> /windowed/retrievals (they are fit
-    # diagnostics, not sigmas; sourced from the uncertainty stage's
-    # nuisance-MAP solve)
-    grt = "/windowed/retrievals"
-    fit_note = (
-        "forward model (reported CRI) of ONE fitted PSD state: the PSD used "
-        "for the *_calculated products, adjusted by the MAP concentration-"
-        "scale factor (psd_scale_factor_fit), lnD shift (/windowed_"
-        "uncertainty/retrievals/sizing_scale_shift) and impactor-parameter "
-        "terms. The amplitudes minimize the measured-minus-modeled misfit "
-        "under the measurement covariance plus their Gaussian priors ("
-        + _psd_prior_note(cfg) + "), solved with the full nonlinear forward "
-        "model (Gauss-Newton). Constrained by data only at the channels "
-        "flagged in /channel_measured; values at other wavelengths are "
-        "predictions of the same state, not fits (fill where the "
-        "uncertainty stage did not compute them). The priors shrink each "
-        "amplitude toward zero, and the nuisance set (overall size shift, "
-        "concentration scale, impactor) cannot reproduce spectral-shape "
-        "errors, so residuals vs the measured coefficients of up to about "
-        "1-sigma of the nephelometer are expected and, being systematic "
-        "within a campaign, cannot be attributed to PSD shape vs "
-        "nephelometer spectral calibration (or the spectrally flat CRI "
-        "assumption). The archived dndlogdp is NOT modified.")
-    if "reff_fit_um" in unc_df:
-        w.scatter2d(grt, "effective_radius_fit", col_rows("reff_fit_um"),
-                    attrs={
-            "units": "um", "cell_methods": cm,
-            "long_name": ("effective radius of the fit PSD: the sizing-"
-                          "remapped size distribution at the retrieved CRI "
-                          "with the MAP lnD shift applied"),
-            "comment": ("moment ratio <r^3>/<r^2> of the counts-conserving "
-                        "optical-sizer RI remapping of the archived PSD at "
-                        "the reported CRI, with bin diameters additionally "
-                        "scaled by exp(sizing_scale_shift); impactor "
-                        "penetration NOT applied, so this is directly "
-                        "comparable to the same moment of dndlogdp. The "
-                        "archived dndlogdp is never modified.")})
-    if "psd_scale_factor_unitless" in unc_df:
-        w.scatter2d(grt, "psd_scale_factor_fit",
-                    col_rows("psd_scale_factor_unitless"), attrs={
-            "units": "1", "cell_methods": cm,
-            "long_name": ("MAP multiplicative concentration-scale factor of "
-                          "the PSD inferred from the fit residual"),
-            "comment": ("1 + theta*sigma_N with the sizer-specific prior "
-                        "sigma_N (" + _psd_prior_note(cfg) + "); "
-                        "values below 1 mean the sizer counts more particles "
-                        "than the optical closure supports (and vice versa). "
-                        "Diagnostic only -- the archived PSD is not rescaled.")})
-    for name, col_by_wvl, quant in [
-            ("scattering_dry_fit", {x: f"Sc{x}_dry_fit" for x in wvls},
-             "scattering"),
-            ("absorption_dry_fit", {x: f"Abs{x}_fit" for x in wvls},
-             "absorption")]:
-        if any(c in unc_df for c in col_by_wvl.values()):
-            w.scatter3d(grt, name,
-                        (col_rows(col_by_wvl[x])
-                         if col_by_wvl.get(x) in unc_df else None
-                         for x in wvls), "wavelength", attrs={
-                "units": "Mm-1", "cell_methods": cm,
-                "long_name": (f"forward-modeled dry {quant} coefficient at "
-                              "the retrieved CRI and the MAP-adjusted (fit) "
-                              "PSD"),
-                "comment": fit_note,
-                "ancillary_variables": "channel_measured"})
+            attrs = {"units": "1", "long_name": long_name, "cell_methods": cm}
+            if var.startswith("angstrom"):
+                attrs["comment"] = (f"wavelength pair {ae_lo}/{ae_hi} nm: the lowest "
+                                    "and highest dry scattering channels of this campaign")
+            w.scatter2d(gp, var, col_rows(col), attrs=attrs)
 
     if "uncertainty_flag" in unc_df:
         vals = _broadcast(unc_df["uncertainty_flag"].to_numpy(float), win_idx)
         w.scatter2d(gp, "uncertainty_flag", vals, dtype=np.int32, fill=-1, attrs={
             "units": "1",
-            "long_name": ("linearization-stress flags for the gain-based "
-                          "sigmas (bitmask)"),
+            "long_name": "linearization-stress flags for the Laplace sigmas (bitmask)",
             "flag_masks": np.array([1, 2, 4, 8], np.int32),
             "flag_meanings": ("rri_near_grid_edge iri_near_grid_edge "
-                              "min_chi2_near_gate large_ambient_growth"),
+                              "unused_v7_min_chi2_near_gate large_ambient_growth"),
             "cell_methods": cm})
 
     quant_name = {"sca_coef": "scattering", "abs_coef": "absorption",
@@ -1721,10 +1688,10 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
             int(m.group("wvl"))] = str(col)
     for (state, quant), col_by_wvl in calc.items():
         is_coef = quant != "SSA"
-        add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_calculated",
+        add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_modeled",
                 col_by_wvl,
                 {"units": "Mm-1" if is_coef else "1", "cell_methods": cm,
-                 "long_name": (sig + f"the calculated {_STATE_NAME[state]} "
+                 "long_name": (sig + f"the modeled {_STATE_NAME[state]} "
                                f"{quant_name[quant]}"
                                + (" coefficient" if is_coef else ""))},
                 scale=_MM_PER_M if is_coef else 1.0)

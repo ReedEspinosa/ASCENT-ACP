@@ -57,10 +57,12 @@
   "impactor_gsd": 1.15,
   "impactor_rho_gcm3": 1.77,
   "optical_cal_ri": 1.58,
-  "optical_caveat": "LAS dN/dlogDp falls 3-10x below the UHSAS and APS above ~0.3-0.45 um (non-physical step between the 398 and 447 nm bins), giving a dry-scattering closure (calculated/measured, 550 nm) of ~0.6 on every flight; the fit compensates with a uniform lnD shift and concentration scale, a stand-in for a size-dependent loss (2026-12-02 analysis)."
+  "optical_caveat": "LAS dN/dlogDp falls 3-10x below the UHSAS and APS above ~0.3-0.45 um (non-physical step between the 398 and 447 nm bins); V7 dry-scattering closure (archived PSD, 550 nm) was ~0.6 on every flight. The V8 fit state absorbs it with the concentration scale and counting-efficiency slope, a power-law stand-in for a step loss, so shape-sensitive products (wavelengths away from the measured channels) carry an error the uncertainties do not include (2026-12-02 analysis).",
+  "coarse_instrument_tag": "APS",
+  "coarse_diameter": "aerodynamic"
  },
  "output": {
-  "version": "V7"
+  "version": "V8"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",

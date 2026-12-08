@@ -26,8 +26,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import (filtering, isara_bridge, merge, netcdf_export, pipeline,
-               results, sizebins, uncertainty_propagation, windows)
+from . import (filtering, fit_state, merge, netcdf_export, pipeline,
+               results, sizebins, varmap, windows)
 from .config import PipelineConfig
 
 STAGES = ["merge", "align", "retrieve", "export"]
@@ -102,15 +102,59 @@ def stage_retrieve(cfg, dates, max_windows):
         drop = wdf.index[wdf["window_qc_flag"] == 0][max_windows:]
         wdf = wdf.drop(index=drop)
 
-    retr = isara_bridge.run_all_windows(wdf, grid, cfg)
+    wdf, coarse = _coarse_windows(df, masks, wdf, cfg)
+    print("  V8 fit state (alternation + kappa + products + joint uncertainty)", flush=True)
+    retr, unc = fit_state.run_all(wdf, grid, cfg, coarse=coarse)
     res = results.assemble(wdf, retr, grid, cfg)
-    print("  propagating uncertainties (ensemble-gain)", flush=True)
-    unc = uncertainty_propagation.run_all(res, grid, cfg)
+    unc = unc.reindex(res.index)
+    res, unc, info = fit_state.campaign_pass(res, unc, cfg)
+    results.add_retrieval_qc_flag(res)
+    n_err = int(res["fit_error"].notna().sum()) if "fit_error" in res else 0
+    print(f"  fit: {info['n_passed']}/{info['n_attempted']} pass the gate, "
+          f"{info['n_not_converged']} not converged, {n_err} errors; curvature rms "
+          f"{info['curvature_rms']}", flush=True)
     bundle = _paths(cfg)["bundle"]
     results.save_checkpoint(res, grid, cfg, bundle, uncertainty=unc)
     print(f"  saved bundle {bundle}", flush=True)
     return {"res": res, "grid": grid, "df": df, "masks": masks, "meta": meta,
             "unc": unc}
+
+
+def _coarse_windows(df, masks, wdf, cfg):
+    """Window means of the coarse sizer's bins (V8 coarse_scattering_fraction).
+
+    Returns (wdf with coarse_NN columns joined, coarse spec or None)."""
+    import re
+
+    import numpy as np
+
+    tag = cfg.psd.coarse_instrument_tag
+    if not tag:
+        return wdf, None
+    try:
+        cols = varmap.resolve_bins(df, tag)
+    except ValueError:
+        cols = []
+    if len(cols) < 2:
+        print(f"  coarse sizer {tag}: no bins found; coarse share disabled", flush=True)
+        return wdf, None
+    if cfg.psd.coarse_bins_csv:
+        d = sizebins.load_bins(cfg.psd.coarse_bins_csv)["dpg"]
+        if len(d) != len(cols):
+            raise ValueError(f"coarse bin table has {len(d)} bins, {tag} has {len(cols)}")
+    else:
+        d = []
+        for c in cols:
+            m = re.search(r"(\d+(?:\.\d+)?)(nm|um)", c.split(tag)[-1]) or re.search(r"(\d+(?:\.\d+)?)(nm|um)", c)
+            d.append(float(m.group(1)) * (1e-3 if m.group(2) == "nm" else 1.0))
+        d = np.array(d)
+    d = np.asarray(d, float)
+    geo = d / np.sqrt(cfg.psd.impactor_rho_gcm3) if cfg.psd.coarse_diameter == "aerodynamic" else d
+    names = [f"coarse_{i:02d}" for i in range(len(cols))]
+    cw = windows.aggregate_columns(df, cols, masks, cfg, names)
+    print(f"  coarse sizer {tag}: {len(cols)} bins {d.min():.3g}-{d.max():.3g} um "
+          f"({cfg.psd.coarse_diameter})", flush=True)
+    return wdf.join(cw), {"cols": names, "dpg_geo": geo}
 
 
 def stage_export(cfg, state=None):
