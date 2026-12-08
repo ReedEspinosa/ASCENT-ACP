@@ -160,3 +160,19 @@ NETCDF_OUTPUT_SPEC.md v7). Deferred: generic counting-efficiency or RRI
 dispersion nuisances, empirical cross-campaign priors, flight-level
 nuisance pooling (NUISANCE_POOLING_PLAN.md). Diagnostic figure:
 ACMAP_Meloe/Qians_SEACR4RS_Concerns/SEAC4RS_closure_diagnosis.png.
+
+## V8 (2026-12-08)
+
+Per-window optical fit state (V8_CHANGES_SPEC.md). On SEAC4RS: UHSAS
+windows need a scale ~1.9 and a negative counting-efficiency slope
+(median -1.2; slope flag on 52% of UHSAS windows, per-flight median z
+-2.2 to -5.1, largest on the last UHSAS flights); LAS windows a scale
+~1.4 and slope +0.4, amplitude 1.63-1.65 (the inverse of the V7 ~0.6
+closure). The two sizers' fit states agree on every product to 0.1-0.3%
+(T5), so the sizer choice no longer matters for the products; the LAS
+IRI is 14% below V7 and its absorption now closes (1.04). Curvature term
+~3%; coarse share ~3%. The adjusted UHSAS PSD is 2x above the SMPS at
+0.1-0.26 um (the scale acts below the 0.2 um hinge): the PSD correction
+is a fitting device, not a better PSD. IRI spectral slope is prior-bound
+in nearly every window (two absorption channels; bit 64 on 100%); in the
+top-10% absorption windows w ~ +0.12 to +0.16, i.e. slightly brown.

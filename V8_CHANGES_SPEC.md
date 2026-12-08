@@ -683,3 +683,61 @@ Deviations from and additions to the text above, found while building:
 - Coarse sizers as configured: APS (aerodynamic) on SEAC4RS and DISCOVER-AQ;
   the optical LAS itself on ACTIVATE and KORUS-AQ (optical diameters,
   ACTIVATE/KORUSAQ LAS bin tables).
+
+## 14. Validation results (2026-12-08, files from commits 0163636/1bdfd99)
+
+Full tables: `processing_logs/v8_run_20261207/V8_VALIDATION_T3-T6.md`
+(`scripts/v8_validation_report.py`) and `T1_synthetic.txt`
+(`scripts/v8_t1_synthetic.py`). Regression: `compare_nc_versions.py` V7 ->
+V8 with the Sect. 5 rename/drop/add map; nothing outside
+`/windowed[_uncertainty]/retrievals` differs, except KORUS-AQ, whose
+measurement sigmas are now complete (V7 lost them with the 450 nm bug).
+
+- **T0, T2** pass (unit tests). **T1** (SEAC4RS PSDs, 30 windows):
+  products unbiased, 1-sigma coverage 63-90% for scattering and absorption
+  at unmeasured wavelengths and f(RH) at 90/95%, including the step-loss
+  case the fitted family cannot represent.
+- **T5 (release gate), SEAC4RS:** on 1845 windows retrieved with either
+  sizer, the UHSAS and LAS fit states agree to 0.1-0.3% in ambient Sc550,
+  unmeasured absorption and scattering, SSA and kappa, and 0.3% in IRI;
+  the Sc550-weighted distance between the two adjusted PSDs is 3x smaller
+  than between the archived ones (0.67 -> 0.24, 99.7% of windows closer).
+  The V7 LAS absorption-consistency gap is gone (abs532 modeled/measured
+  1.04 in both files; LAS IRI 14% below V7).
+- **T5b, SEAC4RS UHSAS:** the adjusted PSD is closer to the APS at
+  0.42-0.85 um (median excess 3.0x -> 1.9x; the APS undercounts at its
+  small end) but further from the SMPS at 0.1-0.26 um (archived +4%,
+  adjusted +2x): the scale also acts below the 0.2 um hinge. A finding,
+  not a V8 redesign trigger (the products do not see those sizes).
+- **T3, gate and coverage:** 97-100% of attempted windows pass; failures
+  are PSAP artifacts (ACTIVATE 2022: median absorption ~59 Mm-1 at ~10
+  Mm-1 scattering; ACTIVATE 2021: 96% negative absorption) and DISCOVER-AQ
+  2014 windows with an inconsistent 550 nm nephelometer channel. Windows
+  V7 rejected and V8 releases: 142-3090 per campaign (e.g. ACTIVATE 2022
+  2542, DISCOVER-AQ 2014 3090), most carrying bit 64 and many bit 2.
+  Slope bit (|z| > 3): 52% SEAC4RS UHSAS, 66% DISCOVER-AQ 2014, 22-28%
+  ACTIVATE 2021/2022, <= 10% elsewhere; amplitude bit 12-17% on ACTIVATE
+  2021/2022, <= 3% elsewhere.
+- **Shifts against V7 (matched windows):** IRI 0.79-0.94x where the PSD
+  is scaled up (amplitude > 1), 1.04-1.13x on KORUS-AQ and ACTIVATE 2020
+  (amplitude ~0.9-1.2); SSA550 +0.005 to +0.017; kappa within +-0.01;
+  RRI within +-0.002. Cause: IRI now sets absorption per unit volume of
+  the adjusted PSD, and the V7 linear marginalization had under-counted
+  the amplitude correction.
+- **T4 curvature:** Mie on the adjusted PSD predicts the held-out 550 nm
+  better than a power law on SEAC4RS (1.5% vs 3.1-3.3%) and DISCOVER-AQ
+  2013CA (1.2% vs 3.2%), worse on ACTIVATE 2021/2022 and DISCOVER-AQ
+  2013TX (5.7-6.1% vs 2.2-3.3%, a systematic +5.6 to +6.1% bias at 550).
+  Cause not yet found (per-channel nephelometer calibration vs PSD shape).
+  Curvature terms: 1.0-3.1% (SEAC4RS, 2013CA), 5.2-8.5% (ACTIVATE,
+  2013TX), 25% DISCOVER-AQ 2014 UHSAS (flights 07-31, 08-06, 08-07: the
+  power law misses 550 by the same 20-27%, so the channel, not the fit).
+- **T6 coarse share:** 1-4% (SEAC4RS, DISCOVER-AQ, KORUS-AQ median 7.5%),
+  17-18% on ACTIVATE (marine, sea salt; bit 16 on 71-82% of windows).
+- Ambient Sc550 modeled / gamma-synthesized: 0.995-1.033 in every file
+  except DISCOVER-AQ 2013CA (0.952), inherited from V7 (enhancement ratio
+  0.946 there too): the gamma power law and kappa-Kohler extrapolate
+  differently from 80% to ambient RH where f(RH) is large (~1.33), plus
+  within-window RH variability (r = -0.38).
+- KORUS-AQ has 0 degrees of freedom (2 scattering, 2 absorption channels):
+  exact fits (bit 8), no curvature term, no internal check.
