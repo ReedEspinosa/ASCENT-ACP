@@ -174,6 +174,7 @@ def stage_export(cfg, state=None):
         res, grid, df, masks, meta = (state[k] for k in ("res", "grid", "df", "masks", "meta"))
         unc = state.get("unc")
 
+    unc = fit_state.fill_measurement_sigmas(res, unc, grid, cfg)
     out = netcdf_export.export(df, masks, res, grid, cfg, meta=meta,
                                path=_paths(cfg)["netcdf"], uncertainty=unc)
     print(f"  wrote {out}", flush=True)

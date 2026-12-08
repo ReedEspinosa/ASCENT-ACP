@@ -759,3 +759,32 @@ def campaign_pass(res, unc, cfg):
     info["n_passed"] = int((attempted & passed).sum())
     info["n_not_converged"] = int(((qflag & FQ_NOT_CONVERGED) > 0).sum())
     return res, unc, info
+
+
+def fill_measurement_sigmas(res, unc, grid, cfg):
+    """Measurement sigmas (scattering, absorption, humidified target, PSD
+    bins) for EVERY window, as V7 wrote them, not only the fitted ones.
+    They depend on the window means alone. Idempotent; returns unc indexed
+    like res."""
+    ch = cfg.channels
+    unc = (unc if unc is not None else pd.DataFrame(index=res.index)).reindex(res.index)
+    regime = cfg.isara.neph_regime or ("pm1" if cfg.psd.impactor_d50_aero_um > 0 else "pm10")
+    wet_w = ch.wet_wvl_sca[0]
+    rows = {}
+    for ts, row in res.iterrows():
+        sig = isara_bridge.instrument_sigmas(row, cfg)
+        it = {
+            "sca_meas": {w: float(row.get(f"Sc{w}_dry_mean", np.nan)) for w in ch.dry_wvl_sca},
+            "abs_meas": {w: float(row.get(f"Abs{w}_mean", np.nan)) for w in ch.dry_wvl_abs},
+            "wet_sigma": float(sig["wet_sigma"][0] * 1e6),
+            "window_s": float(cfg.window.window_s), "regime": regime,
+            "dnd_raw": np.array([row.get(psd_col_name(d), np.nan) for d in grid.dpg_um], float),
+            "dpg": np.asarray(grid.dpg_um, float), "n_valid": float(row.get("n_valid", np.nan)),
+        }
+        if not np.isfinite(row.get(f"Sc{wet_w}_wet_mean", np.nan)):
+            it["wet_sigma"] = np.nan
+        rows[ts] = _measurement_sigmas(it)
+    m = pd.DataFrame.from_dict(rows, orient="index").reindex(res.index)
+    for c in m.columns:
+        unc[c] = m[c]
+    return unc
