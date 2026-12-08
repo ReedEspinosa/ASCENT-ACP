@@ -247,8 +247,11 @@ Recorded so they are not repeated:
 1. STP conversion with label defaults and per-instrument overrides; fix the
    hard-coded `measurement_conditions`; add `stp_to_ambient_factor`; rerun
    DAQ 2013CA/TX/2014, re-export the rest.
-2. Ask LARGE about the TX/2014 sizer basis and the 2013CA sizer plumbing
-   (drier, split point, dilution).
+2. LARGE confirmation of the TX/2014 sizer basis and the 2013CA sizer
+   plumbing (drier, split point, dilution) is unlikely (Thornhill mostly
+   gone; Shook not on these campaigns and not yet answering on the
+   backscatter request), so decisions here rest on the labels and the
+   evidence above.
 3. SEAC4RS independent amplitude check: PI-Neph 473/532/671 nm and NOAA
    cavity-ringdown extinction against the TSI.
 4. Test the D10 candidate on matched SEAC4RS and DAQ 2013CA windows.
