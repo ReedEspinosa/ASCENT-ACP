@@ -8,7 +8,9 @@ the state step on five campaigns (`scripts/v8_state_step_checks.py`,
 scattering channels only). Corrections are marked **[review]**. The three
 that change results: Sect. 3.1 (near-flat priors), Sect. 3.4 (fit
 covariance without the unfitted modes; kappa after the loop) and Sect. 4
-(joint uncertainty). No choice is left open: Sect. 11.
+(joint uncertainty). Q1, added the same day: the CRI step also uses
+S_meas only (Sect. 3.4, with its consequences in Sect. 4). No choice is
+left open: Sect. 11.
 
 This is the single build spec for V8. It merges:
 
@@ -80,7 +82,11 @@ every one of them is ADOPTED AS WRITTEN unless Sect. 11 says otherwise.
   there was inconsistent with the retrieval's own posterior. At
   convergence the state is the fixed point of the alternation in
   Sect. 3.4 (a block-coordinate posterior estimate, not a strict joint
-  MAP); the docs should say so.
+  MAP); the docs should say so. Both halves of the alternation use one
+  likelihood (S_meas). The state step takes its mode in (ln scale, s,
+  w); the CRI step takes posterior summaries over the bounded grid (mean
+  RRI, median IRI_ref). The fixed point is therefore self-consistent,
+  but it is not the minimum of a single cost.
 - **Uncertainty is conditional on the error model.** Sigmas include the
   measurement covariance, the unfitted PSD modes at prior width and the
   RRI prior. They do not include PSD shape errors outside the fitted
@@ -184,8 +190,22 @@ nuisances). Then iterate:
    is 2-3 times noisier, and the whole curvature misfit lands on it (-9%
    on ACTIVATE 2022, -11% on DISCOVER-AQ 2013TX).
 2. **CRI step.** On the adjusted PSD, the ISARA grid search for (RRI,
-   IRI_ref) with w fixed, the chi^2 covariance marginalizing ONLY the R3
-   modes (D rows at the adjusted PSD).
+   IRI_ref) with w fixed, under S_meas ONLY, the same covariance as the
+   state step (Q1, decided 2026-12-07). The R3 modes are not
+   marginalized here; they enter only through Sect. 4. Estimators as V7
+   (posterior-mean RRI, continuous posterior-median IRI_ref, quadrature
+   weights). Reasons: one likelihood in both halves of the alternation;
+   no R3 signatures (D rows) to recompute inside the loop; and no way to
+   count R3 twice, once in the grid posterior and again in Sect. 4. In V7
+   the marginalization was what made IRI follow the
+   absorption-to-scattering ratio instead of the absorption amplitude;
+   the fitted scale now does that job. The change makes no measurable
+   difference to the fixed point: with and without R3 in this step,
+   IRI_ref agrees within 1% in the median and about 2% window to window,
+   RRI within 0.002 in the median and 0.003 window to window, and the
+   grid-posterior sd of IRI_ref is the same
+   (SEAC4RS UHSAS and LAS, ACTIVATE 2022; flat IRI, 4-node RRI grid,
+   59-98 windows; `scripts/v8_cri_step_checks.py`).
 3. Stop when |delta ln scale| < 0.005, |delta s| < 0.01, |delta w| < 0.01,
    |delta RRI| < 0.001 and |delta IRI_ref| < 1% (the chi2-wmean estimate
    is continuous, so "unchanged on the grid" needs a tolerance
@@ -198,7 +218,10 @@ nuisances). Then iterate:
 
 At convergence the modeled dry scattering and absorption reproduce the
 measured channels within what the degrees of freedom allow (Sect. 3.5);
-T2 checks that the result does not depend on the starting CRI.
+T2 checks that the result does not depend on the starting CRI. The R3
+signatures (D rows) are needed in two places only: the starting CRI
+(Q2, below) and the joint covariance of Sect. 4, evaluated once at the
+converged state.
 
 **ISARA gates and start point (Q2, decided 2026-12-07).** ISARA's
 internal acceptance gates (`Retr_CRI`: no CRI unless min chi^2 <= 1,
@@ -273,6 +296,28 @@ already carry the spectral shape. Configurations with two scattering
 channels (KORUS-AQ) have no hold-out; they carry no curvature term and
 say so in the attributes. T4 reports the same numbers, so it becomes a
 by-product of the run.
+
+**Grid posterior and the joint covariance (Q1).** The CRI step's grid
+posterior is conditional on the fixed state and on the R3 modes at 0.
+Its width is therefore not the sigma of IRI_ref or of RRI by itself: the
+joint covariance supplies the contributions of the scale, the slope, w
+and the R3 modes, and R3 is counted there once. For IRI_ref, whose
+posterior is one-sided near zero, the symmetric Laplace conditional
+variance (1 / H_ii at the reported state, H the joint precision) is
+replaced by the grid-posterior variance v_grid before contracting:
+
+    C' = C + (v_grid - 1 / H_ii) e_i e_i'      (e_i: IRI_ref unit vector)
+
+This keeps the correlations of IRI_ref with every other parameter, stays
+positive semidefinite for any v_grid >= 0, and leaves C unchanged where
+the grid posterior is Gaussian. **[review, proposed]**
+
+v_grid is the grid-posterior variance of IRI_ref CONDITIONAL on RRI
+(same quadrature weights w):
+v_grid = Var_w(IRI_ref) - Cov_w(IRI_ref, RRI)^2 / Var_w(RRI). The plain
+marginal variance would already contain the RRI-induced spread, which C
+counts again through its RRI terms. **[pre-build review, adopted
+2026-12-07]**
 
 **[build note]** The joint Laplace covariance is evaluated at the
 reported state, i.e. with the R3 modes held at 0, not at the joint mode
@@ -484,9 +529,10 @@ listing every rename, drop and addition in Sect. 5; `/observations` and
   internal min-chi^2 gates; CRI and kappa callable separately (Q2) (own
   branch, merged before the ASCENT changes).
 - `uncertainty_propagation.py`: state step (scale, s, w) over a mode
-  list with per-mode prior and fitted / held switch (T0), CRI-step
-  covariance with R3 rows only, joint R7 budget, curvature term, KORUS
-  fix.
+  list with per-mode prior and fitted / held switch (T0), CRI step
+  under S_meas (Q1; R3 rows only for the starting CRI and the joint
+  budget), joint R7 budget with the grid-variance substitution for
+  IRI_ref (Sect. 4), curvature term, KORUS fix.
   Becomes the home of the alternation, or move it to a new
   `fit_state.py` **[proposed]**.
 - `isara_bridge.py`: adjusted PSD and w into the CRI step; per-window
@@ -562,7 +608,12 @@ should be reopened. Old item numbers in brackets.
 - **Q4.** The coarse fraction uses the (1 - P(D_aero)) complement of the
   retrieval's impactor penetration; total-inlet runs use a 1 um
   aerodynamic cut (Sect. 5.3).
-- **Q1** (CRI-step covariance) is being revised by Reed in Sect. 3.4.
+- **Q1.** The CRI step uses S_meas only, the same covariance as the
+  state step; the R3 modes enter only through the joint covariance of
+  Sect. 4 (Sect. 3.4). Proposed by Reed, confirmed by a numerical check
+  (`scripts/v8_cri_step_checks.py`). The grid-variance substitution for
+  IRI_ref in Sect. 4 follows from it and is a proposal adopted as
+  written.
 
 ### Decided by Reed (2026-12-07)
 
