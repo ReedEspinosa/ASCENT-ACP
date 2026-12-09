@@ -7,6 +7,15 @@ that folder; they read the V8 `*.pkl`/`*.nc` outputs and the merged inputs).
 Numbers are medians [10th, 90th percentile] over retrieved windows unless
 stated.
 
+Second pass the same day (Claude, review; scripts in
+`processing_logs/discrepancy_checks_20261208/drivers/`): what drives the
+discrepancies (Sect. 6) and the tests that would confirm or falsify each
+driver (Sect. 7). Sect. 1-5 are changed only where marked "second pass".
+
+Third pass the same day (Claude, review of the second pass; marked "third
+pass"; scripts `pineph_legs.py`, `rhdry_backout.py`): corrections to H1,
+H6 and the test order, D11 (closure altitude slope) and test L0 added.
+
 Purpose: one place for what disagrees with what, which instrument the
 evidence implicates, how confident that attribution is, and what V8 does
 about it. Motivated by the question of whether the V8 PSD correction should
@@ -34,10 +43,27 @@ Sect. 14, corrected T5b note).
 - **APS.** Lower bound only near its small end (counting efficiency, density
   and shape factor, impactor overlap).
 - **CPC vs integrated SMPS number.** Dominated by ultrafine particles, so
-  weak for the accumulation mode.
+  weak for the accumulation mode. Second pass: the ratio barely changes
+  with the share of number below 30 nm (Sect. 6.2 H8), so it is not driven
+  by ultrafines; it is still a test of the SMPS below ~100 nm, not of the
+  accumulation mode (on SEAC4RS the number above 70 nm matches the NOAA
+  UHSAS while SMPS/CPC is 0.63).
+- **CCN vs sizer number above the critical diameter (second pass).** An
+  independent counter for 60-300 nm, insensitive to optical sizing; needs
+  kappa (0.2-0.6 bracket) and the CCN STP column converted with F.
+- **1 Hz counting noise of the optical sizers (second pass).** In sparse
+  bins the mean/variance of the archived concentration is the sample volume
+  per second that the processing divided by. Shows any factor applied in
+  processing (STP conversion, dilution correction, flow calibration);
+  blind to an uncorrected loss or dilution ahead of the instrument.
+- **NOAA humidified UHSAS and AMS (SEAC4RS, second pass).** Sizer and
+  mass references outside the LARGE sizer branch. NOAA archives only
+  integrals (N, S, V over 0.07-1 um) at its own RH (mostly ~78%).
 - **NOAA photoacoustic absorption (SEAC4RS).** Not used (the PIs considered
   it unreliable in flight). Cavity-ringdown extinction minus a modest
-  absorption term is a usable scattering check (not yet done).
+  absorption term is a usable scattering check (not yet done). Second pass:
+  done in the V6 closure review (CAMPAIGN_NOTES_SEAC4RS.md): submicron
+  nephelometer + PSAP vs cavity ringdown at 532 nm 0.96-1.13 per flight.
 
 ## 2. Measurement basis (STP vs ambient)
 
@@ -81,6 +107,43 @@ PSD (`netcdf_export.py` ~1195-1282), which is wrong for DISCOVER-AQ.
    (SEAC4RS UHSAS), so aerosol and instrument altitude effects alone give
    ~-0.5 to -0.8. DISCOVER-AQ 2014: LAS -0.49 (looks same-basis, against the
    labels), UHSAS +0.38.
+5. *Counting noise of the optical sizers* (`drivers/poisson_veff.py`,
+   second pass). The implied sample volume per second (0.45-1.0 um bins)
+   is flat with F in the STP-labelled archives (SEAC4RS UHSAS 1.0-1.3, LAS
+   0.9-1.0; KORUS-AQ LAS 1.05-1.19; ACTIVATE 2021 LAS 0.96-1.07 cm3 s-1
+   over F 0.25-1.0) and rises as 1/F in all three DISCOVER-AQ deployments
+   (times F: 2014 UHSAS 1.02-1.16, LAS 1.15-1.25; 2013TX 1.20-1.30; 2013CA
+   1.02-1.11 at F > 0.8). The DISCOVER-AQ sizer files are the STP-style
+   product times F: ambient, as labelled. Both instruments set sample flow with a
+   mass-flow controller (Kupc et al. 2018; TSI 3340 manual), which is what
+   a constant standard volume implies. The same numbers show that no extra
+   factor was applied in the 2013CA processing.
+6. *Clean-air noise of the nephelometer* (`drivers/neph_noise_basis.py`,
+   second pass). Exponent of the 1 Hz noise against F in blocks with
+   |Sc550| < 3 Mm-1: STP-labelled DC-8 archives -0.40 to -0.50 (SEAC4RS,
+   KORUS-AQ); ambient-labelled 2013CA +1.0; STP-labelled 2013TX +0.8 and
+   2014 +1.0 to +1.2. TX/2014 behave like 2013CA, not like the STP
+   archives. Inconclusive: the P-3B files are smoothed (noise 0.1-0.9
+   against 0.9-1.6 Mm-1) and their clean-air variability is probably
+   atmospheric, so the two templates are not the same signal.
+7. *PI-Neph (STP) / TSI on 2013CA* (`pineph_legs.py`, third pass). Labels
+   predict -1. Between windows -0.14 [-0.64, +0.37]; level legs with
+   flight fixed effects -0.72 [-0.85, -0.52] (82 legs, but PI-Neph legs
+   span only F 0.85-0.95); within profiles -0.46 [-1.50, +0.69]. Leans
+   toward the 2013CA labels, not secure given the +-0.5 drift of the
+   same-basis controls. The PI-Neph chamber sits at ~1.04x static pressure
+   and 301 K (its TEMP column is in K despite the "deg C" label), so its
+   STP conversion from chamber conditions is credible (to be confirmed by
+   Reed). This is the template that tests 6 and B1 assume ("2013CA optics
+   ambient"), so both inherit this uncertainty.
+8. *LARGE's own ambient-RH products, TX/2014* (`rhdry_backout.py`, third
+   pass). ln(Sc550_total_amb / Sc550_total) follows the gamma law exactly
+   (coefficient on -gamma ln(100-RH_amb) 1.01 on 2013TX, 1.11 on 2014) with
+   no density term (coefficient on ln stdPT +0.05, -0.08): LARGE's "_amb"
+   columns are ambient RH at the dry columns' basis, not ambient T, P. The
+   dry-nephelometer RH implied by their calculation is low (median ~7% on
+   2013TX, ~15% on 2014; noisy, and it drifts with our RH_amb, so ours and
+   theirs differ). An assumption of their processing, not a measurement.
 
 Evidence for the labels: converting by them brings the TX/2014
 nephelometer/sizer amplitude from 1.49/1.70 to ~1.27/1.22, matching KORUS-AQ
@@ -90,20 +153,45 @@ per-instrument override in the config, and ask LARGE (Lee Thornhill) to
 confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
 (0.85, 0.72) in every sizer-based quantity, up to ~2x on the highest legs.
 
+**Second pass: the sizer half is verified, the optics half is not.** Test 5
+settles that the TX/2014 UHSAS and LAS are ambient. What remains is whether
+the TX/2014 optics really are STP. Three indications that they are on the
+same basis as the sizers, against their label: test 4 (2014 LAS); test 6;
+and the number closures of Sect. 6.2, which put the 2013TX UHSAS deficit
+at 1.4-1.6 (CCN, SMPS overlap), equal to the scattering amplitude as
+archived (1.49-1.53) and not to the converted one (1.27). The KORUS-AQ match is
+not evidence for the labels: its 1.23 is LAS saturation and goes to 1.0 in
+clean air (H2). None of the three is decisive. Recommendation (Claude):
+keep the conversion switchable per instrument and do not make the label
+conversion the default for the TX/2014 optics until tests B1-B3 of Sect. 7
+are run; B1 and B4 need no new data.
+
+**Third pass.** Two of the three indications above are weaker than stated.
+Test 6 uses 2013CA as the ambient template, and test 7 leans toward the
+2013CA optics being as labelled but does not secure it. The number-closure
+argument compares a deficit measured at 0.14-0.26 um (SMPS overlap) with a
+scattering amplitude set at 0.25-0.5 um, and a size-dependent UHSAS error
+(H5-type) can separate the two by ~15%, about the 17% B4 must resolve
+(1.49 against 1.27). The TX/2014 dry-nephelometer RH is not archived (the
+configs assume 30%; the header says only "less than 40%"), which adds up to
+~10-15% (gamma 0.3-0.5) of unknown humidity enhancement, though test 8
+suggests it was low. Rank B1 above B4.
+
 ## 3. Discrepancy register
 
 | # | discrepancy | campaigns | implicated | confidence | V8 |
 |---|---|---|---|---|---|
-| D1 | all sizers ~0.55-0.6x two nephelometers | DAQ 2013CA | sizers (common mode) | moderate | handled (scale) |
-| D2 | sizers 1.2-1.5x below nephelometer | KORUS, DAQ 2013TX, 2014 | OPC (KORUS, TX); unknown (2014) | moderate / low | handled (scale) |
-| D3 | LAS loss above ~0.4 um | SEAC4RS, DAQ | LAS | high | approximated (slope) |
-| D4 | UHSAS too many large particles, drifting | SEAC4RS | UHSAS | moderate-high | handled (slope) |
+| D1 | all sizers ~0.55-0.6x two nephelometers | DAQ 2013CA | sizers (common number loss, H1) | high | handled (scale) |
+| D2 | sizers 1.2-1.5x below nephelometer | KORUS, DAQ 2013TX, 2014 | LAS saturation (KORUS, H2); UHSAS number (TX, H3); unknown (2014) | high / moderate / low | handled (scale) |
+| D3 | LAS loss above ~0.4 um | SEAC4RS, DAQ, KORUS | LAS calibration curve: mis-sizing at the 398/447 nm bin edge (H4) | high | approximated (slope) |
+| D4 | UHSAS too many large particles, drifting | SEAC4RS | UHSAS upper gain stages (H5) | high | handled (slope) |
 | D5 | UHSAS/LAS ratio depends on pressure | SEAC4RS, DAQ 2014 | UHSAS (and LAS on SEAC4RS) | ratio high, attribution low | not modeled |
 | D6 | nephelometer per-channel errors | DAQ 2014; ACTIVATE 2021/22, DAQ 2013TX | nephelometer channel(s) | moderate | curvature term only |
 | D7 | ambient enhancement below gamma synthesis | DAQ 2013CA | model (gamma vs kappa) | moderate | inherited |
 | D8 | SMPS edge mismatch, altitude behavior | DAQ, SEAC4RS | SMPS (and OPC edge bins) | moderate | limits usable overlap |
-| D9 | relative basis of sizers vs optics | DAQ 2013TX, 2014 | labels (either side) | open | not converted |
+| D9 | relative basis of sizers vs optics | DAQ 2013TX, 2014 | optics label (sizers verified ambient) | open | not converted |
 | D10 | sub-hinge PSD factor is extrapolation | SEAC4RS, KORUS | V8 parameterization | high | open design question |
+| D11 | closure falls with pressure in every campaign (third pass) | all, incl. all-STP controls | unknown (H6 leak, aerosol change, nephelometer) | open | not modeled |
 
 ### D1. Common sizer deficit, DISCOVER-AQ 2013CA
 
@@ -131,6 +219,16 @@ confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
   PI-Neph's and the agreement is more independent).
 - V8: scale 1.80, slope -0.07, amplitude 1.73; consistent with the evidence.
   An SMPS anchor would be wrong here.
+- Second pass (H1): the SMPS/CPC ratio is not ultrafine-driven (0.57 where
+  under 5% of number is below 30 nm, 0.46 where over 60%), CCN gives
+  0.61-0.67, and the amplitude is flat with loading. A size-independent
+  number loss ahead of all three sizers; not evaporation, not coincidence.
+- Third pass: a flow split does not lower concentration. What fits is
+  particle-free air added upstream of the sizers (a makeup or purge flow
+  on their branch) or a common internal leak of filtered air; test 5 cannot
+  see the latter, because processing used the indicated flow. The PILS
+  closure with the pipeline's own remap is ~0.68, matching the
+  nephelometer and CCN (H1 evidence).
 
 ### D2. Moderate sizer deficit, KORUS-AQ and DISCOVER-AQ 2013TX/2014
 
@@ -144,6 +242,11 @@ confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
   UHSAS/LAS 0.93-1.08 to 0.4 um. All sizers agree; no second nephelometer.
   Same ambiguity as D1, smaller; a ~2.5-sigma nephelometer calibration
   error is not excluded.
+- Second pass: KORUS-AQ amplitude rises with loading from 0.97 to 1.39
+  (H2, published LAS saturation); 2013TX is a UHSAS-only number deficit of
+  1.4-1.6 against CCN and the SMPS (H3); 2014 has CCN 0.66-0.85 and
+  SMPS/CPC 0.65-0.69, the 2013CA pattern at lower strength (H1), and its
+  size depends on the open optics basis (Sect. 2).
 
 ### D3. LAS loss above ~0.4 um
 
@@ -156,6 +259,14 @@ confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
   power law is a stand-in for a step, so shape-sensitive products carry an
   error the uncertainties exclude. UHSAS and LAS fit states agree on the
   products to 0.1-0.3% (T5).
+- Second pass (H4): the step sits at the same bin edge in SEAC4RS, 2013CA,
+  2014 and KORUS-AQ, with a pile-up one bin below. Moore et al. (2021)
+  report it and attribute it to the calibration curve at the onset of Mie
+  resonances: particles are mis-sized, not lost.
+- Third pass: mis-sizing conserves number (test L0). Downward mis-sizing
+  also loses scattering ((355/450)^3 ~0.5 in volume per particle moved),
+  so the V8 slope compensates the scattering correctly; the wrong shape
+  matters for the fitted PSD and the unmeasured products, not for closure.
 
 ### D4. SEAC4RS UHSAS large-end excess and drift
 
@@ -166,6 +277,9 @@ confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
 - Per-flight amplitude 0.66-1.64 (V7 closure drift ~0.8-1.0 early to
   1.2-1.5 late); V7 closure ~1.24 below 1 km, ~0.90 at 5-8 km.
 - V8: slope -1.24 [-2.15, -0.64], slope flag on 52% of UHSAS windows.
+- Second pass (H5): confirmed against the NOAA UHSAS and the AMS; the
+  drift is confined to sizes above the UHSAS G2-G1 gain boundary and the
+  sample volume is stable, so it is sizing, not flow.
 
 ### D5. UHSAS/LAS pressure dependence
 
@@ -206,6 +320,8 @@ confirm the TX/2014 sizer basis. The stake is 15-28% at the median F
   (SEAC4RS).
 - ACTIVATE: no overlap (SMPS ends at 0.094 um); SMPS/LAS continuous across
   the stitch (0.91-0.95).
+- Second pass (H8): the pre-ACTIVATE SMPS carries no CPC-based correction
+  and is low against the CPC in every campaign but 2013TX.
 
 ### D9. Relative basis of sizers vs optics, DAQ 2013TX/2014
 
@@ -229,6 +345,26 @@ See Sect. 2. Labels: sizers ambient, optics STP; data cannot verify.
   informed by D1, ln 1.7 ~ 0.5) plus an OPC-relative shape anchored at the
   SMPS overlap, flexible enough that the tilt does not drag the amplitude.
   Untested.
+- Second pass: independent support for both halves. On SEAC4RS the SMPS +
+  LAS number above 70 nm matches the NOAA UHSAS within ~10%, so the SMPS is
+  a fair anchor there; on 2013CA CCN and CPC both put the SMPS at ~0.6, so
+  it is not (H1, H8).
+
+### D11. Closure falls with pressure (third pass)
+
+- Nephelometer / Mie(sizer) on level legs with flight fixed effects, all
+  labelled STP: SEAC4RS UHSAS -0.81 [-1.17, -0.30], LAS -0.61; KORUS-AQ LAS
+  -0.46 (Sect. 2 test 4). The sizer-based scattering falls relative to the
+  nephelometer as pressure falls, by ~30-60% per unit ln F, in campaigns
+  with no basis question. V7 SEAC4RS UHSAS closure ~1.24 below 1 km and
+  ~0.90 at 5-8 km is the same effect.
+- Candidates: a pressure-dependent sizer flow error (H6, sizer reads low
+  aloft at all sizes); a real change of the aerosol with altitude beyond
+  what the PSD fit represents; a nephelometer-side error that grows aloft.
+  Not D5 (D5 is size-dependent and of the opposite sign at small sizes).
+- Matters for the closure-slope templates of tests 4 and B4 (it is the
+  "-0.46 to -0.81" they use) and for any altitude-resolved product.
+- Tests: A1, A2 (extended), Sect. 7.
 
 ## 4. Inferences made and withdrawn on 2026-12-08
 
@@ -242,16 +378,367 @@ Recorded so they are not repeated:
   not supported once instrument pressure effects in the all-STP controls
   are accounted for (Sect. 2).
 
+Second pass (Claude), same purpose:
+- "The LAS step at 398/447 nm is a gain-stage or detector crossover":
+  wrong. The LAS gain boundaries are near 300-330 nm and above 1 um; the
+  published cause is the calibration curve (H4).
+- "Counting noise shows the TX/2014 labels are right": true for the sizers
+  only; the optics side is open (Sect. 2).
+- "All sizers share a number deficit on SEAC4RS, as SMPS/CPC = 0.63
+  suggests": wrong above 70 nm (NOAA UHSAS, H5).
+- "PILS mass confirms the 2013CA factor of 1.7": too strong. 0.60 as
+  archived becomes ~0.86 after PSL-to-ammonium-sulfate sizing; direction
+  only (H1). [Third pass: reversed. The ~0.86 used a literature volume
+  factor of 1.44; the pipeline's own remap gives ~1.13 for the DISCOVER-AQ
+  UHSAS, so PILS gives ~0.68 and supports the factor (H1).]
+- "ACTIVATE closes near 1": wrong. V8 amplitude is 1.33-1.40 in 2021/22
+  (0.92 for the 2020 total channel).
+
+Third pass:
+- "Particle-free air added, or a flow split" (H1): a split does not lower
+  concentration; dilution or an internal leak of filtered air.
+- "H6 explains D5": no. A leak makes the UHSAS read low at low pressure; D5
+  has it reading relatively high at small sizes. H6 is a candidate for D11.
+- "The 2013CA PI-Neph/TSI slope excludes -1" (chat, 2026-12-08): based on
+  windows with F 0.86-0.95 only; level legs give -0.72 [-0.85, -0.52]
+  (test 7).
+
 ## 5. Next steps
 
 1. STP conversion with label defaults and per-instrument overrides; fix the
    hard-coded `measurement_conditions`; add `stp_to_ambient_factor`; rerun
-   DAQ 2013CA/TX/2014, re-export the rest.
+   DAQ 2013CA/TX/2014, re-export the rest. Second pass: the sizer side is
+   verified; hold the label default for the TX/2014 optics until tests
+   B1-B3 (Sect. 7).
 2. LARGE confirmation of the TX/2014 sizer basis and the 2013CA sizer
    plumbing (drier, split point, dilution) is unlikely (Thornhill mostly
    gone; Shook not on these campaigns and not yet answering on the
    backscatter request), so decisions here rest on the labels and the
    evidence above.
 3. SEAC4RS independent amplitude check: PI-Neph 473/532/671 nm and NOAA
-   cavity-ringdown extinction against the TSI.
+   cavity-ringdown extinction against the TSI. (Cavity ringdown: done in
+   the V6 review, 0.96-1.13.)
 4. Test the D10 candidate on matched SEAC4RS and DAQ 2013CA windows.
+5. Driver tests, none of which needs LARGE: Sect. 7.
+
+## 6. Drivers (second pass, 2026-12-08)
+
+Read-only analyses of the V8 bundles, the merged inputs and the raw ICARTT
+files, plus two literature searches. One pass, not independently checked.
+"Amplitude" is the V8 `psd_correction_amplitude` (nephelometer over Mie on
+the archived, RI-remapped PSD). F = (P/1013.25 hPa)(273.15 K/T). Scripts in
+`processing_logs/discrepancy_checks_20261208/drivers/`. Papers marked (s)
+were read through a text summariser, so their quotes are fragments.
+
+### 6.1 Summary
+
+No single driver. Most of the amplitude is a number (counting) error in the
+sizers, with a different cause in each campaign; the nephelometers hold up
+wherever an independent check exists.
+
+| driver | explains | status |
+|---|---|---|
+| H1 size-independent number loss ahead of all three sizers (dilution or internal leak; third pass) | D1; perhaps D2 (2014) | strong for 2013CA; physical cause unknown |
+| H2 optical-sizer saturation at high concentration | D2 (KORUS); part of D2 (TX) | strong for KORUS (published) |
+| H3 UHSAS-only number (flow) error | D2 (TX) | moderate |
+| H4 LAS calibration-curve kink at the 398/447 nm edge | D3; slope on LAS windows; perhaps D6 (ACTIVATE) | step strong (published); cost in scattering not quantified |
+| H5 UHSAS sizing drift above its G2-G1 gain boundary | D4 | supported by NOAA UHSAS and AMS |
+| H6 true sample flow falling with pressure (leak) | D11 (altitude trend of closure); not D5 (third pass) | untested; published precedent |
+| H7 "dry" nephelometer wetter than the sizers | part of the ACTIVATE amplitude; none of D1 | partial at most |
+| H8 SMPS without CPC-based correction before ACTIVATE | D8; limits D10 | moderate |
+| H9 additive low-signal offset | amplitude at low loading (ACTIVATE, 2014); perhaps D6 | hypothesis only |
+
+Not addressed: D7; D6 on 2014; D5 at small sizes on SEAC4RS (size
+dependent, so not a pure flow effect).
+
+### 6.2 Evidence
+
+**H1. Number loss ahead of the sizers (2013CA).**
+- Sizer over reference: nephelometers 0.57; CCN 0.61-0.67 for kappa
+  0.4-0.6 (0.49 at 0.2; SS 0.27%, 5 flights, 1881 min); UHSAS alone above
+  75 nm 0.55-0.68 of CCN; CPC(>10 nm) 0.57 where under 5% of sizer number
+  is below 30 nm and 0.46 where over 60%. Published: HSRL-2 fine-mode
+  number 47% above in situ, in situ AOT / AERONET 0.61 (Sawamura et al.
+  2017). [Third pass: check what the in situ AOT is built from before
+  citing the 0.61. If it is LARGE nephelometer extinction it argues against
+  the nephelometers, not for H1; missing the bottom of a shallow winter
+  boundary layer below the ~300 m spiral floor would also produce it. The
+  HSRL-2 number comparison is the relevant part.]
+- PILS mass (ions + 1.8 WSOC, 486 samples, nitrate 75% of ions): sizer
+  volume x 1.6 g cm-3 is 0.60 of it as archived. PSL-to-ammonium-sulfate
+  sizing raises volume ~1.44x (Sawamura et al. 2014), so ~0.86 (arithmetic,
+  not recomputed with the remap), against a mass that is a lower bound.
+  Mass scattering efficiency 4.0 m2 g-1 (normal). Sc550sub per sizer
+  volume 11.3 Mm-1 per um3 cm-3 as archived, ~7.8 after sizing: at the
+  ceiling for spheres (~8 for a monodisperse optimum, 5-6.5 typical).
+  [Third pass: the pipeline's remap at the retrieved RRI (1.516) moves the
+  DISCOVER-AQ UHSAS diameters by 1.035-1.055 (0.15-0.5 um), volume
+  ~1.11-1.17x, not 1.44x. With it: PILS closure ~0.68 (matching the
+  nephelometer 0.57 and CCN 0.61-0.67) and ~10 Mm-1 per um3 cm-3, above
+  the sphere ceiling, which is what a sizer number loss predicts. If the
+  1.44 is right for this UHSAS, the remap under-corrects DISCOVER-AQ sizes
+  by ~8-10% in diameter: a separate question (C5).]
+- Amplitude flat with loading: 1.69-1.80 from 10 to over 160 Mm-1. With
+  slope ~0 and dAE -0.03 this excludes coincidence (grows with loading) and
+  shrinkage by evaporation (conserves number).
+- Counting noise: the 2013CA sample volume is nominal (Sect. 2, test 5), so
+  no factor was applied in processing. The particles did not reach the
+  detectors: particle-free air added, or a flow split, upstream of all
+  three sizers and not of the CPC, CCN, PILS or nephelometers. [Third pass:
+  a split does not change concentration; read "particle-free air added",
+  including a common internal leak of filtered air, which counting noise
+  cannot see.]
+- Published context: no drier or diluter is documented ahead of the P-3B
+  sizers (cabin and ram heating only); a LARGE diluter is documented from
+  FIREX-AQ 2019 on. DISCOVER-AQ 2011 closed (Mie on the UHSAS against the
+  nephelometer, slope 0.99; Crumeyrolle et al. 2014), so the deficit
+  appears in 2013.
+- 2014: CCN 0.66-0.85 (kappa 0.2-0.4), SMPS/CPC 0.65-0.69 at low ultrafine
+  share, all sizers agree. Same pattern, weaker.
+
+**H2. Saturation (KORUS-AQ LAS; partly 2013TX UHSAS).**
+- KORUS-AQ amplitude by Sc550 band (10-20, 20-40, 40-80, 80-160, >160
+  Mm-1): 0.97, 1.10, 1.17, 1.30, 1.39. Closure is ~1 in clean air.
+- Published: "saturation of the LAS detector" in the haze layer, corrected
+  by scaling to AMS + SP2 volume (slope 1.56 for all data, 1.00 below 20
+  ug m-3; Nault et al. 2018 Sect. S8; Saide et al. 2020 (s)). Both
+  instruments are limited to ~3000 counts s-1: LAS 3600 cm-3 at 50 cm3
+  min-1 (TSI). UHSAS dead-time loss 5-7% at 1000, 14-19% at 3000, 35-44%
+  at 10000 cm-3 (derived from the Kupc et al. 2018 formula at 60 cm3
+  min-1).
+- 2013TX rises 1.40 to 1.67 over 0-80 Mm-1. 2013CA and SEAC4RS LAS are
+  flat (SEAC4RS 1.59-1.70; 1.84 above 160 Mm-1).
+
+**H3. UHSAS-only number error (2013TX).**
+- Sizer number above the CCN critical diameter over CCN: 0.91-1.17 with
+  SMPS bins to 0.2 um (kappa 0.2-0.4), 0.64-0.71 with the UHSAS alone.
+  SMPS/UHSAS 1.48-1.58 (D2). SMPS/CPC 0.91-0.93 at low ultrafine share
+  (2.3 when ultrafine-dominated: the SMPS over-reports there).
+- The UHSAS file revision note reads "corrected ... for ... UHSAS flow
+  calibration". Whether the flow used in processing changed flight to
+  flight has not been checked (test S4).
+
+**H4. LAS calibration-curve kink.**
+- Adjacent-bin ratio N(447)/N(398) of the campaign-mean LAS spectrum: 0.17
+  SEAC4RS, 0.27 2013CA, 0.17 2014, 0.24 KORUS-AQ, against 0.33-0.77 for the
+  pairs on either side; pile-up one bin below (N(355)/N(316) 0.72-0.87
+  against 0.64-0.73 for the pair before it, except SEAC4RS; LAS/UHSAS
+  peaks at 355 nm, 1.37 in 2013CA and 1.35 in 2014). The UHSAS is smooth
+  across the edge.
+- LAS/UHSAS, both PSL: 2013CA 1.17 at 398 nm, then 0.55, 0.72, 0.89 at
+  447, 501, 562; 2014 1.00, then 0.40, 0.49, 0.36, 0.36, 0.40 (447-708);
+  SEAC4RS 0.71, then 0.24, 0.36, 0.47.
+- Published: "a sharp drop-off in concentration near 460-480 nm"
+  (ammonium-sulfate equivalent; ~390-410 nm PSL equivalent by their
+  power law), attributed to the calibration curve at the onset of Mie
+  resonances, not to gain stitching; LAS gain boundaries are near 300-330
+  nm and above 1 um (Moore et al. 2021). Particles are mis-sized, not
+  lost, so a counting-efficiency slope is the wrong shape for it.
+- ACTIVATE (AmmSO4 calibration): 2020 N(501)/N(447) 0.35, where the paper
+  puts it; 2021/22 N(631)/N(562) 0.46/0.45 followed by N(708)/N(631)
+  1.34/1.49 (a rise into the 708 nm bin).
+
+**H5. UHSAS sizing drift (SEAC4RS).**
+- Number 0.07-1 um over the NOAA UHSAS: SMPS + LAS 0.89 (1.03 where the
+  NOAA RH is below 40%, n = 146 min), LARGE UHSAS 0.96 (1.09). The number
+  is right; the volume is not.
+- Volume over AMS (OA 1.3, inorganic 1.75 g cm-3): LAS 0.62 [0.45, 0.83];
+  LARGE UHSAS 1.11 [0.75, 1.63], per flight 1.00-1.14 through 08-23, 1.75
+  on 08-27, 1.48 on 09-02; NOAA UHSAS (RH < 40%) 0.83. LAS/NOAA volume
+  0.68 at RH < 40%. Mass scattering efficiency against AMS 3.98 m2 g-1.
+- LAS/UHSAS per bin is stable (1.0-1.2) at 224 nm and below and falls
+  flight by flight above ~250 nm (355 nm: 1.37 on 08-06, 0.54 on 09-02).
+  The UHSAS G2-G1 boundary is ~255 nm ammonium-sulfate equivalent (Moore
+  et al. 2021). Per-flight sample volume is stable (0.76-1.15 cm3 s-1), so
+  this is not flow.
+
+**H6. Sample flow falling with pressure.**
+- Published: a stock UHSAS lost true sample flow from 60 to ~35 cm3 min-1
+  between 850 and 250 hPa through an optics-block leak while the indicated
+  flow stayed constant (Kupc et al. 2018), 0.44 per ln P; a NOAA LAS sheath
+  leak needed altitude-dependent corrections (Brock et al. 2019 (s)).
+- The same-basis control slopes of Sect. 2 test 4 are -0.46 to -0.81.
+  Counting noise cannot see this (it reads the indicated flow).
+- Third pass: direction. A leak makes a sizer read LOW at low pressure, at
+  all sizes. That fits D11; it does not fit D5, where the UHSAS reads
+  relatively HIGH at low pressure at 0.10-0.20 um against both the SMPS and
+  the LAS and shows no pressure dependence against the LAS at 0.28-0.40 um.
+
+**H7. Humidity mismatch.**
+- ACTIVATE 2021/22 (RH_Sc 43/39%, gamma 0.15/0.21): amplitude 1.33/1.40;
+  the gamma law at min(RH_Sc, 40%) accounts for 1.07/1.10. Within flights
+  the amplitude follows gamma at the predicted rate (0.56/0.58 against
+  0.51) but RH far faster (2.2/1.8 against gamma): 1.20-1.24 at RH 29-31%,
+  1.32-1.43 at 38-39%. RH_Sc is confounded with altitude and loading.
+- 2013CA (RH 12%): no dependence. The pipeline gamma-corrects scattering
+  to 40% only above 40% and runs Mie on the dry PSD (ISARA issue #15).
+- Third pass, 2013TX/2014: no dry-nephelometer RH is archived; the configs
+  assume 30% and the header says only "less than 40%". Up to ~10-15%
+  enhancement against dry sizers is possible (gamma 0.3-0.5). LARGE's own
+  ambient product implies a low dry RH (Sect. 2 test 8), which argues
+  against it. Reed recalls struggling to keep the PI-Neph sample below 40%
+  in TX (heater to ~50 C).
+
+**H8. SMPS before ACTIVATE.**
+- (SMPS + optical sizer above the SMPS top) / CPC(>10 nm), from the lowest
+  to the highest ultrafine share: 2013CA 0.57 to 0.46; 2014 0.69 to 1.07;
+  SEAC4RS 0.63 to 0.54; KORUS-AQ 0.87 to 0.66; 2013TX 0.91 to 2.32.
+- Published: ACTIVATE applies empirical size-dependent corrections to the
+  SMPS and LAS and reaches a slope of 0.96 against the CPC (Sorooshian et
+  al. 2023); before that, "No size-dependent counting efficiency
+  corrections are applied to either the UHSAS or LAS" (Moore et al. 2021).
+
+**H9. Low-loading offset.** Amplitude falls with loading in ACTIVATE 2021
+(1.42 below 10 Mm-1, 1.15 at 40-160), 2022 (1.41, 1.18) and 2014 (1.75,
+1.53). An additive 1-2 Mm-1 on the nephelometer, or a sizer threshold,
+would do it. Untested. Third pass: a third mechanism to rule out first:
+large PSD bins that are missing or LLOD-flagged at low loading truncate the
+PSD, lower the Mie scattering and raise the amplitude (test O0).
+
+## 7. Tests to run next (second pass)
+
+Each test names what would confirm and what would falsify the driver. None
+needs LARGE. "Bundles" = existing V8 outputs and merged inputs; "download"
+= data not yet on disk. Suggested order: B1 and B4 (they decide the STP
+conversion), C1, S1, L1, U1, then the rest. Third pass: B1 before B4 (B4
+is confounded by size-dependent UHSAS errors and the unknown TX/2014
+nephelometer RH, Sect. 2); S3, L0 and O0 are quick and can run any time;
+C0 needs a DISCOVER-AQ 2011 merge first (no merged input on disk).
+
+**Basis of the TX/2014 optics (Sect. 2; decides the conversion)**
+- B1. Absorption per black-carbon mass against altitude. Slope of
+  ln(Abs532 / SP2 mass) on ln F, windows with flight fixed effects.
+  Templates: 2013CA (optics ambient, SP2 labelled STP) should give +1;
+  SEAC4RS and KORUS-AQ (both STP) 0. TX/2014 at 0 confirms the STP label;
+  at +1 the optics are ambient and must not be converted. Check the SP2
+  header basis per deployment first. Bundles. Third pass: the 2013CA
+  template assumes its optics are ambient, which test 7 leans toward but
+  does not secure; use SEAC4RS/KORUS-AQ (0) as the primary template and
+  report 2013CA alongside.
+- B2. P-3B spiral bottoms against Colorado ground nephelometers. The sites
+  sit near 840 hPa, so STP over ambient is ~1.3, far outside instrument
+  agreement (the published 2013CA comparison agrees in the mixed layer).
+  Needs the ground basis stated. Download.
+- B3. HSRL-2 532 nm extinction, ambient by construction, against in situ
+  ambient-RH extinction on coincident spirals. If the in situ values are
+  STP and used unconverted, the ratio follows 1/F with altitude. Download.
+- B4. Run V8 for 2013TX and 2014 both ways and compare the amplitude with
+  the number deficits, which do not depend on the optics basis (2013TX:
+  UHSAS/CCN and SMPS/UHSAS give 1.4-1.6). The right basis makes them equal
+  where the slope is ~0. Also compare the altitude slope of the closure
+  with the same-basis controls (-0.46 to -0.81). Bundles plus two reruns.
+  Third pass: decisive only if the two amplitudes differ by more than the
+  ~15% that size-dependent UHSAS errors and nephelometer humidity can
+  produce.
+- B5. Repeat test 6 with matched signals: legs above the boundary layer
+  with CPC below ~300 cm-3 and no vertical motion, so that atmospheric
+  structure is small. Decisive only if the P-3B noise then reaches the
+  DC-8 level. Raw files.
+
+**H1 (2013CA number loss)**
+- C0. Run the closures of Sect. 6.2 (nephelometer, CCN, CPC) on
+  DISCOVER-AQ 2011, same aircraft and group. Published closure there is
+  0.99; an amplitude near 1 dates the loss to the 2013 installation, an
+  amplitude near 1.7 makes it a property of the method. Needs a 2011 run.
+- C1. APS overlap at 0.7-1.0 um geometric against the UHSAS and LAS, in
+  2013CA, 2014 and SEAC4RS. APS/sizer near 1.7 in 2013CA only puts the APS
+  outside the affected branch and confirms a branch-specific loss; near 1
+  in 2013CA means the APS shares it. Limited by APS efficiency and
+  density. Bundles.
+- C2. CCN closure per flight with kappa from the PILS composition of each
+  sample instead of a bracket. Confirmed if every flight gives 0.57-0.65
+  with no trend in the critical diameter; falsified if a plausible kappa
+  brings any flight to ~1. Bundles.
+- C3. Response time. Added air in a mixing volume lengthens the sizer
+  response. Lag and smoothing width of UHSAS total number against the CPC
+  and nephelometer at plume edges, 2013CA against 2013TX and 2014. Raw
+  files.
+- C4. Ground sizers and AMS at Fresno against P-3B spiral bottoms: an
+  independent sizer for the same air. Download.
+- C5. Recompute the PILS closure with remapped diameters and add the
+  TD-LIF nitrate, replacing the arithmetic in H1. Bundles.
+
+**H2 and H3 (saturation, UHSAS flow)**
+- S1. Dead-time fit: amplitude against the sizer count rate (archived
+  number x flow), N_true = N_meas / (1 - tau N_meas Q). Confirmed if one
+  tau fits every flight, is physical (5e-5 to 8e-5 s for the UHSAS; a LAS
+  limit near 3000 counts s-1) and the intercept is 1; falsified if the
+  amplitude tracks scattering but not count rate, for example in dust
+  layers with high scattering and few particles. Yields a usable
+  correction. Bundles.
+- S2. Counting noise under saturation: dead time makes counts more regular
+  than Poisson, so the sample volume from `poisson_veff.py` should rise
+  with count rate in KORUS-AQ haze and not in 2013CA. Raw files.
+- S3. SMPS/LAS overlap ratio and AMS + SP2 volume over LAS volume against
+  count rate (should reproduce the published 1.56 falling to 1.00).
+  Bundles. Third pass: the KORUS-AQ SMPS/LAS overlap is already computed
+  (`opc_smps.py` output; 1.26, flat with altitude); saturation predicts it
+  rises with LAS count rate.
+- S4. 2013TX per flight: sample volume from counting noise, times F,
+  against SMPS/UHSAS and amplitude. A flow-calibration error predicts all three
+  move together flight to flight; no relation falsifies H3 in favour of
+  H2. Raw files and bundles.
+
+**H4 (LAS kink)**
+- L0 (third pass). Number conservation across the kink: if particles are
+  mis-sized, the LAS excess at 316-398 nm equals its deficit at 447-708 nm
+  in number, against the UHSAS (2013CA, 2014). On SEAC4RS (no pile-up) use
+  the NOAA UHSAS as the reference, because the LARGE UHSAS is inflated
+  above ~255 nm (H5). Not conserved = a real loss. Bundles.
+- L1. Per-bin LAS/UHSAS after the pipeline's remap at the retrieved RRI
+  (`drivers/binsteps.py` on remapped spectra). If the step is gone the
+  remap already handles it and the residual slope has another cause; if it
+  stays, the remap needs the real calibration curve. Bundles.
+- L2. Forward model: Mie response at 633 nm over the LAS collection angles
+  for ambient RI, mapped through a PSL calibration curve with and without
+  smoothing across the resonance, applied to UHSAS spectra. Confirmed if
+  it reproduces the dip at 447-501 nm and the pile-up at 355 nm with no
+  free parameter and the depth changes with RI (sulfate against smoke
+  flights); a fixed depth for every aerosol type points to electronics.
+- L3. Fix test on SEAC4RS LAS windows: mask or remodel the 355-631 nm bins
+  in place of the slope term. Prediction: amplitude falls toward the
+  UHSAS-window value, slope goes to ~0, and the two fit-state PSDs (not
+  only the products) agree.
+- L4. ACTIVATE: per-flight depth of the notch (447/501 nm in 2020, 631/708
+  nm in 2021-22) against the V8 slope and the held-out 550 nm misfit (D6).
+
+**H5 (UHSAS drift)**
+- U1. One diameter scale factor per flight above the G2-G1 boundary,
+  fitted to the LAS below 0.4 um and the SMPS. Confirmed if a single
+  number per flight, rising with date, removes both the tilt (dAE -0.31)
+  and the amplitude drift and matches the NOAA and AMS volume; falsified
+  if bins below the boundary drift too or the factor varies with size.
+
+**H6 (flow against pressure)**
+- A1. LARGE over NOAA UHSAS number against pressure on SEAC4RS. A leak
+  predicts a fall with altitude at ~0.4-0.8 per ln P, the same for the
+  UHSAS-based and LAS-based sums. `drivers/seac4rs_tri.py` plus pressure.
+- A2. Closure against cabin-minus-static pressure and against static
+  pressure (P-3B cabin pressure is archived). An inward leak follows the
+  differential; an internal sheath imbalance follows static pressure.
+  Third pass: also regress on ln P and ln T separately (D11). A leak
+  follows pressure; a temperature error in a conversion follows T.
+
+**H7 (humidity)**
+- R1. ACTIVATE drier change at RF63 (2021-05-14, Nafion before, passive
+  after): amplitude at fixed RH_Sc, gamma and altitude on either side. A
+  step confirms that sizer dryness matters; none falsifies H7.
+- R2. Amplitude against RH_Sc within altitude and loading strata, split by
+  composition. Metastable water predicts a rise near the efflorescence RH
+  for sulfate- and sea-salt-rich windows only.
+- R3. Grow the PSD to RH_Sc with the retrieved kappa before Mie (ISARA
+  issue #15) and refit. Confirmed if the RH and gamma dependence vanish.
+
+**H8 and H9**
+- M1. ACTIVATE number closure as the control for `number_closure.py`
+  (published 0.96). The script stopped on the ACTIVATE CPC column name.
+- M2. Locate the SMPS shortfall in size: CCN at its range of
+  supersaturation (critical diameter 58-98 nm), and CPC minus NOAA
+  N(>70 nm) against SMPS below 70 nm on SEAC4RS.
+- O0 (third pass). Fraction of finite optical-sizer bins (and of LLOD
+  flags in the raw files) against loading in the windows behind H9. If the
+  low-loading windows have truncated PSDs, H9 is a coverage artifact.
+  Bundles.
+- O1. Regress measured on modeled scattering per channel with a per-flight
+  intercept. H9 predicts +1 to 2 Mm-1 and a slope near 1.15; then check
+  whether the curvature term (D6) shrinks with loading.
