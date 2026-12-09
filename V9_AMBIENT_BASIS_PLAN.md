@@ -1,8 +1,7 @@
 # V9 plan: one measurement basis (ambient T, P) for every product
 
-Written 2026-12-08 (Reed + Claude). Status: **PLAN, not implemented.** Do
-not run V9 before the discrepancy work in INSTRUMENT_DISCREPANCIES.md
-Sect. 7 (tests B1-B4 decide one open basis question, item 5 below).
+Written 2026-12-08 (Reed + Claude). Status: **PLAN, not implemented.** The open basis question (item 5)
+was resolved 2026-12-09 (INSTRUMENT_DISCREPANCIES.md Sect. 8-9).
 
 ## 1. Decision
 
@@ -82,14 +81,14 @@ longer gaps leave the converted values as fill, with a row-QC bit
 | KORUS-AQ | STP | STP | STP | - | all |
 | SEAC4RS | STP (some unlabeled) | STP (some unlabeled) | STP | unlabeled | resolve the unlabeled columns |
 | DISCOVER-AQ 2013CA | ambient | ambient (verified, counting noise) | ambient | - | none (PI-Neph STP: convert) |
-| DISCOVER-AQ 2013TX, 2014 | STP per label: **open** | ambient (verified, counting noise) | ambient | - | sizers none; optics pending |
+| DISCOVER-AQ 2013TX, 2014 | **ambient (override; label says STP)** | ambient (verified, counting noise) | ambient | - | none |
 
-The TX/2014 optics are the one open case (INSTRUMENT_DISCREPANCIES.md
-Sect. 2, D9): if they are STP as labelled, converting them removes the
-mixed basis the V8 retrieval has there; if they are in fact ambient,
-converting them introduces it. Resolve with tests B1-B4 before V9; until
-then the config entry stays switchable and the variables carry a comment
-stating which basis was assumed and why.
+The TX/2014 optics were the one open case (INSTRUMENT_DISCREPANCIES.md
+Sect. 2, D9). Resolved 2026-12-09 by the HSRL-2 test (Sect. 8 B3): both
+deployments behave as ambient, against their STP label, so the config
+overrides them to ambient and the variables carry a comment citing the
+test. The V8 retrievals there were therefore internally consistent; V9
+converts nothing on DISCOVER-AQ (other than PI-Neph, which is STP).
 
 ## 6. Output changes
 

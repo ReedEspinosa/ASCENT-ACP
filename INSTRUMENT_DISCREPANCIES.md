@@ -189,9 +189,11 @@ suggests it was low. Rank B1 above B4.
 | D6 | nephelometer per-channel errors | DAQ 2014; ACTIVATE 2021/22, DAQ 2013TX | nephelometer channel(s) | moderate | curvature term only |
 | D7 | ambient enhancement below gamma synthesis | DAQ 2013CA | model (gamma vs kappa) | moderate | inherited |
 | D8 | SMPS edge mismatch, altitude behavior | DAQ, SEAC4RS | SMPS (and OPC edge bins) | moderate | limits usable overlap |
-| D9 | relative basis of sizers vs optics | DAQ 2013TX, 2014 | optics label (sizers verified ambient) | open | not converted |
+| D9 | relative basis of sizers vs optics | DAQ 2013TX, 2014 | optics label wrong: optics ambient like the sizers (Sect. 8 B3) | moderate-high | consistent as is |
 | D10 | sub-hinge PSD factor is extrapolation | SEAC4RS, KORUS | V8 parameterization | high | open design question |
-| D11 | closure falls with pressure in every campaign (third pass) | all, incl. all-STP controls | unknown (H6 leak, aerosol change, nephelometer) | open | not modeled |
+| D11 | closure falls with pressure in every campaign (third pass) | all, incl. all-STP controls | common to all sizers vs nephelometer (not an OPC leak; Sect. 8 B4) | open | not modeled |
+| D12 | sea salt drives the ACTIVATE 2021/22 amplitude (Sect. 8) | ACTIVATE 2021/22 | "submicron" nephelometer sees sea salt (wet and/or not removed as modeled) | high | fine PSD scaled to absorb it |
+| D13 | in situ ambient extinction 0.67-0.91 of HSRL-2, also when dry (Sect. 8 B3) | DAQ 2013TX (1.50 dry), 2014 (1.18), 2013CA (1.10) | open (inlet losses, HSRL calibration) | moderate | not modeled |
 
 ### D1. Common sizer deficit, DISCOVER-AQ 2013CA
 
@@ -763,7 +765,7 @@ Outcomes are judged against the predictions written in Sect. 7.
 | C2 CCN with PILS kappa | confirmed (H1) | every 2013CA flight 0.58-0.69 |
 | C5 PILS with remap | confirmed (H1) | 0.69 (upper bound) |
 | S4 2013TX flow | not confirmed per flight | processing volume stable; but 15-20% above the other P-3B deployments |
-| B3 HSRL-2 | see below | 2014 points against the STP optics label; control pending |
+| B3 HSRL-2 | confirmed: TX/2014 optics are ambient (labels wrong) | 2014 and 2013TX both exclude the STP slope (+1) |
 
 **B1.** SEAC4RS -0.02 [-0.44, +0.57], KORUS-AQ +0.75 [+0.47, +1.27] (controls,
 both STP). 2013CA +4.3 and 2013TX +3.1 between windows: PSAP absorption per
@@ -855,4 +857,88 @@ within-profile slope -0.41 [-0.78, +0.02]; layer estimator +0.05 [-0.52,
 consistent with 0 (ambient). HSRL/in situ is 1.37-1.67 at every F: in situ
 is ~0.70 of HSRL (cf. in situ AOT/AERONET 0.61 in 2013CA, Sawamura et al.
 2017); if the in situ were STP, its ambient value would be ~0.45 of HSRL.
-Control (2013CA, labelled ambient) pending.
+Robust to matching (5-20 km, 20-45 min) and selection (in situ > 15-25
+Mm-1, HSRL uncertainty < 20-30%): within-profile slopes -0.75 to -0.34,
+upper 95% limits -0.21 to +0.12.
+- 2013TX (labelled STP like 2014), 125 profiles: within-profile +0.37
+  [+0.07, +0.68], layer +0.28 [-0.06, +0.62]; non-dust (532 nm aerosol
+  depolarization < 0.10) +0.32 / +0.25; other matching +0.29 to +0.37 /
+  0.00 to +0.16. Excludes +1. HSRL/in situ 1.35.
+- 2013CA control (labelled ambient): 70 profiles but F spans only
+  0.80-1.00, so the slope is undetermined (-2.9 [-8.1, +1.9]); HSRL/in situ
+  1.17. Amplitude check: under "optics ambient" 2014 (1.43) and 2013TX
+  (1.35) sit within 15-20% of 2013CA; under "optics STP" their converted
+  ratios would be ~2.2 and ~1.7.
+- Against ambient RH, at the driest end (in situ f(RH) ~1): 2013CA 1.10
+  (0.99 at 30-45%), 2014 1.18, 2013TX 1.50. The f(RH) extrapolation does
+  not explain the in situ shortfall; on 2013CA the TSI agrees with HSRL in
+  dry air (a third check of the 2013CA nephelometers after PI-Neph and
+  CCN/PILS); on 2013TX the in situ is low against HSRL even dry (D13).
+- Verdict: the TX/2014 optics archives are on the ambient basis like their
+  sizers, despite "STP (0 C, 1013 mb)" in DATA_INFO and the shipped stdPT
+  factor. Two deployments, robust to matching, selection and dust; the one
+  assumption is no intrinsic HSRL-vs-in-situ drift with altitude (the
+  same-aircraft control lacks pressure range to test it). Consistent with
+  B4 (2013TX amplitude as archived equals its basis-free UHSAS number
+  deficit), Sect. 2 tests 4 and 6, and the amplitude check above. The V8
+  retrievals for TX/2014 are therefore internally consistent (all
+  ambient), and V9 must NOT convert their optics.
+
+## 9. Conclusions (2026-12-09)
+
+What the amplitude (nephelometer over Mie on the archived, RI-remapped PSD)
+is made of, campaign by campaign, after Sect. 6-8. "Sizer" = SMPS + optical
+sizer as archived.
+
+| file | V8 amplitude | dominant cause | evidence | confidence |
+|---|---|---|---|---|
+| DAQ 2013CA (UHSAS) | 1.73 | number loss common to SMPS, UHSAS and LAS (sizers at 0.54-0.69) | TSI, PI-Neph, CCN with PILS kappa, PILS mass, CPC; TSI vs HSRL ~1.0-1.1 in dry air | high |
+| DAQ 2014 (UHSAS) | 1.70 | the same pattern, weaker per CCN (0.66-0.85); 550 nm channel bad on 3 flights | CCN, SMPS/CPC, SMPS = UHSAS = LAS; optics basis now ambient (B3) | moderate |
+| DAQ 2013TX (UHSAS) | 1.49 | UHSAS-only number deficit 1.4-1.6; ~1.15-1.2 of it possibly an over-corrected flow | SMPS, CCN; processing sample volume 15-20% above other deployments | moderate |
+| KORUS-AQ (LAS) | 1.23 | LAS deficit on haze-period flights (1.23-1.47; clean flights ~0.8-1.1), confirmed by the SMPS; not count-rate saturation | S1/S3 | moderate (mechanism open) |
+| SEAC4RS (UHSAS) | 0.90 | UHSAS oversizing above its ~255 nm gain boundary, drifting with date; plus an AE offset (~-0.25) that is not drift | NOAA UHSAS, AMS, U1 | moderate-high |
+| SEAC4RS (LAS) | 1.65 | LAS downward mis-sizing above ~0.3-0.4 um (number ~conserved, volume 0.68 of NOAA) | L0, NOAA, Moore et al. 2021 | high |
+| ACTIVATE 2021/22 (LAS) | 1.33-1.40 | sea salt reaching the "submicron" nephelometer (D12); fine-mode closure 1.10-1.26 | O1 coarse stratification | high (mechanism partly open) |
+| ACTIVATE 2020 (LAS, total) | 0.92 | near closure | - | - |
+
+Cross-cutting:
+- The nephelometers hold up wherever an independent check exists: PI-Neph
+  (2013CA, 6%), HSRL-2 in dry air (2013CA 1.0-1.1), cavity ringdown
+  (SEAC4RS 0.96-1.13). Exceptions: 2013TX in situ ~0.67 of HSRL even dry
+  (D13, open), per-channel 550 nm problems (D6).
+- No single sizer mechanism: a common-mode number loss (DAQ 2013CA, 2014),
+  UHSAS-specific number (2013TX) and sizing drift (SEAC4RS), LAS mis-sizing
+  at the Mie-resonance onset (all LAS) and a flight-level LAS deficit
+  (KORUS-AQ). Dead-time saturation, PSD truncation, particle size and
+  evaporation are ruled out as drivers.
+- The closure falls with pressure everywhere (D11, -0.4 to -0.8 per ln F),
+  common to all sizers against the nephelometer; cause open.
+- Measurement basis: DISCOVER-AQ sizers are ambient (counting noise);
+  DISCOVER-AQ optics are ambient too (2013CA labelled; 2013TX/2014 against
+  their STP label, B3). Everything else is STP. So the V8 retrievals are
+  internally consistent in every campaign; only the export metadata and the
+  user-facing basis need fixing (V9).
+
+Consequences for the products and for V9:
+- The amplitude is not a single "OPC efficiency" number. Scaling the whole
+  PSD (V8) is right for DAQ 2013CA/2014 (common-mode loss) and roughly right
+  for 2013TX and KORUS-AQ (number deficits); it is the wrong shape for LAS
+  mis-sizing (D3: particles moved, not lost) and for UHSAS oversizing (D4),
+  and it is wrong in kind for ACTIVATE marine windows, where it absorbs
+  sea-salt scattering into the fine mode (D12).
+- D10 (sub-hinge extrapolation) matters most where the deficit is not
+  common-mode: SEAC4RS and KORUS-AQ. A common-amplitude prior must allow
+  ~1.7 (2013CA, 2014).
+- V9 basis table: DISCOVER-AQ optics overridden to ambient for 2013TX/2014
+  with this section as the reason; no conversion of any DISCOVER-AQ
+  retrieval input; conversion of the STP campaigns to ambient as planned.
+
+Open, in order of product impact:
+1. D12: model or flag sea salt in the ACTIVATE submicron channel
+   (coarse-share flag already fires on 71-82%; the amplitude depends on it).
+2. D3/D4: the PSD correction shape for LAS mis-sizing and UHSAS drift
+   (a diameter remap above the gain/resonance boundary instead of a
+   counting-efficiency slope).
+3. D11 and D13: altitude dependence of closure; in situ vs HSRL on 2013TX.
+4. H1 cause (2013CA/2014 sizer branch) and the KORUS-AQ haze-period LAS
+   deficit: not resolvable without plumbing records; treat as data facts.
