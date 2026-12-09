@@ -726,7 +726,9 @@ def _write_root(w, df, cfg, fgrid, meta):
                     "ISARA outputs), /clock_alignment (time-base provenance). "
                     "All optical coefficients in Mm-1. Per-variable "
                     "measurement_conditions attributes record the STP-vs-ambient "
-                    "basis from the source ICARTT headers."),
+                    "basis from the source ICARTT headers."
+                    + (f" Nephelometer cut: {cfg.psd.impactor_note}"
+                       if cfg.psd.impactor_note else "")),
         "flight_segmentation": fg.source,
         "n_rows_dropped_outside_flights": int(fg.n_dropped),
         "dropped_rows_note": (
