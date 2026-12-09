@@ -742,3 +742,117 @@ C0 needs a DISCOVER-AQ 2011 merge first (no merged input on disk).
 - O1. Regress measured on modeled scattering per channel with a per-flight
   intercept. H9 predicts +1 to 2 Mm-1 and a slope near 1.15; then check
   whether the curvature term (D6) shrinks with loading.
+
+## 8. Test results (2026-12-08 night, Claude; in progress)
+
+Scripts: `processing_logs/discrepancy_checks_20261208/sizer_tests/`. Read-only.
+Outcomes are judged against the predictions written in Sect. 7.
+
+| test | outcome | one line |
+|---|---|---|
+| B1 abs/BC vs F | inconclusive | P-3B MAC 27-55 m2/g and strongly altitude-dependent; 2014 SP2 files are empty placeholders |
+| B4 (no rerun) neph vs SMPS vs F | inconclusive | controls -0.38 to -0.82 sit between the two hypotheses |
+| A2 P vs T | inconclusive | ln P and ln T collinear within flights (r 0.94-1.00) |
+| O0 bin truncation | falsified | all optical bins present at every loading |
+| O1 offset / coarse | new driver (D12) | ACTIVATE amplitude set by sea salt, not a fine-mode sizer error |
+| S1/S3 saturation | falsified (as dead time) | no within-flight dependence on count rate; KORUS deficit is flight-level |
+| L0 LAS kink | confirmed | number conserved across 0.29-0.75 um (DISCOVER-AQ) |
+| L1 remap vs kink | confirmed: remap does not fix it | dip and pile-up move with the remap |
+| C1 APS | inconclusive | APS/UHSAS 2.4-3.0 in every P-3B deployment |
+| U1 UHSAS drift | partly confirmed | per-flight diameter factor trends with date; ~-0.25 of the AE offset is not drift |
+| C2 CCN with PILS kappa | confirmed (H1) | every 2013CA flight 0.58-0.69 |
+| C5 PILS with remap | confirmed (H1) | 0.69 (upper bound) |
+| S4 2013TX flow | not confirmed per flight | processing volume stable; but 15-20% above the other P-3B deployments |
+| B3 HSRL-2 | see below | 2014 points against the STP optics label; control pending |
+
+**B1.** SEAC4RS -0.02 [-0.44, +0.57], KORUS-AQ +0.75 [+0.47, +1.27] (controls,
+both STP). 2013CA +4.3 and 2013TX +3.1 between windows: PSAP absorption per
+SP2 BC mass is 27-55 m2/g on the P-3B (typical 8-15) and varies with
+altitude far beyond a basis effect. 2014 SP2 files hold 1-5 rows per flight.
+SP2 bases from the headers: SEAC4RS, KORUS-AQ, 2013CA (OTHER_COMMENTS),
+2013TX STP; 2014 ambient.
+
+**B4 without reruns.** Within profiles, ln(neph/Mie(OPC)) - ln(SMPS/OPC),
+i.e. nephelometer against the SMPS: SEAC4RS -0.82, KORUS-AQ -0.38;
+2013TX -1.03 as archived, -0.03 with optics converted; 2014 -1.19 and -0.19.
+The controls fall between. Also D11: on SEAC4RS the nephelometer falls off
+against the SMPS as much as against the UHSAS, so D11 is not an OPC leak.
+
+**O0, O1 and D12 (new).** Every optical bin is present at every loading, so
+the fall of amplitude with loading (ACTIVATE 2021 1.42 -> 1.15, 2022 1.41
+-> 1.18, 2014 1.75 -> 1.39) is not PSD truncation. On ACTIVATE 2021/22 the
+amplitude is set by the coarse share at every loading (2021: 1.13-1.20 in
+the lowest coarse tercile, 1.64-2.38 in the highest; 2022 1.19-1.22 and
+1.88-2.41); ACTIVATE 2020 (total nephelometer) does not show it. The excess
+(measured - Mie on the archived PSD) equals the scattering the PM1 impactor
+should remove, computed from the LAS coarse bins: slope 0.95-1.27 at low and
+high RH. The modeled impactor tail beyond the grid is <= 0.01 Mm-1. The
+ACTIVATE header states that drying of the low-RH nephelometer was
+suboptimal and scattering is reported up to 72% RH. In high-coarse windows
+on 2022 the amplitude rises with RH_Sc (1.76 below 30%, 2.35 at 40-45%).
+Interpretation: sea salt reaching the "submicron" nephelometer (wet and/or
+not removed as modeled), not a fine-mode sizer count error. Low-coarse
+fine-mode closure on ACTIVATE is 1.10-1.26. V8 consequence: in marine
+windows the fit scales the fine PSD by 1.3-2.4 to absorb sea-salt
+scattering, biasing IRI low and the PSD correction diagnostics there.
+
+**S1/S3.** KORUS-AQ: at fixed scattering the amplitude falls with count
+rate (partial slope -0.32 on ln count rate, +0.25 on ln Sc550); count rates
+median 1200, p95 2700 s-1. Within flights the amplitude does not depend on
+loading (+0.07 [0.00, +0.11]); between flights it is 1.23-1.47 in the haze
+period (05-19 to 05-30, 06-08/09) with SMPS/LAS 1.26-1.45, against
+0.74-1.10 and 1.03-1.17 early. Dead-time saturation is falsified; the KORUS
+deficit is a flight-level LAS deficit in the haze period that the SMPS
+confirms. (The published "LAS saturation" may be pulse-height, not count
+rate.) Amplitude vs volume-median diameter within flights is flat in every
+campaign (|slope| <= 0.35 except 2014 -0.54), so particle size is not the
+driver either. Hypothesis for flight-level drifts generally: the RI remap is
+applied at the prior-bound RRI (~1.516), so a real RI change between air
+masses leaves a sizing error the amplitude absorbs (untested).
+
+**L0/L1.** LAS-UHSAS number (cm-3), 0.29-0.41 um / 0.42-0.75 um / net, of
+UHSAS 0.29-0.75 um: 2013CA +17.6 / -7.5 / +10.2 of 116; 2014 +1.8 / -1.6 /
++0.2 of 25. Number is conserved: mis-sizing (H4). After the remap the dip
+and pile-up persist at 478-536 and 378-429 nm. SEAC4RS has no pile-up
+(net -139 of 253), but its LARGE UHSAS reference is itself inflated above
+~250 nm (H5); against NOAA (H5) the LAS loses volume (0.68) more than number
+(~0.9), the same downward mis-sizing.
+
+**C1.** APS/UHSAS at 0.6-0.9 um geometric (rho 1.77): 2013CA 2.41, 2014
+3.01, 2013TX 2.58, SEAC4RS 0.30; density 1.5-2.0 moves it by 2x. 2013CA is
+not distinct (lower than 2014, the opposite of an APS outside the lossy
+branch).
+
+**U1.** Diameter factor on SEAC4RS UHSAS bins above 0.255 um that nulls the
+AE mismatch, per flight: 0.90 (08-06), 0.875 (08-08 to 08-19), 0.85-0.875
+(08-21 to 08-27), 0.80-0.85 (08-30 to 09-04); r(date) = -0.78. Flight
+spread of the amplitude falls from 23% to 16%. The early-to-late change
+(volume x1.4) matches the UHSAS/AMS volume drift (x1.4-1.6, H5), but early
+flights (UHSAS volume ~AMS) also need ~0.875: about -0.25 of the AE offset
+is not UHSAS drift (nephelometer spectral calibration, RI dispersion or
+shape).
+
+**C2, C5 (H1).** PILS kappa 0.51 [0.38, 0.68] (an upper bound: PILS
+undercounts organics). Sizer N(>Dcrit)/CCN per flight 0.58, 0.60, 0.62,
+0.69, 0.65; slightly worse at larger Dcrit (0.68 -> 0.59), the opposite of a
+small-particle threshold. The pipeline's remap raises UHSAS volume 1.14x
+[1.13, 1.18] (2014, 2013TX 1.13), so the PILS closure is 0.69. With the
+nephelometers (0.59, 0.54), CCN (0.62) and CPC (0.57), five references put
+the 2013CA sizers at 0.54-0.69.
+
+**S4.** 2013TX processing sample volume x F per flight 1.18-1.26 cm3 s-1,
+uncorrelated with SMPS/UHSAS (-0.23) or amplitude (-0.10). The same UHSAS
+model gives 1.00-1.14 in 2014 and 0.88-1.09 in 2013CA. If the true 2013TX
+flow was like the others, the header's "flow calibration" correction would
+make the UHSAS read ~1.15-1.2x low: part of its 1.4-1.6 deficit (not
+provable from these data).
+
+**B3 (HSRL-2, ambient by construction) vs in situ ambient-RH extinction
+(LARGE `Ext532_total_amb`).** 2014, 25 flights, 77 coincident profiles
+(+-30 min, 10 km; in situ > 15 Mm-1, HSRL relative uncertainty < 30%):
+within-profile slope -0.41 [-0.78, +0.02]; layer estimator +0.05 [-0.52,
++0.69]. STP-labelled optics predict +1; both estimators exclude it and are
+consistent with 0 (ambient). HSRL/in situ is 1.37-1.67 at every F: in situ
+is ~0.70 of HSRL (cf. in situ AOT/AERONET 0.61 in 2013CA, Sawamura et al.
+2017); if the in situ were STP, its ambient value would be ~0.45 of HSRL.
+Control (2013CA, labelled ambient) pending.
