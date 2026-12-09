@@ -26,7 +26,7 @@ F = (P/1013.25 hPa)(273.15 K/T), static P and T. Numbers are medians
 | file | amplitude | dominant cause | evidence | confidence |
 |---|---|---|---|---|
 | DAQ 2013CA (UHSAS) | 1.73 | number loss common to SMPS, UHSAS and LAS (sizers at 0.54-0.69 of truth) | TSI, PI-Neph, CCN with PILS kappa, PILS mass, CPC; TSI ~ HSRL-2 in dry air | high |
-| DAQ 2014 (UHSAS) | 1.70 | same pattern, weaker (CCN 0.66-0.85); 550 nm channel bad on 07-31, 08-06, 08-07 | CCN, SMPS/CPC; SMPS = UHSAS = LAS | moderate |
+| DAQ 2014 (UHSAS) | 1.70 | same pattern, weaker (CCN 0.66-0.85); 700 nm channel erratic on 07-31, 08-06, 08-07 (Sect. 2.2) | CCN, SMPS/CPC; SMPS = UHSAS = LAS | moderate |
 | DAQ 2013TX (UHSAS) | 1.49 | UHSAS-only number deficit 1.4-1.6, of which ~1.15-1.2 may be an over-corrected flow | SMPS overlap, CCN, processing sample volume 15-20% above other P-3B years | moderate |
 | KORUS-AQ (LAS) | 1.23 | LAS deficit on haze-period flights (1.23-1.47; clean flights ~0.8-1.1), confirmed by the SMPS; not dead-time saturation | SMPS overlap, count-rate test | moderate (mechanism open) |
 | SEAC4RS (UHSAS) | 0.90 | UHSAS oversizing above its ~255 nm gain boundary, drifting with date (diameter factor 0.90 to 0.80-0.85); ~-0.25 of the AE offset is not drift | NOAA UHSAS, AMS, per-flight diameter fit | moderate-high |
@@ -39,8 +39,8 @@ F = (P/1013.25 hPa)(273.15 K/T), static P and T. Numbers are medians
 1. **The nephelometers hold up wherever an independent check exists:**
    PI-Neph on 2013CA (6%), HSRL-2 in dry air on 2013CA (1.0-1.1), cavity
    ringdown on SEAC4RS (TSI + PSAP / CRD 1.04-1.07, no pressure trend).
-   Exceptions: per-channel 550 nm problems (DAQ 2014 flights; a +4-6%
-   hold-out bias on ACTIVATE 2021/22 and 2013TX), and 2013TX in situ
+   Exceptions: single channels (2013TX 550 nm ~5% low throughout; 2014
+   700 nm erratic on several flights; Sect. 2.2), and 2013TX in situ
    extinction ~0.67 of HSRL-2 even in dry air (open).
 2. **The sizers are where most discrepancies live, with no single
    mechanism:** common-mode number loss upstream of all sizers (DAQ 2013CA,
@@ -62,7 +62,7 @@ F = (P/1013.25 hPa)(273.15 K/T), static P and T. Numbers are medians
    campaign.
 6. **What the optics cannot tell us:** the PSD factor below the 0.2 um
    slope hinge (D10). A zero-centred prior pulls every file toward 1,
-   including 2013CA where five references put it at ~1.7 (Sect. 2, P2).
+   including 2013CA where five references put it at ~1.7 (Sect. 2.1).
    It must come from a number reference (SMPS overlap, CPC, CCN,
    composition), not from shrinkage.
 7. **Methodological:** between-window slopes on F are confounded by
@@ -70,52 +70,124 @@ F = (P/1013.25 hPa)(273.15 K/T), static P and T. Numbers are medians
    flight fixed effects, and always run a new test on a control campaign
    whose answer is known before believing it on the target (Sect. 5).
 
-## 2. Corrections
+## 2. Corrections: tracker
 
-Status: **A** = adopted (in code/config), **P** = proposed (needs Reed's
-decision), **N** = no correction (V8 handles it, or the product impact is
-below the uncertainty), **R** = rejected (tested, does not work).
+Updated 2026-12-09 (second round). Status: **done** (in code/config),
+**proposed** (tested on real windows, needs Reed's go), **none** (V8
+handles it or the impact is inside the uncertainty), **open** (cause not
+known), **rejected** (tested, does not work). Order of work: K1-K3, then
+V9 (K8) and one full rerun, then the intake script (Sect. 6).
 
-| # | issue | correction | status | product impact / evidence |
-|---|---|---|---|---|
-| C-basis | DAQ 2013TX/2014 optics labelled STP | `merge.basis_overrides` -> ambient; export carries header basis and reason | A (fac0fe1) | metadata only for V8; decides V9 conversion |
-| C-cut | ACTIVATE 2021/22 nephelometer cut | effective D50 = 3.25 um aerodynamic (gsd 1.15, rho 1.77), `psd_max_um` 3.2 (whole LAS), `psd.impactor_note` exported | A (config; takes effect on the next rerun) | Mie closure by coarse tercile (low/mid/high): 2021 1.15/1.32/1.89 -> 1.05/1.06/1.02; 2022 1.23/1.36/1.96 -> 1.10/1.10/1.13 |
-| P2 | D10 sub-hinge factor | centre the ln-scale prior on a measured reference: ln(R_SMPS x C) with sigma 0.25, R_SMPS = flight-median SMPS/OPC at 0.14-0.20 um, C = campaign common-mode factor from check N3 (default 1; 2013CA ~1.65, 2014 ~1.3) | P | see below |
-| P3 | DAQ 2014 bad 550 nm flights | flight-level channel QC: drop 550 nm from the fit on flights whose median 550 hold-out error exceeds 10% (flag bit) | P | 3 flights; curvature term 20-27% there |
-| N-scale | number deficits (common or sizer-specific), KORUS haze LAS, 2013TX flow, D11 pressure trend | none: the per-window V8 scale absorbs them | N | products unaffected; archived PSDs keep the bias (documented) |
-| N-LAS | LAS mis-sizing 0.29-0.75 um (all LAS) | none in the retrieval; document that the PSD shape there is unreliable | N | number-conserving redistribution over 0.29-0.75 um: scattering products <= 0.3%, IRI -3% (SEAC4RS) / +2% (KORUS); does not improve the sub-hinge factor (SEAC4RS LAS 1.42 -> 1.71) |
-| N-UHSAS | SEAC4RS UHSAS gain-stage drift | none: slope handles scattering; LAS and UHSAS fit states agree on products to 0.1-0.3% (T5) | N | a per-flight diameter factor exists (0.80-0.90) but is derived from the optics AE, so it is not independent |
-| N-550 | +4-6% 550 nm hold-out bias (ACTIVATE 2021/22, 2013TX) | none: inside the 8% per-channel sigma; re-measure on ACTIVATE after C-cut (~3 points were sea salt) | N | - |
-| N-D5, D7, D13 | UHSAS/LAS pressure dependence at small sizes; gamma vs kappa enhancement (2013CA); 2013TX in situ vs HSRL | none; documented | N | D5 at sizes with little scattering; D7 inherited 5%; D13 open |
-| R-hinge | move the slope hinge from 0.2 to 0.3 um | - | R | sub-hinge factor SEAC4RS UHSAS 1.86 -> 1.34 but SEAC4RS LAS 1.42 -> 1.54, KORUS 1.86 -> 1.52; products < 0.5%, IRI +4% |
-| R-prior | zero-centred prior on the scale (sigma 0.3-0.5) | - | R | pulls 2013CA from 1.74 to 1.24 and 2013TX from 1.63 to 1.20 against their number references; chi2 0.08 -> 0.93 (2013CA) |
-| R-cyclone | shallow (cyclone-like) curve at the nominal 1 um | - | R | coarse dependence persists (high/low 1.36 at gsd 2.5) |
-| ACT 2020 leak | flights 2020-08-25/26/28, vacuum leak, sub-isokinetic (header) | none needed | N | these flights produce no V8 windows |
+| id | issue (register) | files | correction path | status | next step |
+|---|---|---|---|---|---|
+| K0 | TX/2014 optics labelled STP | DAQ 2013TX, 2014 | config `basis_overrides` -> ambient; header basis and reason exported | done (fac0fe1) | - |
+| K1 | nephelometer cut not as labelled (D12) | ACTIVATE 2021/22 | effective D50 3.25 um aero, PSD to the LAS top, variant renamed PM3, note in the root comment | done in config (39721a6, cecd6b1) | verify at rerun: closure flat across coarse terciles |
+| K2 | single-channel nephelometer faults (D6) | DAQ 2014 (700 nm) | per-flight channel QC: drop the erratic channel on the flagged flights | proposed | implement with K3 |
+| K3 | PSD factor allocation (D1, D2, D10) | all | two-step PSD correction P2 (below) | proposed | implement after K2 (2014 is ill-posed until then) |
+| K4 | constant 550 nm offset (D6) | DAQ 2013TX (-5%) | no value change (no independent reference); add to the kappa uncertainty note | proposed | Reed: accept |
+| K5 | residual spectral curvature after K1 | ACTIVATE 2021/22 | none (2-3 points beyond controls, channel not identifiable) | none | re-measure after rerun |
+| K6 | LAS mis-sizing 0.29-0.75 um (D3) | all LAS | none in the retrieval; PSD-shape caveat attribute on the exported PSD | proposed (attribute only) | with K8 |
+| K7 | UHSAS gain-stage drift (D4) | SEAC4RS | none (slope handles scattering; UHSAS and LAS products agree to 0.1-0.3%) | none | - |
+| K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` | planned | after K2-K3 |
+| K9 | closure falls with pressure (D11) | all | none yet (per-window scale absorbs it; under K3 the prior pulls toward C, so part moves into the slope) | open | test: does sizer N(>Dcrit)/CCN fall aloft? If yes, make C depend on F from that ratio |
+| K10 | in situ ext 0.67 of HSRL-2 when dry (D13) | DAQ 2013TX | none; K4 explains ~5 points of it | open | - |
+| K11 | UHSAS/LAS pressure dependence (D5), gamma vs kappa enhancement (D7) | SEAC4RS, 2014; 2013CA | none; documented | none | - |
+| K12 | ACTIVATE 2020 vacuum-leak flights | 2020-08-25/26/28 | none needed (no V8 windows) | none | - |
+| - | zero-centred prior on the scale; hinge at 0.3 um; LAS bin redistribution; cyclone-shaped 1 um curve | - | - | rejected | see below |
 
-**P2 in numbers** (`sizer_tests/d10_prior_test.py`, 80 matched windows
-per file; `fix_tests.py` for the hinge and LAS variants). Sub-hinge factor
-as fitted by V8 vs the SMPS-implied value R_SMPS, and what the number
-references say:
+### 2.1 K3: the two-step PSD correction (P2)
 
-| file | V8 factor | R_SMPS | references | P2 target (R_SMPS x C) |
-|---|---|---|---|---|
-| SEAC4RS UHSAS | 1.86 | 1.02 | NOAA UHSAS: SMPS + LAS number above 70 nm within ~10% | ~1.0 |
-| SEAC4RS LAS | 1.42 | 0.91 | same | ~0.9 |
-| KORUS-AQ LAS | 1.86 | 1.32 | SMPS sides with the nephelometer | ~1.3 |
-| DAQ 2013TX | 1.63 | 1.48 | CCN agrees with the SMPS | ~1.5 |
-| DAQ 2013CA | 1.74 | 0.86 | CPC, CCN, PILS: common loss, sizers at 0.54-0.69 | ~1.4 (C 1.65) |
-| DAQ 2014 | 0.97 [0.19, 3.8] | 0.90 | CCN 0.66-0.85 | ~1.2 (C 1.3); ill-posed where 550 nm is bad |
+V8 multiplies every bin by one scale and the optical bins above 0.2 um by
+a power law. The optics see mostly 0.25-0.6 um, so the factor on the SMPS
+range and the OPC at the hinge is an extrapolation (D10), and the SMPS
+bins always get the OPC's factor even when only the OPC is wrong. P2 splits
+the factor by what each piece of data can tell:
 
-Moving the factor from ~1.86 to ~1.2 (zero-centred prior, sigma 0.3)
-changed the products by: ambient Sc550 -1 to -5% (KORUS -5%), unmeasured
-or held-out absorption -3 to -5%, IRI 0 to +6% (KORUS -7%), kappa +0.002
-to +0.010, SSA < 0.002. P2 should give similar changes on SEAC4RS and
-KORUS-AQ and near none on 2013TX and 2013CA. Second-order for scattering
-products, first-order for absorption-derived ones. The judgment call is C:
-it is a documented, reference-based factor like the basis override, not a
-free tuning knob, but it is a number we set. Not implemented: `fit_state`
-priors are zero-centred today, so P2 needs a prior mean (small change) and a
-flight-level R_SMPS table built before the retrieval stage.
+1. **OPC relative to SMPS, measured.** Multiply the OPC bins by R, the
+   flight-median SMPS/OPC number ratio at 0.14-0.20 um. This band lies
+   below both sizing problems (LAS above ~0.3 um, UHSAS above ~0.255 um),
+   so R reflects number, not sizing. Where there is no overlap (ACTIVATE:
+   SMPS ends at 0.094 um), use continuity across the stitch (0.91-0.95
+   there) or R = 1.
+2. **Common to all sizers, from number references.** Multiply all bins by
+   C, the campaign factor implied by counters outside the sizer branch:
+   sizer N(>Dcrit)/CCN with composition kappa, SMPS N/CPC, AMS or PILS
+   volume with the pipeline's remap (check N3). C = 1 unless these agree
+   on a loss. The nephelometers are not used for C (that would be
+   circular).
+3. **Fit as V8**, with the ln-scale prior sigma tightened from 2.0 to 0.25
+   (centred on C after step 2). Scale and slope still fit per window; the
+   prior only stops the optics from moving the sub-hinge level far from
+   what the counters say.
+
+Exported: `psd_correction_scale` relative to the archived PSD (C x scale on
+SMPS bins), plus new `psd_overlap_ratio` (R) and `psd_common_factor` (C).
+Code: R per flight from the merged data before the retrieval stage; C
+and its evidence in the config (like `basis_overrides`); fit_state
+unchanged except the prior width.
+
+Test (`sizer_tests/d10_p2_test.py`, 80 windows per file, sigma 0.25):
+
+| file | issue it handles | R, C | factor on SMPS bins V8 -> P2 | OPC at hinge V8 -> P2 | reference says | chi2 V8 -> P2 | product change |
+|---|---|---|---|---|---|---|---|
+| DAQ 2013TX | UHSAS-only number deficit | 1.55, 1 | 1.63 -> 1.03 | 1.63 -> 1.58 | SMPS ~1, UHSAS ~1.5 | 0.80 -> 0.91 | <= 0.4%, IRI +2% |
+| KORUS-AQ | LAS-only deficit (haze flights) | 1.26, 1 | 1.86 -> 1.10 | 1.86 -> 1.38 | SMPS ~1, LAS ~1.3 | 0.04 -> 0.58 | sca -3 to -4%, IRI -4%, kappa +0.006 |
+| DAQ 2013CA | common loss (dilution) of all sizers | 0.86, 1.6 | 1.74 -> 1.75 | 1.74 -> 1.48 | all ~1.6 | 0.08 -> 0.41 | <= 1%, abs450 -3% |
+| SEAC4RS UHSAS | oversizing above 0.255 um | 1.04, 1 | 1.86 -> 1.17 | 1.86 -> 1.20 | ~1.0 (NOAA UHSAS) | 0.16 -> 1.65 | sca -1.5 to -2%, abs450 -6%, IRI +6% |
+| SEAC4RS LAS | mis-sizing above 0.3 um | 0.92, 1 | 1.42 -> 1.16 | 1.42 -> 1.07 | ~0.9-1.0 | 0.11 -> 0.77 | sca -1 to -2%, abs450 -5% |
+| DAQ 2014 | weaker common loss + bad 700 nm flights | 0.93, 1.35 | 0.97 [0.19, 3.8] -> 1.23 [0.70, 2.0] | similar | ~1.3 | 2.83 -> 6.89 | ill-posed until K2 |
+
+Reading: P2 puts the factor where the counters say it belongs on 2013TX,
+KORUS-AQ and 2013CA at small chi2 cost; on SEAC4RS the optics resist (the
+power law cannot mimic oversizing or mis-sizing without the scale), so the
+level lands at 1.07-1.20 instead of ~1.0 with chi2 up to 1.65 (2 dof).
+Sigma 0.5 goes about halfway. Scattering products move by <= 4%;
+absorption-derived ones (abs450, IRI) by up to 6%, which is the D10
+error V8 carries today. The judgment call is C: it is reference-based and
+documented, but a number we set per campaign (2013CA: CCN 0.62, CPC 0.57,
+PILS 0.69 -> C 1.6; 2014: CCN 0.66-0.85, SMPS/CPC 0.65-0.69 -> C 1.35).
+
+### 2.2 Nephelometer channels: which one is wrong (K2, K4, K5)
+
+The 550 nm hold-out measures one number, the spectral curvature; it cannot
+say whether 550 is low or 450 or 700 is high (550 low by 5% = 450 high by
+~9% = 700 high by ~11%). Localizing a channel needs a second assumption.
+`sizer_tests/t550_pairs.py` uses measured / Mie on the archived PSD per
+channel: a smooth sizer-shape error tilts the three ratios together, a
+channel fault moves one. The same-sizer controls calibrate the method:
+2013CA (P-3B UHSAS) 1.755 / 1.720 / 1.726 and SEAC4RS 1.661 / 1.668 /
+1.724 at 450 / 550 / 700 nm (550 sits 1.3% below the chord in every
+control: the model's own curvature bias).
+
+- **DAQ 2013TX: 550 nm low.** 1.589 / 1.482 / 1.567; 450 and 700 agree
+  with each other (ratio 0.94-1.06 on every flight) and 550 sits 5.5-7.2%
+  below on every flight (net ~5% beyond the controls), constant in time:
+  a calibration offset of the 550 channel. The alternative (450 and 700
+  both high by the same amount) needs two equal faults. Impact if
+  corrected (`t550_tx_impact.py`, 550 x 1.05): scattering products < 1%,
+  IRI -2%, amplitude +2%, chi2 0.99 -> 0.27, and kappa -0.021 (0.175 ->
+  0.155) if only the dry nephelometer's 550 is off (the humidified one
+  is archived only as gamma550, so this cannot be checked). No
+  independent reference, so no value change (K4); the kappa sensitivity
+  goes into the uncertainty note.
+- **DAQ 2014: the 700 nm channel, not 550.** On 07-31, 08-06 and 08-07
+  measured/Mie is 2.85, 3.18 and 2.46 at 700 nm against 1.46-1.78 at 450
+  and 550; 07-23, 07-28 and 08-08 are milder (2.0-2.1); 07-20 is low
+  (1.42). 450 and 550 agree on every flight. Not a coarse mode (the 700
+  excess is ~5x the 550 excess; a coarse mode adds about equally) and not
+  a zero offset (the excess grows with loading). K2 rule: per flight,
+  each channel's measured/Mie relative to its campaign median; drop a
+  channel on a flight when it departs by > 15% while the other two stay
+  within 5%.
+- **ACTIVATE 2021/22: mostly sea salt, small remainder.** With the 1 um
+  model, 550 looked low (curvature from a missing coarse mode: an
+  unmodelled flat component makes ln(ratio) convex in ln(wavelength)).
+  With the K1 cut (`t550_activate_cut.py`) the curvature is -3.1 to -4.3%
+  in every coarse tercile (2-3 points beyond the controls) and the pattern
+  is 1.11 / 1.05 / 1.03 (2021) and 1.19 / 1.12 / 1.10 (2022): now 550 and
+  700 agree and 450 is high, so the channel is not identifiable. Inside the
+  8% per-channel sigma; none (K5).
+- ACTIVATE 2020 (total) has no anomaly (0.986 / 0.921 / 0.858, smooth).
 
 ## 3. Intake checks for a new campaign
 
@@ -137,9 +209,9 @@ Every check names the correction it can trigger (Sect. 4).
 | id | question | method | flag | action |
 |---|---|---|---|---|
 | B1 | Sizer basis | counting noise: in sparse OPC bins, mean/variance = processing sample volume per second; regress ln V_eff on ln F (`drivers/poisson_veff.py`) | slope ~0 means STP; ~-1 (V_eff x F flat) means ambient; disagreement with H0 | basis override with this as reason |
-| N1 | Sizer overlap | SMPS/OPC at 0.14-0.20 and 0.20-0.26 um; UHSAS/LAS by band to 0.75 um; per flight (`opc_smps.py`) | outside 0.8-1.25 | identifies a sizer-specific deficit; feeds R_SMPS of P2 |
+| N1 | Sizer overlap | SMPS/OPC at 0.14-0.20 and 0.20-0.26 um; UHSAS/LAS by band to 0.75 um; per flight (`opc_smps.py`) | outside 0.8-1.25 | identifies a sizer-specific deficit; feeds R of K3 |
 | N2 | LAS resonance step | LAS - UHSAS number in 0.29-0.41 and 0.42-0.75 um; net over 0.29-0.75 (`l0_l1_las_kink.py`); step between adjacent bins near 400-450 nm | pile-up below and dip above with net ~0 | mis-sizing (N-LAS): shape caveat, no number correction |
-| N3 | Common-mode number loss | independent references against the sizers: SMPS N / CPC (>10 nm); sizer N(>Dcrit) / CCN with composition kappa, CCN STP column converted with F (`c2_ccn_pils_kappa.py`); AMS or PILS volume / sizer volume after the RI remap (`mass_closure_daq.py`) | all references < 0.75 | common factor C for P2; investigate plumbing (H1) |
+| N3 | Common-mode number loss | independent references against the sizers: SMPS N / CPC (>10 nm); sizer N(>Dcrit) / CCN with composition kappa, CCN STP column converted with F (`c2_ccn_pils_kappa.py`); AMS or PILS volume / sizer volume after the RI remap (`mass_closure_daq.py`) | all references < 0.75 | common factor C for K3; investigate plumbing (H1) |
 | N4 | Sizer drift with date | per-flight amplitude proxy (nephelometer / Mie on the archived PSD at a fixed CRI) and per-flight OPC diameter factor above the gain boundary that nulls the AE mismatch (`u1_uhsas_scale.py`) | between-flight spread > 20% or abs(r(date)) > 0.6 | note; check against a second sizer or composition before any correction |
 | N5 | Saturation / loading | amplitude vs count rate at fixed scattering, within flights (`s1_s3_saturation.py`) | within-flight slope beyond +-0.15 | count-rate correction would be justified (none needed so far) |
 | O1 | Second optical reference | if on board: TSI + PSAP extinction / cavity ringdown; PI-Neph / TSI; slopes vs ln F within profiles (`neph_drift_seac4rs.py`) | ratio outside 0.9-1.1, or abs(slope) > 0.3 | nephelometer calibration or drift note; PI-Neph shows +0.3 to +0.7 on SEAC4RS |
@@ -149,10 +221,10 @@ Every check names the correction it can trigger (Sect. 4).
 | id | question | method | flag | action |
 |---|---|---|---|---|
 | A1 | Amplitude level and spread | campaign and per-flight median of `psd_correction_amplitude` | outside 0.85-1.2, or flight spread > 20% | decompose with N1-N4 before accepting |
-| A2 | Cut mismatch | amplitude by tercile of `coarse_scattering_fraction`; for submicron channels fit the effective cut D50 (`d12_effective_cut.py`, `d12_cut_fine.py`); for total channels compare with the inlet cut | high/low tercile ratio > 1.15 | set `impactor_d50_aero_um` to the effective cut with `impactor_note` (C-cut) |
+| A2 | Cut mismatch | amplitude by tercile of `coarse_scattering_fraction`; for submicron channels fit the effective cut D50 (`d12_effective_cut.py`, `d12_cut_fine.py`); for total channels compare with the inlet cut | high/low tercile ratio > 1.15 | set `impactor_d50_aero_um` to the effective cut with `impactor_note`, rename the variant (K1) |
 | A3 | Pressure dependence | ln(amplitude) on ln F within profiles and level legs, flight fixed effects (`closure_leg.py`, `a2_d11_PT.py`) | outside -0.4 to -0.8 (the range seen everywhere), or a basis-sized slope (+-1) | basis re-check (B2); otherwise document (D11) |
-| A4 | Channel calibration | 550 nm hold-out (`curvature_err_550`) per flight and by coarse tercile | flight median > 10%; campaign median > 5% | P3 on those flights; > 5% campaign-wide: note, re-check after A2 |
-| A5 | Sub-hinge factor | V8 `psd_correction_scale` vs R_SMPS (N1) and C (N3) | ratio outside 0.8-1.25 | P2 (when adopted) |
+| A4 | Channel calibration | 550 nm hold-out (`curvature_err_550`) for the curvature; measured/Mie on the archived PSD per channel and flight (`t550_pairs.py`) to localize, calibrated on a same-sizer control | one channel departing from its campaign median by > 15% on a flight (others < 5%); a constant curvature > 3 points beyond the controls | K2 on those flights; constant offset: note and kappa-uncertainty check (K4) |
+| A5 | Sub-hinge factor | `psd_correction_scale` vs R (N1) and C (N3) | ratio outside 0.8-1.25 | K3 inputs (R, C) |
 | A6 | Shape degeneracy | share of windows with slope or prior-limited flags; correlation of scale and slope | > 30% flagged | review the sizer (N2, N4) |
 | A7 | Two-sizer agreement | if two optical sizers: products from each fit state (T5) | products differ > 3%, IRI > 10% | identify the bad sizer with N1-N4 |
 
@@ -170,9 +242,10 @@ Every check names the correction it can trigger (Sect. 4).
 |---|---|---|
 | header basis contradicted by B1 or B2, with a mechanism (copied template, missing operation) | `merge.basis_overrides` entry with reason | config |
 | A2 tercile dependence | effective cut + `impactor_note` | config `psd` |
-| N3 common-mode loss | C for P2; until P2, accept the V8 scale | config (future `psd` field) |
+| N1 overlap ratio | R for K3 (computed per flight, not set by hand) | pipeline |
+| N3 common-mode loss | C for K3, with the references as reason | config (future `psd` field) |
 | sizer-specific deficit (N1) or loss/drift absorbed by the scale (A1, A3, N4) | none; document per campaign | campaign notes |
-| A4 bad channel on given flights | P3 | config (future flight-channel QC list) |
+| A4 bad channel on given flights | K2 | config (future flight-channel QC list) |
 | sizing error confined to a size range (N2, N4) | none for products; PSD shape caveat | export attribute |
 | a check returns something new | run it on a control campaign first; record it in `INSTRUMENT_DISCREPANCIES.md` before changing code | - |
 

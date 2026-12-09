@@ -1040,3 +1040,20 @@ must return ~+1 there.
   `CAMPAIGN_INTAKE.md`).
 - Conclusions, the correction table and the intake checks for future
   campaigns: `CAMPAIGN_INTAKE.md`.
+
+## 12. Second round (2026-12-09)
+
+- Nephelometer channels (`t550_pairs.py`, `t550_activate_cut.py`,
+  `t550_tx_impact.py`): the 550 hold-out measures curvature only and
+  cannot name a channel. Per-channel measured/Mie on the archived PSD,
+  calibrated on same-sizer controls, does: 2013TX 550 nm ~5% low on every
+  flight (450 and 700 agree); DAQ 2014 bad flights are the 700 nm channel
+  (2.5-3.2x vs 1.5-1.8 at 450/550), not 550; ACTIVATE 2021/22 curvature was
+  mostly the unmodelled sea salt and after the effective cut is 2-3 points
+  beyond the controls with no identifiable channel. D6 entries above that
+  say "550 nm" for 2014 are superseded.
+- D10/K3: the two-step correction (OPC normalized to the SMPS at 0.14-0.20
+  um, common factor C from number references, ln-scale prior sigma 0.25)
+  tested in `d10_p2_test.py`. Results and the full correction tracker:
+  `CAMPAIGN_INTAKE.md` Sect. 2.
+- ACTIVATE 2021/22 variant renamed PM3 (cecd6b1).
