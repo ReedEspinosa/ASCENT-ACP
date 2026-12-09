@@ -960,3 +960,64 @@ Open, in order of product impact:
 3. D11 and D13: altitude dependence of closure; in situ vs HSRL on 2013TX.
 4. H1 cause (2013CA/2014 sizer branch) and the KORUS-AQ haze-period LAS
    deficit: not resolvable without plumbing records; treat as data facts.
+
+## 10. Follow-up on the basis verdict and D12 (2026-12-09, after Reed's review)
+
+**Header pattern (all LARGE files, `basis_survey`-style scan of DATA_INFO).**
+Every core LARGE aerosol file in DISCOVER-AQ 2011, 2013CA, 2013TX and 2014
+says ambient (sizers, CPC, PILS, 2014 SDSUMMARY, and the 2011/2013CA
+SCAT/ABS/EXT/OPT files), except the 2013TX/2014 `LARGE-OPTICAL` files.
+Those are a new combined format whose DATA_INFO sentence ("reported at
+standard temperature and pressure (0 deg C, 1013 mb)") and stdPT column
+match the SEAC4RS `LARGE-OPTICAL` header verbatim; every SEAC4RS LARGE
+file is STP, and SEAC4RS (DC-8, Aug-Sep 2013) overlapped 2013TX (P-3B,
+Sep 2013). Other STP products in DISCOVER-AQ: CCN (explicit STP columns
+next to instrument-condition ones), SP2 (2013CA comment, 2013TX "at 1013
+hPa and 273.15 K"; 2014 says ambient), PI-Neph (UMBC). So the STP label sits
+exactly where the SEAC4RS optics template was adopted: strong
+circumstantial evidence of a copied header, not proof.
+
+**Can a nephelometer pressure drift rescue the STP label?** The HSRL slope
+constrains basis and nephelometer drift jointly. Writing the nephelometer
+as truth x F^b: the STP reading needs b = +0.63 (2013TX) and +1.41 (2014);
+the ambient reading needs b = -0.37 and +0.41. Measured drift of a LARGE
+TSI on SEAC4RS (`neph_drift_seac4rs.py`, all STP, F 0.27-0.88): TSI+PSAP
+extinction / NOAA cavity ringdown 1.04-1.07 at every F, slope -0.09
+[-0.20, -0.01] (windows), -0.08 [-0.28, +0.12] (profiles), -0.30 [-0.56,
++0.09] (legs). So a LARGE TSI drifts by <= ~0.1-0.3 per ln F: the STP
+reading would need 2-5x more, the ambient reading is within ~1.5x of it.
+(PI-Neph / TSI drifts +0.30 to +0.70 on SEAC4RS, so PI-Neph, not the TSI,
+carries a pressure dependence there.) Different units and aircraft from
+the P-3B, same model and processing group.
+
+**D11 relocated.** On SEAC4RS the TSI is stable against the CRD while
+nephelometer / Mie(UHSAS) falls at -0.43 per ln F: D11 is mostly in the
+sizer-based scattering, which reads low aloft. Consistent with a leak of
+particle-free (cabin) air into the sizer sampling whose inflow grows as the
+outside pressure drops (Reed); untested.
+
+**Remaining weakness and the decisive control.** 2013TX excludes +1 at
+~2 sigma (upper limits +0.61 to +0.68), 2014 more strongly; the assumption
+is that HSRL vs in situ has no intrinsic altitude trend. The decisive
+control is a campaign with a known (STP) in situ basis, HSRL-2 coincidence
+and pressure range: ACTIVATE (HSRL-2 on the King Air above the HU-25 by
+design; LARGE ACTIVATE sizers verified STP by counting noise). The method
+must return ~+1 there.
+
+**D12: what can and cannot explain the ACTIVATE excess.**
+- Water: taken up before the cut, it enlarges particles there and removes
+  more, the opposite of the excess; present only in the nephelometer, it
+  enhances particles that already passed and cannot track the amount the
+  cut should remove (slope ~1, persisting below 30-35% RH). Water is a
+  minor term at most.
+- The device: the 2021/22 headers say "a 1um cyclone upstream of both"
+  nephelometers, not an impactor (the pipeline models an impactor, gsd
+  1.15). A shallow curve at D50 = 1 um does not remove the coarse
+  dependence (`d12_cyclone.py`; high/low tercile ratio 1.65 at gsd 1.15,
+  1.36 at gsd 2.5, and the low-coarse amplitude rises); it vanishes only
+  near D50 ~3 um (0.99-1.05 for gsd 1.15-1.5). Cyclone cuts grow as flow
+  falls, so a cyclone run well below its design flow, or a bypass, fits;
+  impactor bounce does not apply. Not resolvable from the files.
+- Also noted: ACTIVATE 2020 flights 08-25, 08-26 and 08-28 had a vacuum leak
+  and sub-isokinetic sampling "emphasizing larger particles" (all LARGE
+  aerosol data, per the headers).
