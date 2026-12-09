@@ -793,7 +793,23 @@ ACTIVATE header states that drying of the low-RH nephelometer was
 suboptimal and scattering is reported up to 72% RH. In high-coarse windows
 on 2022 the amplitude rises with RH_Sc (1.76 below 30%, 2.35 at 40-45%).
 Interpretation: sea salt reaching the "submicron" nephelometer (wet and/or
-not removed as modeled), not a fine-mode sizer count error. Low-coarse
+not removed as modeled), not a fine-mode sizer count error.
+Effective cut (`d12_effective_cut.py`): Mie on the full LAS (to 3.16 um)
+times an impactor curve of varying D50 (aerodynamic, rho 1.77). The
+coarse-share dependence vanishes near D50 = 3 um: 2021 lowC/midC/highC
+1.16/1.33/1.89 at 1 um, 1.06/1.07/1.05 at 3 um; 2022 1.23/1.36/2.05 and
+1.10/1.11/1.16. For sea salt the "submicron" nephelometer behaves like a
+~PM3 measurement, and with that cut ACTIVATE 2021/22 close at 1.05-1.10.
+ACTIVATE 2020 (total nephelometer) closes at 0.92, so the LAS sizes sea
+salt adequately; the discrepancy is in what reaches the nephelometer.
+Whether the cause is the impactor (flow, placement) or retained water
+cannot be separated here (the excess persists below 30-35% RH).
+Related, D6: the +5.8% 550 nm hold-out bias on ACTIVATE grows with coarse
+share (+4.4% / +6.2% / +7.6% by tercile) and with the fitted slope, but
++4-5% remains at low coarse share, and 2013TX (UHSAS) has +5.5-6.6% with no
+coarse dependence while SEAC4RS has +1.4%. The common part looks like a
+550 nm channel calibration offset in the LARGE nephelometers flown in
+2013TX and ACTIVATE; up to ~3 points on ACTIVATE come from sea salt. Low-coarse
 fine-mode closure on ACTIVATE is 1.10-1.26. V8 consequence: in marine
 windows the fit scales the fine PSD by 1.3-2.4 to absorb sea-salt
 scattering, biasing IRI low and the PSD correction diagnostics there.
@@ -898,7 +914,7 @@ sizer as archived.
 | KORUS-AQ (LAS) | 1.23 | LAS deficit on haze-period flights (1.23-1.47; clean flights ~0.8-1.1), confirmed by the SMPS; not count-rate saturation | S1/S3 | moderate (mechanism open) |
 | SEAC4RS (UHSAS) | 0.90 | UHSAS oversizing above its ~255 nm gain boundary, drifting with date; plus an AE offset (~-0.25) that is not drift | NOAA UHSAS, AMS, U1 | moderate-high |
 | SEAC4RS (LAS) | 1.65 | LAS downward mis-sizing above ~0.3-0.4 um (number ~conserved, volume 0.68 of NOAA) | L0, NOAA, Moore et al. 2021 | high |
-| ACTIVATE 2021/22 (LAS) | 1.33-1.40 | sea salt reaching the "submicron" nephelometer (D12); fine-mode closure 1.10-1.26 | O1 coarse stratification | high (mechanism partly open) |
+| ACTIVATE 2021/22 (LAS) | 1.33-1.40 | sea salt reaching the "submicron" nephelometer (D12): it behaves like a ~3 um aerodynamic cut, with which closure is 1.05-1.10 | O1 coarse stratification, effective-cut fit | high (impactor vs water open) |
 | ACTIVATE 2020 (LAS, total) | 0.92 | near closure | - | - |
 
 Cross-cutting:
@@ -934,8 +950,10 @@ Consequences for the products and for V9:
   retrieval input; conversion of the STP campaigns to ambient as planned.
 
 Open, in order of product impact:
-1. D12: model or flag sea salt in the ACTIVATE submicron channel
-   (coarse-share flag already fires on 71-82%; the amplitude depends on it).
+1. D12: for ACTIVATE 2021/22, model the "submicron" nephelometer with an
+   effective ~3 um aerodynamic cut (grid and penetration extended to the
+   LAS top bin), or flag; the coarse-share flag already fires on 71-82%.
+   A product decision (it changes what "submicron" means in those files).
 2. D3/D4: the PSD correction shape for LAS mis-sizing and UHSAS drift
    (a diameter remap above the gain/resonance boundary instead of a
    counting-efficiency slope).
