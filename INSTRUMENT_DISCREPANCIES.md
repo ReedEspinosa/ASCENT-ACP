@@ -1057,3 +1057,43 @@ must return ~+1 there.
   tested in `d10_p2_test.py`. Results and the full correction tracker:
   `CAMPAIGN_INTAKE.md` Sect. 2.
 - ACTIVATE 2021/22 variant renamed PM3 (cecd6b1).
+
+## 13. Is the ACTIVATE 2021/22 cut evidence a nephelometer artefact? (2026-12-09)
+
+Reed's question: the curvature is still off after the 3.25 um cut, so could
+the "submicron" label be right and the nephelometer spectra distorted?
+Test `act_cut_evidence.py` (900 windows per year): coarse metric from the
+LAS alone, s_c = Mie550 of LAS bins with D > 1 um / Mie550 of the whole LAS
+(no nephelometer in it, so no circularity), common bin edges, and ACTIVATE
+2020 (total nephelometer, same aircraft, region and LAS, no cyclone) as the
+control. Cells: measured/Mie at 550 / AE(450-700) measured minus Mie /
+curvature, by s_c bin 0-0.05, 0.05-0.15, 0.15-0.3, > 0.3.
+
+- Modelled with a 1 um cut, all three years show the same signature,
+  2020 included: 550 ratio 1.13 -> 2.17 (2020), 1.17 -> 2.17 (2021), 1.19
+  -> 2.52 (2022); AE residual -0.10 -> -1.15 in every year. Excess vs the
+  scattering a 1 um cut should remove, within flights: slope 1.31 / 0.66 /
+  1.02, r 0.61 / 0.63 / 0.77.
+- Modelled with no cut, all three are flat: 2020 1.03/0.99/1.04/1.00,
+  2021 1.06/1.03/1.00/0.90, 2022 1.06/1.07/1.06/1.00; AE residual
+  +0.12 to +0.23 everywhere. With 3.25 um: 2021 1.07-0.98, 2022 1.07-1.11.
+- Same with the nephelometer below 30% RH (2021/22 none: 0.98-1.17,
+  3.25 um: 0.99-1.35 in the sparse top bin; 1 um: 1.11 -> 2.65).
+- So the 2021/22 "submicron" data respond to the LAS coarse mode exactly
+  like the 2020 total nephelometer, in amplitude (up to 2.5x) and in
+  spectral slope (dAE 1.1). A nephelometer channel or spectral error of a
+  few percent cannot produce either, and an instrument fault cannot know
+  how much supermicron aerosol the LAS sees in each window.
+- The curvature residual is a separate, small effect: -3.1 to -5.1% in
+  2021/22 with any cut model (none or 3.25 um), about 0 in 2020 (-0.1 to
+  -2.2%), growing mildly with s_c. A 2021/22-specific nephelometer
+  difference of a few percent, independent of the cut choice.
+- Hypothesis for why the best effective cut is 3-4 um rather than none
+  (2021 top bin 0.90 with no cut): if LARGE applied the submicron
+  truncation correction (Anderson and Ogren 1998) to a sample that held
+  supermicron sea salt, the coarse part is under-corrected by ~12%
+  (C_total/C_sub at AE ~0.5 is 1.127/1.122/1.125 at 450/550/700), nearly
+  flat in wavelength, which reads like a partial cut. Untested; it would not
+  explain the curvature (-0.4% at most).
+- Note: the pipeline's D50 = 1.0 um came from Schlosser et al. (2025),
+  which presumably took it from the header.
