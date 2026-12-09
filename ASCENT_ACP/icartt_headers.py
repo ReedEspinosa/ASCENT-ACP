@@ -112,7 +112,9 @@ def parse_header(path):
             current = m.group(1)
             rest = ln[m.end():].strip()
             if current == "DATA_INFO":
-                hdr.data_info = rest
+                # some headers carry several DATA_INFO lines (SEAC4RS LAS:
+                # basis first, flag note second); keep them all
+                hdr.data_info = (hdr.data_info + " " + rest).strip()
             elif current == "OTHER_COMMENTS":
                 hdr.other_comments = rest
         elif current == "OTHER_COMMENTS":
@@ -162,7 +164,7 @@ def scan_headers(icartt_dir, filename_regex, instruments=None, date_range=None):
 # --------------------------------------------------------------------------- #
 # STP / ambient measurement basis
 # --------------------------------------------------------------------------- #
-def measurement_conditions(varinfo, instrument_data_info=""):
+def measurement_conditions(varinfo, instrument_data_info="", other_comments=""):
     """'STP' | 'ambient' | 'not_applicable' | 'unspecified' for one variable.
 
     The ICARTT standardized-name token ends in _STP or _AMB for LARGE
@@ -170,7 +172,9 @@ def measurement_conditions(varinfo, instrument_data_info=""):
     not ambient T/P, so the standard token is checked first.
     """
     if varinfo is None:
-        return "unspecified"
+        # variable not found in the header (renamed bin columns, e.g. the
+        # SEAC4RS center-diameter names): fall back to the file-level statement
+        varinfo = VarInfo(name="")
     std = (varinfo.standard or "").strip()
     if std:
         last = std.split("_")[-1].upper()
@@ -187,8 +191,11 @@ def measurement_conditions(varinfo, instrument_data_info=""):
     if any(t in units for t in ("unitless", "percent", "fraction", "second",
                                 "degree", "none")) or "frac" in name:
         return "not_applicable"  # flags, ratios, RH, durations
-    info = (instrument_data_info or "").lower().replace("_", " ")
-    if "standard temperature" in info or "stp" in info:
+    # DATA_INFO first; some PIs state the basis only in OTHER_COMMENTS
+    # (DISCOVER-AQ 2013CA SP2)
+    info = ((instrument_data_info or "") + " " + (other_comments or "")).lower().replace("_", " ")
+    if ("standard temperature" in info or "standard pressure" in info
+            or "stp" in info):
         return "STP"
     if "ambient temperature" in info:
         return "ambient"

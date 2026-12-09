@@ -386,10 +386,30 @@ def _bin_tag(short):
 class ColumnMeta:
     """units / long_name / standard token / STP-basis for merged columns."""
 
-    def __init__(self, headers, fammap):
+    def __init__(self, headers, fammap, basis_overrides=None):
         self._headers = list(headers.values())
         self._by_title = {h.title_clean: h for h in self._headers}
         self._fammap = fammap
+        self._overrides = [dict(o, _re=re.compile(o["instrument_regex"]))
+                           for o in (basis_overrides or [])]
+
+    def _override(self, hdr):
+        """The basis override matching this header's instrument token, or None."""
+        if hdr is None:
+            return None
+        for o in self._overrides:
+            if o["_re"].search(hdr.token or "") or o["_re"].search(
+                    Path(hdr.path).name if hdr.path else ""):
+                return o
+        return None
+
+    def basis_of(self, col):
+        """measurement_conditions of a merged column (prefix = header title)."""
+        title = max((t for t in self._by_title if col.startswith(t + "_")),
+                    key=len, default=None)
+        if title is None:
+            return "unspecified"
+        return self.attrs(col, title, "").get("measurement_conditions", "unspecified")
 
     def header_for_title(self, title):
         return self._by_title.get(title)
@@ -438,7 +458,16 @@ class ColumnMeta:
             cond = "not_applicable"
         else:
             cond = icartt_headers.measurement_conditions(
-                vi, hdr.data_info if hdr else "")
+                vi, hdr.data_info if hdr else "",
+                hdr.other_comments if hdr else "")
+            ov = self._override(hdr)
+            if ov is not None and cond in ("STP", "ambient", "unspecified") \
+                    and cond != ov["basis"]:
+                out["measurement_conditions_header"] = cond
+                out["measurement_conditions_note"] = (
+                    f"source header states {cond}; overridden to {ov['basis']}: "
+                    + ov.get("reason", ""))
+                cond = ov["basis"]
         out["measurement_conditions"] = cond
         return out
 
@@ -1171,9 +1200,31 @@ def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
                         attrs={"units": "1", "long_name": long_name, "cell_methods": cm})
 
 
-def _write_retrievals(w, results_df, grid, cfg, win_idx):
+def _retrieval_input_basis(df, grid, cfg, colmeta):
+    """measurement_conditions of the retrieval inputs as labeled (after any
+    config override): dry scattering, absorption and the optical-sizer PSD."""
+    out = {}
+    for key, suffixes in (("scattering", cfg.channels.sca_suffixes),
+                          ("absorption", cfg.channels.abs_suffixes)):
+        suffix = next(iter(suffixes.values()), None)
+        try:
+            col = varmap.resolve(df, suffix) if suffix else None
+        except Exception:  # noqa: BLE001 - metadata only
+            col = None
+        out[key] = colmeta.basis_of(col) if col else "unspecified"
+    opt = [c for c, i in zip(grid.columns, grid.instrument)
+           if i == cfg.psd.optical_instrument_tag]
+    out["psd"] = colmeta.basis_of(opt[0]) if opt else "unspecified"
+    return out
+
+
+def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
     ch = cfg.channels
     cm = _WINDOW_CM.format(w=cfg.window.window_s)
+    basis = basis or {}
+    b_sca = basis.get("scattering", "unspecified")
+    b_abs = basis.get("absorption", "unspecified")
+    b_psd = basis.get("psd", "unspecified")
     go = "/windowed/observations"
     gp = "/windowed/retrievals"
 
@@ -1192,7 +1243,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
 
     add_wvl(go, "scattering_dry_measured",
             {x: f"Sc{x}_dry_mean" for x in ch.dry_wvl_sca},
-            {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+            {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": b_sca,
              "ancillary_variables": "channel_measured",
              "long_name": (f"window-mean dry ({cfg.psd.variant_name}) scattering "
                            f"coefficient, gamma-adjusted to "
@@ -1203,7 +1254,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
              "long_name": "within-window standard deviation of dry scattering"})
     add_wvl(go, "absorption_measured",
             {x: f"Abs{x}_mean" for x in ch.dry_wvl_abs},
-            {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+            {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": b_abs,
              "ancillary_variables": "channel_measured",
              "long_name": "window-mean dry bulk absorption coefficient (PSAP)"})
     add_wvl(go, "absorption_measured_std",
@@ -1217,7 +1268,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
     wet_w = ch.wet_wvl_sca[0]
     w.scatter2d(go, "scattering_humidified_synthesized",
                 col_rows(f"Sc{wet_w}_wet_mean"), attrs={
-        "units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+        "units": "Mm-1", "cell_methods": cm, "measurement_conditions": b_sca,
         "long_name": (f"window-mean scattering at {wet_w} nm gamma-adjusted to "
                       f"{cfg.filters.wet_rh:.0f}% RH using the LARGE gamma "
                       "parameterization (synthesized, not directly measured)"),
@@ -1232,7 +1283,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
     if f"Sc{wet_w}_amb_mean" in results_df:
         w.scatter2d(go, "scattering_ambient_synthesized",
                     col_rows(f"Sc{wet_w}_amb_mean"), attrs={
-            "units": "Mm-1", "cell_methods": cm, "measurement_conditions": "STP",
+            "units": "Mm-1", "cell_methods": cm, "measurement_conditions": b_sca,
             "long_name": (f"window-mean scattering at {wet_w} nm gamma-adjusted "
                           "to ambient RH (synthesized, not directly measured)"),
             "comment": ("per-second gamma adjustment of the dry scattering to the "
@@ -1279,7 +1330,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx):
         if cfg.psd.fallback_instrument_tag else "")
     w.scatter3d(go, "dndlogdp",
                 (col_rows(psd_col_name(d)) for d in grid.dpg_um), "dp_mid", attrs={
-        "units": "cm-3", "cell_methods": cm, "measurement_conditions": "STP",
+        "units": "cm-3", "cell_methods": cm, "measurement_conditions": b_psd,
         "long_name": "window-mean dry number size distribution dN/dlogDp "
                      f"({psd_instr})"})
 
@@ -1787,7 +1838,7 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
         cfg.merge.icartt_dir, cfg.merge.filename_regex,
         cfg.merge.instruments or None, date_range=(date_lo, date_hi))
     fammap = families.load_family_map(cfg.campaign, cfg.paths.family_map_json or None)
-    colmeta = ColumnMeta(headers, fammap)
+    colmeta = ColumnMeta(headers, fammap, cfg.merge.basis_overrides)
     bin_tables = _bin_tables_from_headers(headers)
 
     win_idx = _window_row_index(df.index, results_df.index, cfg.window.window_s)
@@ -1798,7 +1849,8 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
         if cfg.output.emit_observations:
             _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables)
         _write_windowed_parent(w, results_df, grid, cfg, win_idx)
-        _write_retrievals(w, results_df, grid, cfg, win_idx)
+        _write_retrievals(w, results_df, grid, cfg, win_idx,
+                          basis=_retrieval_input_basis(df, grid, cfg, colmeta))
         if uncertainty is not None and len(uncertainty):
             _write_uncertainty(w, uncertainty, grid, cfg, win_idx)
     finally:

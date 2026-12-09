@@ -325,6 +325,13 @@ class MergeConfig:
     # first/last data times become takeoff/landing; _L1/_L2 files are separate
     # flights). "" -> fall back to data-presence gap detection on the frame.
     flight_marker_instrument: str = ""
+    # Measurement-basis overrides for source files whose ICARTT header is
+    # known to state the wrong STP/ambient basis. Each entry:
+    # {"instrument_regex": <regex on the filename instrument token>,
+    #  "basis": "STP" | "ambient", "reason": <evidence, cited in the output>}.
+    # The source files are never modified; the override changes only how
+    # the pipeline labels (and, from V9, converts) those columns.
+    basis_overrides: list = field(default_factory=list)
 
 
 @dataclass

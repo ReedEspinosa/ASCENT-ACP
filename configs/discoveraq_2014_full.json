@@ -104,7 +104,14 @@
   ],
   "filename_regex": "^DISCOVERAQ-(?P<instr>[A-Za-z0-9\\-]+)_P3B_(?P<date>\\d{8})_R\\d+(_L\\d+)?\\.ict$",
   "flight_marker_instrument": "PDS",
-  "n_workers": 6
+  "n_workers": 6,
+  "basis_overrides": [
+   {
+    "instrument_regex": "LARGE-OPTICAL",
+    "basis": "ambient",
+    "reason": "DISCOVER-AQ LARGE-OPTICAL header says STP but the data are on the ambient basis like every other LARGE DISCOVER-AQ product: the DATA_INFO sentence and stdPT column are verbatim the SEAC4RS LARGE-OPTICAL template; HSRL-2 extinction vs in situ shows no STP pressure signature (within-profile slope 2014 -0.41 [-0.78,+0.02], 2013TX +0.37 [+0.07,+0.68], STP predicts +1); a LARGE TSI shows <= 0.1-0.3 pressure drift against cavity ringdown (SEAC4RS). See MEASUREMENT_BASIS_DISCOVERAQ.md"
+   }
+  ]
  },
  "output": {
   "version": "V8"

@@ -143,7 +143,9 @@ def test_roundtrip_and_units(exported):
     assert o.attrs["Conventions"] == "CF-1.8"
     sca = o["/windowed/observations"].to_dataset().scattering_dry_measured
     assert sca.attrs["units"] == "Mm-1"
-    assert sca.attrs["measurement_conditions"] == "STP"
+    # taken from the source column's ICARTT header (after config overrides);
+    # this synthetic fixture has no headers
+    assert sca.attrs["measurement_conditions"] == "unspecified"
     assert 1.0 < np.nanmax(sca.values) < 1e3  # tens of Mm-1
 
 
