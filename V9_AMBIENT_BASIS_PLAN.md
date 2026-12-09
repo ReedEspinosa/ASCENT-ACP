@@ -114,7 +114,9 @@ stating which basis was assumed and why.
 - Requires re-running the merge (and align) stages for those campaigns.
 - Coverage on disk (2026-12-08; archive checked with
   `download_campaign_data.py --dry-run`): complete for every archived
-  flight except SEAC4RS, where 1 of 19 archived DACOM files is on disk.
+  flight (SEAC4RS: the 18 missing DACOM files fetched 2026-12-08; all 19
+  are valid ICARTT with `CO_ppbv_DACOM` plus a `CO_Flag_DACOM` column that
+  the merge must use to mask flagged values).
   Flights without CO in the archive: ACTIVATE 2021 (10 days), KORUS-AQ
   (04-18, 04-21), DISCOVER-AQ 2013CA (01-28), 2013TX (09-29), 2014 (08-12),
   SEAC4RS (08-06, 08-08).
