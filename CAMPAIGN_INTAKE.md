@@ -89,7 +89,7 @@ V9 (K8) and one full rerun, then the intake script (Sect. 6).
 | K6 | LAS mis-sizing 0.29-0.75 um (D3) | all LAS | none in the retrieval; PSD-shape caveat attribute on the exported PSD | proposed (attribute only) | with K8 |
 | K7 | UHSAS gain-stage drift (D4) | SEAC4RS | none (slope handles scattering; UHSAS and LAS products agree to 0.1-0.3%) | none | - |
 | K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` | planned | after K2-K3 |
-| K9 | closure falls with pressure (D11) | all | none yet (per-window scale absorbs it; under K3 the prior pulls toward C, so part moves into the slope) | open | test: does sizer N(>Dcrit)/CCN fall aloft? If yes, make C depend on F from that ratio |
+| K9 | closure falls with pressure (D11) | all | none: tested (`k9_ccn_height.py`); 2013TX sizers lose number aloft like D11 (sizer/CCN +0.5 to +0.75), SEAC4RS do not (D11 there is not a number loss at CCN sizes); no general C(F) | none | per-window scale absorbs it |
 | K10 | in situ ext 0.67 of HSRL-2 when dry (D13) | DAQ 2013TX | none; K4 explains ~5 points of it | open | - |
 | K11 | UHSAS/LAS pressure dependence (D5), gamma vs kappa enhancement (D7) | SEAC4RS, 2014; 2013CA | none; documented | none | - |
 | K12 | ACTIVATE 2020 vacuum-leak flights | 2020-08-25/26/28 | none needed (no V8 windows) | none | - |
@@ -110,11 +110,17 @@ the factor by what each piece of data can tell:
    SMPS ends at 0.094 um), use continuity across the stitch (0.91-0.95
    there) or R = 1.
 2. **Common to all sizers, from number references.** Multiply all bins by
-   C, the campaign factor implied by counters outside the sizer branch:
-   sizer N(>Dcrit)/CCN with composition kappa, SMPS N/CPC, AMS or PILS
-   volume with the pipeline's remap (check N3). C = 1 unless these agree
-   on a loss. The nephelometers are not used for C (that would be
-   circular).
+   C, the campaign factor implied by references outside the sizers:
+   AMS or PILS volume with the pipeline's remap (volume-weighted, ~0.3-0.5
+   um, closest to the optical sizes) and sizer N(>Dcrit)/CCN with
+   composition kappa (50-200 nm; +-18% per factor 2 in kappa). SMPS N/CPC
+   is not used (dominated by < 100 nm and low in most campaigns). C = 1
+   unless these agree on a loss; each reference is uncertain by ~20%, which
+   is why C enters as a prior (sigma 0.25), not a fixed factor. The
+   nephelometers are not used for C (that would be circular). Which
+   instruments share plumbing with the sizers is not documented; the
+   references are "outside" only in the sense that they disagree with
+   the sizers.
 3. **Fit as V8**, with the ln-scale prior sigma tightened from 2.0 to 0.25
    (centred on C after step 2). Scale and slope still fit per window; the
    prior only stops the optics from moving the sub-hinge level far from
@@ -144,8 +150,9 @@ level lands at 1.07-1.20 instead of ~1.0 with chi2 up to 1.65 (2 dof).
 Sigma 0.5 goes about halfway. Scattering products move by <= 4%;
 absorption-derived ones (abs450, IRI) by up to 6%, which is the D10
 error V8 carries today. The judgment call is C: it is reference-based and
-documented, but a number we set per campaign (2013CA: CCN 0.62, CPC 0.57,
-PILS 0.69 -> C 1.6; 2014: CCN 0.66-0.85, SMPS/CPC 0.65-0.69 -> C 1.35).
+documented, but a number we set per campaign (2013CA: CCN 0.61, PILS volume
+0.69 -> C ~1.5-1.6; 2014: CCN 0.89 at kappa 0.3 [0.70 at 0.15], so C ~1.1-1.4,
+weakly determined).
 
 ### 2.2 Nephelometer channels: which one is wrong (K2, K4, K5)
 

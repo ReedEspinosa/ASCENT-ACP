@@ -1097,3 +1097,49 @@ curvature, by s_c bin 0-0.05, 0.05-0.15, 0.15-0.3, > 0.3.
   explain the curvature (-0.4% at most).
 - Note: the pipeline's D50 = 1.0 um came from Schlosser et al. (2025),
   which presumably took it from the header.
+
+## 14. K9: sizer number vs CCN with altitude; how far CCN reaches (2026-12-09)
+
+`k9_ccn_height.py`. Sizer = the pipeline's stitched PSD (archived, nominal
+diameters); CCN at 1 Hz on the sizers' basis (DAQ: STP x F), seconds within
+15 s of an SS jump > 0.05 dropped, predicted N(>Dcrit(SS_t)) summed over
+the same seconds; V8 qc==0 windows. Sign: a positive slope of ln(sizer/CCN)
+on ln F means the sizers read low aloft, which is what a leak of
+particle-free air would do; D11 is a negative slope of the V8 amplitude.
+CCN PIs: SEAC4RS Nenes (Georgia Tech), KORUS-AQ Yum (Yonsei, fixed 0.6%),
+DAQ and ACTIVATE LARGE.
+
+| file | F p5-p95 | D11 in these windows (amplitude, windows / profiles) | sizer/CCN, kappa 0.3 (windows / profiles) | sizer/CCN, V8 kappa | reading |
+|---|---|---|---|---|---|
+| DAQ 2013TX | 0.67-0.90 | -0.56 / -0.36 | +0.75 / +0.61 | +0.49 / +0.40 | sizers lose number aloft, matching D11 |
+| SEAC4RS UHSAS | 0.53-0.87 | -0.43 / -0.26 | -0.22 / -1.21 | +0.20 / -0.47 | no number loss at CCN sizes |
+| SEAC4RS LAS | 0.55-0.88 | -0.45 / -0.30 | +0.05 / -0.73 | +0.62 / -0.07 | no clear loss |
+| KORUS-AQ | 0.69-0.92 | +0.18 / +0.04 | +1.07 / +0.88 | +1.26 / +1.12 | small-particle (SMPS-range) loss aloft that scattering does not see |
+| DAQ 2014 | 0.54-0.77 | +0.01 / +0.13 | +0.25 / +0.12 | -0.41 / -0.62 | no D11 here; sign set by kappa |
+| DAQ 2013CA, ACTIVATE | 0.74-0.98 | - | - | - | pressure range too small; ACTIVATE amplitude also carries sea salt |
+
+- D11 has no single cause. On 2013TX it behaves like a size-independent
+  number loss aloft (leak or flow), on SEAC4RS it is not a number loss at
+  50-200 nm (so: size-dependent, at optical sizes only, or not number at
+  all). A general C(F) is not justified; the per-window scale absorbs both.
+- Kappa trend is the main confounder: the V8 f(RH) kappa changes the
+  slopes by up to +-0.6. That kappa is low in five files (medians 0.04-0.09:
+  ACTIVATE, 2014, SEAC4RS; LARGE fRH 1.12-1.36, ACTIVATE dry nephelometer
+  at RH 38-43%), so it is a subsaturated, partly-wet-referenced kappa, not a
+  CCN kappa.
+
+Where the CCN test reaches (kappa 0.3): Dcrit 50-95 nm; number-median
+diameter of the counted particles 117-166 nm; 64-87% of them below 0.2 um;
+scattering-median diameter at 550 nm 295-389 nm. So CCN tests the SMPS
+range and the bottom of the OPC range, a factor 2-3 in size below the
+optical region. Error budget of a CCN-based sizer factor: kappa (d ln
+ratio / d ln kappa -0.11 to -0.41; 2013CA 0.50 / 0.61 / 0.71 at kappa
+0.15 / 0.3 / 0.6, i.e. +-18% for a factor 2 in kappa), SS +-0.04 (2-10%),
+CCN counting +-10%; plus the transfer to optical sizes, which is only as
+good as the assumption that the loss is size-independent. On 2013CA that
+assumption is checked (CCN 0.61 at ~150 nm, PILS volume 0.69 at
+~0.3-0.5 um, TSI 0.59 and PI-Neph 0.54 at optical sizes); where a sizer
+has a size-dependent error (2013TX, SEAC4RS UHSAS) CCN says little about
+the optical region. SMPS N / CPC is dominated by < 100 nm and is low in
+most campaigns (0.52-0.71) whatever the optics say, so it is not a usable
+reference for C.
