@@ -103,6 +103,22 @@ stating which basis was assumed and why.
 - Root attribute and `NETCDF_OUTPUT_SPEC.md` v9 addendum stating the basis.
 - The impactor penetration is unaffected (geometric, not a concentration).
 
+## 6b. Also in V9: CO in the trace-gas group
+
+- ACTIVATE already merges CO (cavity ringdown, `..._CO_ppm`). Add DACOM CO
+  (ppbv) to the merge `instruments` list and the `trace_gas` family map for
+  SEAC4RS, KORUS-AQ, DISCOVER-AQ 2013CA/TX/2014 (and DISCOVER-AQ 2011 and
+  ASIA-AQ when they get V9 runs). Mole fractions need no basis conversion.
+- Clock alignment: the trace-gas group is shifted per ICARTT file
+  (AGENTS.md); check that the alignment stage picks the DACOM files up.
+- Requires re-running the merge (and align) stages for those campaigns.
+- Coverage on disk (2026-12-08; archive checked with
+  `download_campaign_data.py --dry-run`): complete for every archived
+  flight except SEAC4RS, where 1 of 19 archived DACOM files is on disk.
+  Flights without CO in the archive: ACTIVATE 2021 (10 days), KORUS-AQ
+  (04-18, 04-21), DISCOVER-AQ 2013CA (01-28), 2013TX (09-29), 2014 (08-12),
+  SEAC4RS (08-06, 08-08).
+
 ## 7. Run and validation
 
 - Version V9 (every extensive value moves); full rerun of the nine V8
