@@ -717,7 +717,7 @@ def _write_root(w, df, cfg, fgrid, meta):
                        "(QA method); Gasteiger & Wiegner (2018), "
                        "doi:10.5194/gmd-11-2739-2018 (MOPSMAP single-particle "
                        "optics); Schlosser et al. (2025) (ISARA method; LARGE "
-                       "submicron-scattering impactor D50 = 1.0 um aerodynamic)"),
+                       "submicron-scattering cut, nominal D50 = 1.0 um aerodynamic)"),
         "comment": ("All data on a (flight, time) grid: time is seconds since UTC "
                     "midnight of each flight's takeoff day. Groups: /observations "
                     "(native-cadence raw passthrough by instrument family), "
@@ -748,6 +748,7 @@ def _write_root(w, df, cfg, fgrid, meta):
         "impactor_d50_aero_um": float(cfg.psd.impactor_d50_aero_um),
         "impactor_gsd": float(cfg.psd.impactor_gsd),
         "impactor_rho_gcm3": float(cfg.psd.impactor_rho_gcm3),
+        **({"impactor_note": cfg.psd.impactor_note} if cfg.psd.impactor_note else {}),
         "isara_forward_engine": cfg.isara.forward_engine,
         "isara_estimator": cfg.isara.estimator,
         "config_json": cfg.to_json(),

@@ -1021,3 +1021,22 @@ must return ~+1 there.
 - Also noted: ACTIVATE 2020 flights 08-25, 08-26 and 08-28 had a vacuum leak
   and sub-isokinetic sampling "emphasizing larger particles" (all LARGE
   aerosol data, per the headers).
+
+## 11. Outcome (2026-12-09)
+
+- Basis: Reed accepted the copied-header reading. Evidence collected in
+  `MEASUREMENT_BASIS_DISCOVERAQ.md`; applied as a config override (source
+  files untouched), commit fac0fe1.
+- D12: effective cut D50 3.25 um aerodynamic for ACTIVATE 2021/22
+  (`d12_cut_fine.py`: high/low coarse-tercile closure 0.97 and 1.03; 2021
+  best 3.0-3.25, 2022 3.5-4.0; 5 um, i.e. no cut within the LAS range,
+  over-corrects to 0.92/0.97). Config only; takes effect on the next rerun.
+- D10: a zero-centred prior on the scale does not work (`d10_prior_test.py`:
+  sigma 0.3 pulls every file to 1.2-1.24, including 2013CA and 2013TX whose
+  number references say ~1.7 and ~1.5; chi2 0.08 -> 0.93 on 2013CA). Moving
+  the hinge to 0.3 um or redistributing the LAS 0.29-0.75 um bins does not
+  fix it either (`fix_tests.py`). Proposed instead: a prior centred on
+  the SMPS overlap ratio times a reference-based common factor (P2 in
+  `CAMPAIGN_INTAKE.md`).
+- Conclusions, the correction table and the intake checks for future
+  campaigns: `CAMPAIGN_INTAKE.md`.

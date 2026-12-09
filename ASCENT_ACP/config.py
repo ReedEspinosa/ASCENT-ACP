@@ -167,6 +167,10 @@ class PSDConfig:
     impactor_gsd: float = 1.15
     impactor_rho_gcm3: float = 1.77
     impactor_min_penetration: float = 0.005  # drop bins below this P
+    # Free-text provenance of the cut parameters when they are not the
+    # nominal hardware values (e.g. an effective cut inferred from the data);
+    # exported as the root attribute impactor_note.
+    impactor_note: str = ""
     # Optical-sizer identity of the coarse PSD instrument: column tag (LAS
     # or UHSAS...), its calibration RI, and its laser wavelength. Used by
     # the RI sizing correction (LAS_RI_CORRECTION_PLAN.md); las_bins_csv
