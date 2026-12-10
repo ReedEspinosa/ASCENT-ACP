@@ -1,0 +1,226 @@
+"""Retrieval: global start by variable projection, then Levenberg-Marquardt
+with Gaussian priors, Laplace posterior covariance.
+
+Cost: phi(x) = (y - F(x))^T S^-1 (y - F(x)) + (x - xa)^T P (x - xa), where P
+is the prior precision (diagonal terms plus spectral-smoothness differences).
+S is fixed per cycle (built from measured quantities) and whitened once.
+"""
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.linalg import cho_factor, cho_solve, solve_triangular
+from scipy.optimize import nnls
+
+from . import kernels as kn
+
+
+@dataclass
+class PriorConfig:
+    lnV_mean: float = 0.0
+    lnV_sigma: float = 6.0
+    zns_mean: float = 0.0
+    zns_sigma: float = 3.0
+    mr_mean: float = 1.50
+    mr_sigma: float = 0.15
+    lnmi_mean: float = float(np.log(0.005))
+    lnmi_sigma: float = 3.0
+    lngain_sigma: float = 0.05
+    smooth_mr_sigma: float = 0.03       # per adjacent channel pair
+    smooth_lnmi_sigma: float = 0.5
+    lngain_sigmas: dict = field(default_factory=dict)   # per channel override
+
+
+@dataclass
+class Bounds:
+    mr: tuple = (1.30, 1.69)
+    lnmi: tuple = (float(np.log(1e-5)), float(np.log(0.45)))
+    lnV: tuple = (-20.0, 12.0)
+    zns: tuple = (-8.0, 8.0)
+
+
+def build_prior(layout, cfg=PriorConfig()):
+    n = layout.n
+    xa = np.zeros(n)
+    P = np.zeros((n, n))
+
+    def diag(sl, mean, sigma):
+        xa[sl] = mean
+        idx = np.arange(n)[sl]
+        P[idx, idx] += 1.0 / sigma ** 2
+
+    diag(layout.s_lnV, cfg.lnV_mean, cfg.lnV_sigma)
+    diag(layout.s_zns, cfg.zns_mean, cfg.zns_sigma)
+    diag(layout.s_mr, cfg.mr_mean, cfg.mr_sigma)
+    diag(layout.s_lnmi, cfg.lnmi_mean, cfg.lnmi_sigma)
+    if layout.fit_gain:
+        for k, c in enumerate(layout.channels):
+            i = layout.s_gain.start + k
+            P[i, i] += 1.0 / cfg.lngain_sigmas.get(c, cfg.lngain_sigma) ** 2
+    for sl, sig in ((layout.s_mr, cfg.smooth_mr_sigma), (layout.s_lnmi, cfg.smooth_lnmi_sigma)):
+        idx = np.arange(n)[sl]
+        for a, b in zip(idx[:-1], idx[1:]):
+            d = np.zeros(n)
+            d[a], d[b] = 1.0, -1.0
+            P += np.outer(d, d) / sig ** 2
+    return xa, P
+
+
+@dataclass
+class Result:
+    x: np.ndarray
+    cov: np.ndarray
+    cost: float
+    chi2: float
+    n_obs: int
+    n_iter: int
+    converged: bool
+    J: np.ndarray = field(repr=False, default=None)
+
+    @property
+    def sigma(self):
+        return np.sqrt(np.diag(self.cov))
+
+
+def _clip(x, layout, bounds):
+    x = x.copy()
+    for sl, (lo, hi) in ((layout.s_mr, bounds.mr), (layout.s_lnmi, bounds.lnmi),
+                         (layout.s_lnV, bounds.lnV), (layout.s_zns, bounds.zns)):
+        x[sl] = np.clip(x[sl], lo, hi)
+    return x
+
+
+def global_start(fm, y, S, mask, mr_nodes=range(2, 21, 2), mi_nodes=range(1, 14),
+                 fns_grid=(0.1, 0.5, 0.9)):
+    """Grid over spectrally flat (mr, mi) at kernel-table nodes (no
+    interpolation) and a common non-spherical fraction, with a weighted NNLS
+    for the volumes (X11 and X12 + D*X11 are linear in V)."""
+    lay = fm.layout
+    any_table = next(iter(fm.tables.values()))
+    sig = np.sqrt(np.diag(S))
+    full_sig = np.full(fm.ny, np.inf)
+    full_sig[mask] = sig
+    n_ph = sum(fm.n_obs_phase)
+    na = len(fm.instrument.absorption)
+    best = (np.inf, None)
+    off = 0
+    meas = []
+    for ci, c in enumerate(fm.instrument.phase):
+        k = fm.n_obs_phase[ci]
+        sl_l = slice(off, off + k)
+        sl_d = slice(n_ph + off, n_ph + off + k)
+        meas.append((c.name, sl_l, sl_d))
+        off += k
+    for fns in fns_grid:
+        f = np.full(len(lay.group_names), fns)
+        for im in mr_nodes:
+            for iu in mi_nodes:
+                mr, mi = any_table.mr[im], kn.u_to_mi(any_table.u[iu])
+                rows, rhs = [], []
+                for (name, sl_l, sl_d) in meas:
+                    t = fm.tables[name]
+                    pos = fm._angle_pos[name]
+                    k11 = fm._mix(t.t11[:, :, im, iu][..., pos], f)[0].T
+                    k12 = fm._mix(t.t12[:, :, im, iu][..., pos], f)[0].T
+                    m_l = mask[sl_l]
+                    m_d = mask[sl_d]
+                    x11m = np.exp(y[sl_l])
+                    rows.append(k11[m_l] / (x11m[m_l] * full_sig[sl_l][m_l])[:, None])
+                    rhs.append(1.0 / full_sig[sl_l][m_l])
+                    dm = y[sl_d]
+                    rows.append((k12[m_d] + dm[m_d][:, None] * k11[m_d])
+                                / (x11m[m_d] * full_sig[sl_d][m_d])[:, None])
+                    rhs.append(np.zeros(m_d.sum()))
+                for ai, a in enumerate(fm.instrument.absorption):
+                    i = fm.ny - na + ai
+                    if not mask[i]:
+                        continue
+                    ka = fm.abs_tables[a.name].tabs_over_mi[:, :, im, iu] * mi
+                    rows.append((fm._mix(ka, f)[0] / full_sig[i])[None, :])
+                    rhs.append(np.array([y[i] / full_sig[i]]))
+                A = np.vstack(rows)
+                b = np.concatenate(rhs)
+                v, rn = nnls(A, b)
+                if rn < best[0]:
+                    best = (rn, (v, mr, mi, fns))
+    v, mr, mi, fns = best[1]
+    vmax = v.max() if v.max() > 0 else 1.0
+    lnV = np.log(np.maximum(v, 1e-3 * vmax))
+    nc = len(lay.channels)
+    x0 = lay.pack(lnV, np.full(len(lay.group_names), np.log(fns / (1 - fns))),
+                  np.full(nc, mr), np.full(nc, np.log(mi)))
+    return x0
+
+
+def solve(fm, y, S, mask=None, prior=None, x0=None, bounds=Bounds(), maxiter=40, tol=1e-6):
+    lay = fm.layout
+    mask = np.ones(fm.ny, bool) if mask is None else np.asarray(mask, bool)
+    xa, P = prior if prior is not None else build_prior(lay)
+    L = np.linalg.cholesky(S)
+    yw = solve_triangular(L, y[mask], lower=True)
+    if x0 is None:
+        x0 = global_start(fm, y, S, mask)
+    x = _clip(x0, lay, bounds)
+
+    def cost_parts(x):
+        F, J = fm(x)
+        rw = yw - solve_triangular(L, F[mask], lower=True)
+        Jw = solve_triangular(L, J[mask], lower=True)
+        dx = x - xa
+        return rw @ rw + dx @ P @ dx, rw @ rw, rw, Jw
+
+    phi, chi2, rw, Jw = cost_parts(x)
+    lam = 1e-2
+    converged = False
+    it = 0
+    for it in range(1, maxiter + 1):
+        A = Jw.T @ Jw + P
+        g = Jw.T @ rw - P @ (x - xa)
+        accepted = False
+        for _ in range(12):
+            step = np.linalg.solve(A + lam * np.diag(np.diag(A)), g)
+            xn = _clip(x + step, lay, bounds)
+            phin, chi2n, rwn, Jwn = cost_parts(xn)
+            if phin < phi:
+                accepted = True
+                break
+            lam *= 5.0
+        if not accepted:
+            converged = True
+            break
+        rel = (phi - phin) / max(phi, 1e-12)
+        x, phi, chi2, rw, Jw = xn, phin, chi2n, rwn, Jwn
+        lam = max(lam / 3.0, 1e-6)
+        if rel < tol:
+            converged = True
+            break
+    cho = cho_factor(Jw.T @ Jw + P)
+    cov = cho_solve(cho, np.eye(lay.n))
+    return Result(x=x, cov=cov, cost=phi, chi2=chi2, n_obs=int(mask.sum()), n_iter=it,
+                  converged=converged, J=Jw)
+
+
+def propagate(fm, res, h=1e-5):
+    """Linearized uncertainty of derived products (SSA, b_abs, volumes, SPH)."""
+    def flat(p):
+        keys, vals = [], []
+        for c in fm.layout.channels:
+            for k in ("ssa", "b_sca", "b_abs"):
+                keys.append(f"{k}:{c}")
+                vals.append(p[c][k])
+        for g, v in p["volume"].items():
+            keys.append(f"V:{g}")
+            vals.append(v)
+        for g, v in p["sph"].items():
+            keys.append(f"sph:{g}")
+            vals.append(v)
+        return keys, np.array(vals)
+
+    keys, f0 = flat(fm.products(res.x))
+    G = np.zeros((f0.size, res.x.size))
+    for k in range(res.x.size):
+        e = np.zeros_like(res.x)
+        e[k] = h
+        G[:, k] = (flat(fm.products(res.x + e))[1] - flat(fm.products(res.x - e))[1]) / (2 * h)
+    cov = G @ res.cov @ G.T
+    return dict(zip(keys, zip(f0, np.sqrt(np.diag(cov)))))
+

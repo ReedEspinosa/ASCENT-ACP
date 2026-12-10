@@ -142,7 +142,12 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
   - Absorption is interpolated as abs/mi, which is smooth to mi → 0 (a direct interpolation was 20% off at mi = 1e-4).
   - The GRASP v1.1.3 spheroid mixture's own scama normalization is 0.99-1.001 at x = 0.3-40 (spheres 1.0000). Its effect on SSA is about 0.001, so it is documented rather than renormalized.
   - Timing: kernel load 0.2 s, channel build 0.04 s, one RI evaluation with Jacobians 0.4 ms.
-- M2: forward + size basis + Stage 1 errors; synthetic closed loop and DFS study.
+- M2: forward + size basis + Stage 1 errors; synthetic closed loop and DFS study. **Core done 2026-12-10.**
+  - Modules: `instruments.py` (PI-Neph2 SEAC4RS with PSAP 470/532; PI-Neph1 DAQ-CA with PSAP 532); `forward.py` (state = lnV per basis function, logit non-spherical fraction per size group, mr and ln mi per channel, optional ln gain per channel; observables ln X11, DoLP and b_abs; analytic Jacobian, checked against finite differences); `errors.py` (stage-1 placeholder S: white + AR1 + common mode per channel and observable, plus a PSAP block); `retrieve.py` (variable-projection global start at kernel nodes, then LM with priors including spectral smoothness, Laplace covariance, linearized product uncertainties).
+  - Speed: forward + Jacobian 2 ms; one retrieval 0.19 s single-thread (use `OMP_NUM_THREADS=1` with multiprocessing).
+  - `scripts/synthetic_closed_loop.py` (no forward-model error, stage-1 S), aged smoke / urban / dust-mixed: χ²/n ≈ 0.97-0.99. σ(SSA 532) ≈ 0.009-0.017, σ(mr) ≈ 0.01-0.02, σ(ln mi) ≈ 0.2-0.35, σ(SPH fine) ≈ 0.15-0.25, σ(SPH coarse) 0.04 for dust (unconstrained for fine-dominated cases).
+  - With near-flat priors the pulls are ≈ 1 for the well-constrained products. With the default priors they are < 1, because the spectral-smoothness priors are informative when the truth is exactly smooth.
+  - Not done: DFS / information-content tables; truths with forward-model error (other shapes, coated spheres); the global start does not yet try several starting points.
 - M3: ingest + sampling for SEAC4RS (intake checks in Sect. 2, clock lag, stability and RH screens, cycle → window map).
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
