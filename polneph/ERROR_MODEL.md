@@ -1,0 +1,281 @@
+# PI-Neph + PSAP error model: proposal (rev. 2)
+
+*2026-12-10. Design only. Rev. 2 adds what was actually flown and processed (from the Attic calibration tree, the ineph_matlab history and Reed's notes) and Reed's comments A-F.*
+
+Sources:
+- Dissertation Ch. 2: `~/Synced/Attic/Dissertation/dissertation_content/chapter2.tex` (instrument model l. 291-605, errors l. 608-937).
+- Reduction code: `~/Synced/Local_Code_MacBook/Attic/hgRepos/ineph_matlab` (hg; working copy rev 1319, tip 1410).
+- SEAC4RS calibrations: `~/Synced/Attic/Instruments/PI_Neph/PI_NEPH_2/Matlab_Calibrations/{20160405_SEAC4RS_PartA,20160601_SEAC4RS_PartB}`. Taskfiles: `.../PI_NEPH_2/Old_Taskfiles/`.
+- Experiment folders: `~/Synced/Attic/I-Neph/Experiments/{SEAC4RS,DiscoverAQ_CA_2013}`. These were still syncing from uranus on 2026-12-10, so re-check `SEAC4RS/ProcessedData`.
+- Weekly notes: `~/Synced/Notes/WeeklyNotes/` (2014-2018).
+- 2019 JGR draft and `PSAP_uncertainty/notes.txt` in `~/Synced/Manuscripts/PINephGRASP_withAbsorp/`.
+- A.14 notes: `~/Synced/Proposals/ROSES_Atmosphere_PI-Neph-Smoke_2025/pineph_stability_2026-11-03.md` (C4) and `pineph_error_model_as_built_2026-11-03.md`.
+
+## 0. Principles
+
+1. **The covariance comes from physical error sources, mapped through a linearized emulator of the reduction that was actually run.** That means the as-flown configuration per campaign, λ and calibration period (Sect. 1), with real q_{n,k}(θ), C_k and overlap ranges, not the idealized dissertation case. Ideal q is used only in unit tests against the dissertation's closed forms. The emulator gives each source's template across angle, between F11 and DoLP, between beams and across λ, and includes Rayleigh subtraction.
+2. **AR1 appears only where it is a physical description:**
+   - in time, between cycles, for the drifting terms (χ, stray light; Reed's point B);
+   - in angle, for stray-light structure and for any residual pattern the physical templates leave unexplained.
+   It is not used as a stand-in for the whole model.
+3. **Persistence classes:**
+   - per cycle;
+   - drifting, with a time scale between a cycle and a calibration period (mechanical shifts from vibration and P/T changes);
+   - fixed per calibration/mechanical period.
+
+   All three enter each per-cycle retrieval. The product reports the random part and the systematic part separately, with the decorrelation time of the drifting part recorded, so that later averaging is done correctly.
+4. **Error magnitudes are evaluated on the measurement, not on the retrieved state** (Sect. 6.1 gives the reasons and the alternative). S is fixed per cycle.
+5. **Free hyperparameters only where the archive constrains them.** The rest are priors from the code constants, calibration records and the dissertation, inflated where a calibration was applied across a mechanical change.
+
+### Units (Reed's point C, verified)
+
+- Archived P11 is normalized so that ½∫P11 sinθ dθ = 1 (∫P11 dΩ = 4π). Checked: SEAC4RS 0816 532 nm with nearest-neighbour end extrapolation gives 0.993-1.005.
+- X = F11 = β·P11 is in **Mm⁻¹** (4π-normalized). The per-steradian value is F11/4π.
+- The code and papers label X as "Mm⁻¹ sr⁻¹" in places (`writeGraspDat.m` l. 19, 27). So the dissertation's "r rarely exceeds 3 Mm⁻¹ sr⁻¹" and the calibration offsets b/a are in X units, i.e. Mm⁻¹.
+- The C4 intercepts were computed on βP11/4π and really are per steradian (×4π gives X units).
+- The kernels' `scama` uses the same 4π normalization.
+- PI-Neph STP is 273.15 K and **1000 hPa** (`inephConstants.m`); LARGE uses 1013.25 hPa. That is a 1.3% basis offset to apply at intake.
+
+## 1. What was flown and how it was processed
+
+### 1a. SEAC4RS (PI-Neph2, DC-8; R1 dated 2016-06-27; code revs about 1171-1236, blue on the `special` branch)
+
+| Item | Red 671 | Green 532 | Blue 473 |
+|---|---|---|---|
+| Reference detector (REF1) normalization | no | **yes** | no |
+| G (inter-image power ratio) correction | off | off | off |
+| χ (back-beam cut factor) | on for P11 (Part A). P12 taken from χ-off runs and multiplied per sample and angle by P11_χon/P11_χoff (`ProcessedData/2016_April/buildFinalDataFromSubRuns{,_V2}.m` l. 111-116), so **archived −P12/P11 equals the χ-off DoLP exactly**. Some P12 came from the `2016RylghV3xV4_V1` calibration instead. No reason is recorded in the notes | same | same |
+| χ values in L1B | median 1.17-1.70 (0.85-2.10) | 0.99-1.31 | 0.96-1.05 (0.49-1.82) |
+| ξ (TSI) | none (TSI 700 nm dead) | none | **yes**: a "blueTSI" hack ties blue to green × (532/473)^α_TSI. Its absolute level is not independent |
+| Rayleigh offsets r | Part A: zeroed | Part A: zeroed | Part A: zeroed except back beam 103-115° |
+| Part B offsets (X units) | ±0.1-0.9 | ±0.1-0.9 | up to 3.8 near forward end |
+| C_k fwd/back, Part A (Part B) | 0.985/0.954 (1.004/0.943) | 1.042/1.004 (1.022/0.984) | 1.002/0.958 (1.185/1.129) |
+| Overlap, Part A (Part B) | 82.0-91.6° (93.0-94.7°) | 89.0-99.1° (89.8-96.1°) | **none**, 0.3° gap; χ from linear extrapolation (89.9-96.7°) |
+| q₁/q₂ forward, Part A | +0.82…0.88 / −0.68…−0.71 | +0.72…0.85 / −0.80…−0.93 | +0.91…0.99 / −0.86…−0.91 |
+| q₁/q₂ back, Part A | −0.83…−0.90 / +0.69…0.73 | −0.65…−0.73 / +0.68…0.76 | −0.68…−0.77 / +0.60…0.67 |
+| Exposure; image spacing within pair | 500 ms (300 before Aug 15); 3.55 s | 1350 ms; 4.95 s (laser restarted between images) | 1000 ms; 4.56 s |
+
+Other SEAC4RS facts:
+- Polarization states are far from ideal: |u| reaches 0.6-0.7 in the back beam, the circular component s3 is up to 0.4-0.7, and |q₁ − q₂| is 1.35-1.9 instead of 2. This amplifies F12 errors by up to about 1.45.
+- η runs from −25° to −40° (forward) and −40° to −46° (back).
+- Cycle order is **G → R → B**, one slot per λ (two images + dark), with a cycle of 44-47 s; each λ row spans 13-17 s.
+- In the SCAT file only one λ is measured per row; the other two are interpolated in time. Its Start/End are not the true acquisition windows.
+- R1 appears already lag-shifted to LARGE time (inferred; residual −10…+7 s).
+- **Absolute level** (`polneph/scripts/check_pineph_tsi_seac4rs.py`, 2026-12-10):
+  - Method: only SCAT rows where 532 nm was measured; TSI averaged over each row's span; lag scan; chamber RH < 40%; TSI > 20 Mm⁻¹; PI-Neph moved to the 1013 hPa STP.
+  - **PI-Neph/TSI pooled median 1.097** (p16-p84 0.95-1.27); flight medians 0.96-1.27. This is consistent with the roughly 9% Reed recalls.
+  - The ratio falls with loading: 1.13/1.15/1.05/0.95 for TSI 20-40/40-80/80-160/>160 Mm⁻¹.
+  - Pooled OLS: PIN = 0.944·TSI + 10 Mm⁻¹. With flight fixed effects: slope 0.945, plus +4.1/F_ch, with flight intercepts −3 to +14 Mm⁻¹ (0904: +29).
+  - So the problem is mainly an **additive offset of several Mm⁻¹** (consistent with the stray-light offsets having been zeroed in Part A, and with the +0.3 to +0.7 drift per ln F in `INSTRUMENT_DISCREPANCIES.md`), not a gain error. The green gain is within about 5% of the TSI.
+  - An earlier figure of "1.03-1.80" (from an exploration pass without the own-row selection and screens) was wrong.
+- **Part B self-check** (`ProcessedData/2016_April/PartB_calibrationSummary.xlsx`): CO₂ runs processed with the Sep 15 N2 + CO2 calibration. Expected (CO₂ minus air Rayleigh) 8.7/22.4/36.2 Mm⁻¹ (R/G/B).
+  - The 9/15 run, one of the calibration's own inputs, gave 10.56/17.69/23.18.
+  - The 9/20 run gave 8.79/11.95/−7.56.
+  - Air: the 9/15 N2 run gave about 0; 9/20 N2 −0.2/−0.2/−0.8; 9/22 clean air −0.2/−1.7/−5.7.
+  - This is a Part B calibration-consistency problem, larger in blue, and a drift over 5 days. The in-flight TSI comparison above is the better guide to the green level.
+- **Angle masks from the notes:**
+  - green and blue 38-44° bad;
+  - red above 167° bad;
+  - green back about 165° bad from 9/13 22:15 onward;
+  - all blue back-beam data bad on 9/11;
+  - CCD dead spots at 132-140° and 148.5-156° were seen on STEAR data. Reed thinks SEAC4RS (PI-Neph2, the newer build) is free of them and DAQ-CA (PI-Neph1) may not be. **Test from the calibrations** rather than masking blindly; see below.
+
+**Calibration and mechanical periods** (these define the persistent-error groups):
+
+| Group | Flights | Mechanical state | Rayleigh calibration applied | Polarization/angle calibration | Inflate persistent priors for |
+|---|---|---|---|---|---|
+| M1 | 8/08-8/21 (A3) | before the Aug 22 opening | R, G: 8/11 N2 + 8/18 CO2; B: 8/11 N2 only | Aug 22 polarization (taken after the opening), Aug 5 triangulation, Jan 2015 grid | q/η (calibration taken after a change); B slope (no CO2) |
+| M2 | 8/23 (A4) | opened Aug 22, remounted 8/23 | R, G: A3; B: 9/03 + 9/10 | as M1 | R, G slopes (pre-opening calibration) |
+| M3 | 8/26-9/11 (A5) | opened again and lids changed Aug 24; chamber set point 35 °C (Aug 26), 40 °C (Aug 30) | R: A3; G, B: 9/03 N2 + 9/10 CO2 | as M1 | R slope (pre-opening calibration); q/η (lid change after the polarization calibration) |
+| M4 | 9/13-9/23 (Part B) | realigned Sep 12 | 9/15 N2 + 9/15 CO2 | Sep 12 polarization and triangulation | none beyond baseline |
+
+**Repeatability:** polarization Aug 22 → Sep 12 Δs ≈ 0.02-0.04; STEAR pre/post 0.03-0.06. The Part B − Part A angle map differs by −0.1 to −2.3° (forward) and up to +1.1° (back), which is an empirical upper bound on δθ across a realignment.
+
+### 1b. DISCOVER-AQ 2013CA (PI-Neph1, P-3B; R1 dated 2013-06-14, hg rev 49)
+
+- **Different and older chain:**
+  - calibration applied per image first;
+  - cut factor computed on total signal including Rayleigh, with a bug in the back-beam overlap index;
+  - no G, no ξ, no reference detector (ref = 100);
+  - 3 retardance pairs, 3000 ms exposures, about 13 s per pair.
+- **Bugs fixed only after the archive:** the u* sign (rev 109), the PRAT/PDEN/η signs (revs 109/140/554/635) and the `smooth_slope` bias (rev 606). **The archived DoLP and, to a lesser degree, P11 may carry systematic errors that are not reconstructible** without the calibration files, which are not on disk. `CA_DAQ_MAT_allProcessings/README.txt` points to an "Oct2018 backup", possibly on uranus.
+- **Archive quality:**
+  - P11(176°) < 0 in 63% of rows;
+  - |DoLP| > 1 at some angle in 22% of rows;
+  - clock offset of +55,908 s on 0121, about −8 to −12 s on the other flights;
+  - SCAT zero offsets +0.8 to +3.3 Mm⁻¹ on the early flights and −0.4 to −0.9 later;
+  - persistent artefacts at 103-104° (stitch edge) and 138-139°.
+- **Heritage Monte Carlo (DC3, PI-Neph1, 903 nm PSL):** P11 1.2/2.6/9.0/15.3% and DoLP 0.023/0.040/0.126/0.187 at 300/100/30/10 Mm⁻¹ aerosol.
+- **Proposal: DAQ-CA is a lower tier.** Start with F11 only, plus DoLP with a large persistent error, until checked.
+- **Possible repair:** the rev-49 reduction is deterministic in (s₁, s₂, q₁', q₂'), and the calibration slopes enter through R11 + q'R12. With both the q' used (wrong u* sign) and the correct q, from the same polarimeter readings and η, the archived P11/DoLP could be mapped back to s₂/s₁ and re-reduced with the correct q. Needed: the polarimeter readings, η and C actually used.
+- **Calibrations found (2026-12-10)** in `~/Synced/Attic/I-Neph/OI_NEPH/Data_Reduction_Code/Data_Reduction/calibration_files/`:
+  - the files rev 49 loads (`pi-neph_no-ref1_rayleigh_calibration_channel_2_T06-02-2013-DAQ_start.mat`, `precomputed_calibration_PI-NEPH_DAQ_Mar_17.mat`);
+  - `..._DAQ_end`, `..._DAQ_{start,end}-best`, earlier variants (co2_0123_n2_0205 etc.), beam-position fits `..._06-02-2013-DAQ_{0123,end}`;
+  - raw gas-calibration image folders (Air, CO2, He).
+
+  This makes the re-reduction feasible: re-derive q' (as used) and q (corrected) from the inputs in the precomputed file, check that rev 49 reproduces the archive bit-for-bit on a few rows, then remap.
+- **Also on disk** (pre-DAQ PI-Neph1 inputs): `~/Synced/Attic/Instruments/PI_Neph/PI_Neph_1/Polarization_Calibration/20121127/`, `.../Angle Calibration/20121214/`, `.../Target_Calibrations/20121008/grid_calibration_11-Dec-2012.mat`.
+
+## 2. Emulator
+
+- **Chain:** I_{n,k} = Γ_n χ_k [m_{n,k}(X11 + q_{n,k} X12) + r_{n,k}], with X = F_aer + R at chamber P,T. Then the as-flown reduction per Sect. 1:
+  - REF1 division (green SEAC4RS);
+  - the χ solve over the overlap (robust mean, clip [0.2, 5], spline smoothing in time, linear extrapolation when the overlap is under 5°);
+  - G = 1 and ξ per Sect. 1;
+  - stitch with linear weights across the overlap;
+  - STP at 1000 hPa;
+  - Rayleigh subtraction with the as-run σ_air and depolarization values (SEAC4RS `inephConstants@1236`: 5.434/14.02/22.61 Mm⁻¹, ρ 0.032/0.033/0.034).
+- **Inputs:** real q_{n,k}(θ), η(θ), C_k, the overlap and the masks for each λ and group, read once from the calibration .mat files and stored as small per-group tables in the repo.
+- **Perturbation parameters**, each giving one column of J = ∂(ln F11, DoLP)/∂p by finite difference:
+  - δG;
+  - δχ;
+  - δξ;
+  - δC_k;
+  - δq_{n,k} and δη (smooth modes; δη is shared by both images and all λ because it is geometry);
+  - δθ (offset and stretch per beam, shared across λ: same camera);
+  - δm (gain + smooth modes);
+  - δr(θ) (additive, AR1 in θ);
+  - δT, δP (Rayleigh subtraction);
+  - the sample-gradient mode (Sect. 3, D).
+- **Unit tests:** the dissertation's ideal-q formulas (σ_DoLP = σ_q|d|√((1+d²)/2); σ_X12/X12 = (σ_q/2)√(1+cos⁴θ)) and the δG template δ ln F11 ≈ δ(1−d)/2, δDoLP ≈ −δ(1−d²)/2 with the sign swapped in the back beam.
+- **Rayleigh amplification:** relative errors on X are reported on F, so they scale by (1 + R/F). At 532 nm with β_R(STP) = 14.02 Mm⁻¹ and fine smoke at 50 Mm⁻¹, R/F ≈ 0.5 at side angles; at 200 Mm⁻¹ it is about 0.13. χ, ξ and δP/δT errors in particular enter P11 shape and DoLP through this term. This is why χ-off DoLP in Part A (Sect. 1a) is not error-free: (χ−1)·R/F biases it in the back beam.
+
+## 3. Error sources
+
+**Per cycle**
+
+| # | Source | Template | Starting magnitude | Calibrated by |
+|---|---|---|---|---|
+| A1 | Laser power level ξ (uncorrected) | constant in ln F11 per λ; 0 in DoLP except via R/F | R: 10-30%; G: a few % (REF1); B: tied to G × TSI Ångström, so treat its absolute level as uninformative | Sect. 4 |
+| A2 | Inter-image power ratio G (uncorrected), plus loading change between the two images (chamber-filtered d ln β_TSI/dt × image spacing 3.5-5 s) | emulator (broad; sign flip in DoLP across the stitch) | code constants 4/3/5% (R/G/B) forward, +2% back; green partly fixed by REF1 | successive-cycle differences |
+| A3 | Shot noise, dark noise, particle statistics | white on X, ∝ √X / F | from the per-pixel std of the calibration runs (`absFwdError/absBackError`: 0.5-0.8 / 1.2-2.1 / 1.6-5 X units for R/G/B) | successive differences by loading |
+| A4 | Slot-to-slot loading mismatch after the relative TSI correction | constant in ln F11 per λ | TSI ratio noise | TSI 1 Hz |
+
+**Drifting (temporal AR1 between cycles with time scale τ_d; Reed's point B)**
+
+| # | Source | Template | Starting magnitude | Calibrated by |
+|---|---|---|---|---|
+| B1 | χ error in P11: solved per pair, then spline-smoothed in time, so the residual drifts | emulator (back-beam gain; shape via R/F) | from the scatter of solved χ around its smooth (L1B); larger for blue Part A (no overlap, extrapolated) | L1B χ series; residual step at the stitch |
+| B1' | **χ in DoLP** (archived DoLP = χ-off). If the solved χ is a real back-beam power change, χ-off DoLP carries a Rayleigh residual: with a = (χ−1)/χ, DoLP_off = d_F + a·R11·(d_R − d_F)/(F11 + a·R11). If χ mostly absorbs something else (overlap-region slope errors such as edge vignetting, polarization-dependent effects at the retroreflector), χ-off DoLP is the better choice and this term is absent. **Not corrected blindly** (Reed 2026-12-10); carried as a structured term until the test decides | template above, amplitude from the L1B χ(t) (`levelV1_MODERN_16-06-2016-165059.mat`) | red χ ≈ 1.3, R/F = 0.5 at 120°: about 0.03-0.06; green χ ≈ 1.1: about 0.01-0.02 | **Test:** across many cycles (low loading gives leverage), regress back-beam DoLP (and χ-on P11) on the predicted term. A coefficient near 1 means χ is real (apply it); near 0 means it is spurious (keep χ-off DoLP; also suspect χ-on P11) |
+| B1'' | Polarization-dependent cut factor (χ₁ ≠ χ₂ in the back beam, e.g. retroreflector or fold optics) | like A2 (G-type) but back beam only | prior about 2-5% | successive differences, back beam only |
+| B2 | Stray light, uncorrected (offsets zeroed in Part A) | additive on X11 and X12 with a free angular shape b(θ): localized features can sit at any angle (glints imaged onto the beam), with known hot spots as priors (beam entry/exit angles; blue back 103-115°; green back about 165° after 9/13; blue forward end in Part B). Prior on b(θ): AR1 in θ (ℓ about 3-8°) with a per-angle amplitude, broader at known hot spots. **The smallest forward angles, where the beam exits the optical train, can carry enough stray light to matter even though F11 there is about 100× its side-angle value** (Reed 2026-12-10), so the forward-end prior is broad, and the first few degrees are candidates for per-flight masking. Relative effect ∝ b(θ)/F11(θ) | 0.5-2 Mm⁻¹ (X units): R1 clean-air zeros ±1-2 Mm⁻¹ per flight (scatter 0.9-1.8); Part B offsets; C4 intercepts ×4π; blue larger after Aug 22-24 | intercept regression per flight; the StrayLightAnalysis time series (counts, relative) give τ_d and jumps |
+
+**Persistent per group (M1-M4 SEAC4RS; one group for DAQ-CA)**
+
+| # | Source | Template | Starting magnitude (code constants, `inephConstants.m`) |
+|---|---|---|---|
+| C1 | Polarimeter q, u error | emulator, smooth modes per (n,k) | σ = 0.05 |
+| C2 | η error (shared by images and λ) | emulator, offset + slope per beam | σ_η = 3° (with C1 this gives the code's scattering-plane σ_q of 0.068 fwd and 0.057 back) |
+| C3 | θ map error (shared across λ) | (∂y/∂θ)·δθ from smoothed measured data, offset + stretch per beam | 1° (code); M1-M4 map changes up to 2.3° bound it |
+| C4 | Rayleigh slope m shape + gain | gain + smooth modes per λ and beam | slope polynomials 2.7-7.5% fwd, 2.7-6% back; gain handled in Sect. 4 |
+| C5 | C_k error (≡ a persistent G error) | as A2 | about 2-5% (spread of C_k between parts) |
+| C6 | Rayleigh subtraction T, P | R11, R12 shape | σ_air 1%, P 0.25%, T 1-2 K |
+
+**D. Sample-volume inhomogeneity (Reed's point D): screen hard, then model in position along the beam, not in angle.**
+- **Geometry.** Position s along the beam is strongly nonlinear in θ. For a beam at perpendicular distance h from the entrance pupil, s ≈ h·cot θ and ds/dθ = −h/sin²θ, so near 10° one degree covers about 33× the beam length that one degree covers at 90°. The forward 3-20° and back 160-177° angles see most of the chamber length; 60-120° see a short central segment.
+- **The beam is folded.** Forward and back beams are physically adjacent, so one density perturbation n(s) appears at θ_f(s) and at θ_b(s) ≈ 180° − θ_f(s). The exact s(θ) per beam comes from the angle-map and beam-position files (pixel x along the beam, `beam_position_fits_*`, `rotation_stage_cal_*`).
+- **Flow geometry (Reed 2026-12-10):** the inlet is near the top, roughly centred between the two beams, just below the retroreflector. The outlet is at the bottom, below the camera lens. Air therefore flows from the far end of the beams (where both beams' extreme angles, forward small θ and back large θ, are imaged) toward the camera end (θ ≈ 90°, the point nearest the lens). **Side angles see the fresh aerosol last.**
+  - Leading-order template during a loading ramp r = d ln β/dt (chamber-filtered): δ ln F11(θ) ≈ r·(τ̄ − τ(s(θ))), where τ(s) is the air age at position s. It is roughly symmetric about 90° across the two beams and largest between the extremes and 90°.
+  - Back-of-envelope: with plug flow and an age difference of 15 s between top and camera height, r = 1%/s gives a 15% extreme-to-side tilt, and r = 0.1%/s gives 1.5%. That sets the screen.
+  - One free scale τ₀ (and 1-2 shape modes for uneven mixing) can be calibrated by regressing successive-cycle residuals on r × template.
+  - Check the s(θ) direction against the beam-position files before use.
+- **Spatial basis.** Perturbations are represented by a few smooth modes in s, or a GP in s with a length scale that is a fraction of the chamber. Mixing can differ between the two halves (e.g. inlet end vs outlet end), so the amplitude may vary along s (non-stationary prior). The modes are mapped to θ through s(θ) for both beams.
+- **Two signatures (Reed's point):**
+  1. *Mean distribution over the slot,* n̄(s): this enters F11 like a sum of the two images, δ ln F11(θ) ≈ δn̄(s(θ))/n. DoLP is unaffected to first order.
+  2. *Change between the two images of a pair,* ε(s) = Δn(s)/n over 3.5-5 s: the polarized element is a difference of the two images, so this enters DoLP like the G term but varying along s, with δDoLP(θ) ≈ ∓ε(s(θ))(1−d²)/2 (sign opposite in the two beams) and a smaller δ ln F11 ≈ ε(1∓d)/2.
+
+  For a given change in loading, the DoLP signature (2) is typically the larger, relative to the noise.
+- **Screen:** chamber-filtered |d ln β_TSI/dt| over each slot and over each image pair, with stricter limits for DoLP. This is the first line of defence.
+- **Model for what passes the screen (stage 1):** priors on n̄(s) and ε(s) scaled by the TSI rate (σ_n̄ ∝ |d ln β/dt|·τ_ch; σ_ε ∝ |d ln β/dt|·Δt_img), with the proportionality constants calibrated on successive-cycle residuals projected on the mapped modes.
+- **Option (stage 2):** a 1-D advection-dispersion model of the chamber (inlet position, transit time about 30 s, dispersion) driven by the lagged 1 Hz TSI time series. It would predict n(s,t) at each image time, so these terms become a correction with small residual uncertainty, at the cost of 2-3 fitted chamber parameters. Needs the inlet and outlet positions relative to the beam.
+
+**E. Masks:** the angle masks listed in Sect. 1a, plus the DAQ-CA 103-104° and 138-139° artefacts, are excluded from y (not given large errors).
+
+**F. Forward-model error (placeholder):** a smooth term in (ln F11, DoLP), starting at 0, set from residual analysis, and always reported.
+
+## 4. Absolute scattering level and the additive offset
+
+Revised again 2026-12-10 (Reed: an additive stray-light offset of about 20% at 40 Mm⁻¹ would be strongly angle dependent and not something a TSI could fix; laser-power drift, or REF1 error for green, is the likelier cause).
+
+**What the archive shows** (Sect. 1a):
+- PI-Neph/TSI at 532 nm is 1.10 pooled. The ratio is higher at low loading.
+- Pooled fit: slope 0.945, intercept several Mm⁻¹, with a part scaling as 1/F_ch.
+
+**Competing explanations, and how to tell them apart:**
+
+| Hypothesis | Signature against a reference | Signature in P11 shape | Notes |
+|---|---|---|---|
+| H1 multiplicative drift g(t) (laser power; REF1 error for green) | ratio varies with time or instrument state (cabin T, chamber P) but not with loading at fixed time | none, except via R/F | an apparent intercept arises if low loading coincides with drift states (high altitude, cold) |
+| H2 additive offset in chamber units (stray light, calibration offset) | ratio ∝ 1 + b/(F_ch·β) at fixed time | relative excess b(θ)/F11(θ) growing as 1/β, at whatever angles b(θ) is non-zero (localized features anywhere; a given offset matters most, relative to signal, where F11 is small) | Reed doubts its size; consistent with the zeroed Part A offsets |
+| H3 gain error on X before Rayleigh subtraction (calibration slope, ξ) | intercept δ·β_R (14 Mm⁻¹ at 532) plus slope (1+δ) | via R/F | an 8 Mm⁻¹ intercept would need δ ≈ 0.5 with a slope near 1, which is implausible alone |
+
+**Pre-pass, per flight and λ:**
+- Fit PIN_i = g(t_i)·REF_i + b/F_ch,i, with g(t) a smoothing spline (knots about 10-20 min, plus breaks at known instrument events), comparing with and without b.
+- Then the per-angle version on stable dry samples, which separates H1 (a uniform ratio) from H2 (a shape change at low β).
+- If H1 dominates, as Reed expects, the correction is the dissertation's ξ, applied as a smooth g(t) rather than per cycle. This supports using a reference.
+
+**References: two, so the level is not resting on TSI alone (TSI caveats in `CAMPAIGN_INTAKE.md`):**
+1. **TSI, via the dissertation's ζ formulation** (Eq. for ζ_sca, `findXi.m`): compare ½∫F11·w_TSI(θ) dθ with *raw* TSI scattering, using the Anderson & Ogren 1998 correction inverted with TSI's own Ångström exponent.
+   - The TSI weighting (about 7-170°) lies inside the PI-Neph range (3-174°), so no PI-Neph extrapolation is needed. This deals with the truncation concern.
+   - SEAC4RS has 450/550 (no 700); DAQ-CA has 450/550/700.
+   - 1 Hz, so good for g(t).
+2. **NOAA cavity ringdown, SEAC4RS only** (`SEAC4RS-NOAA-AEROEXT`): dry extinction at 405/532/662 nm, accuracy ±2%, precision ±5% at 100 Mm⁻¹, STP 273.15 K / 1013 hPa.
+   - Behind its own impactor (D50 about 1.7 µm at 812 Pa, pressure dependent).
+   - An independent instrument and a different measurement (extinction), with a known cut.
+   - It needs a model for PI-Neph's 0-3° peak, the PSAP absorption and the cut. So it is used in two passes: pass-1 retrievals with a free level give modelled extinction behind the CRD cut, then compare with CRD per flight.
+   - LARGE TSI+PSAP / CRD is 1.04-1.07 on SEAC4RS (`INSTRUMENT_DISCREPANCIES.md`), so the two references should agree to about 5%. Where they do not, the flight is flagged.
+   - DAQ-CA has no independent extinction (`LARGE-EXT` is TSI+PSAP), so it is TSI only.
+
+**In the retrieval:**
+- PI-Neph is corrected by g(t) (and b if H2 survives).
+- The pre-pass residual scatter becomes A1 (per cycle).
+- The reference uncertainty (CRD 2% or TSI 5-7%, plus the spline uncertainty) becomes a persistent common-mode gain within a flight.
+- Neither reference is a per-cycle observable, so the product stays a PI-Neph + PSAP retrieval with a calibrated level.
+- **Blue:** treat the archived level as uninformative (blueTSI); with g(t) from the references, its level is effectively CRD/TSI-anchored and should be documented as such.
+
+## 5. Absorption (PSAP)
+
+σ²_abs = (f_rel·b_abs)² + (f_sca·b_sca)² + σ₀²(τ) + σ²_rep
+
+| Term | Meaning | Value / correlation |
+|---|---|---|
+| f_rel | relative error | 20% (1σ), about 0.9 correlated across λ; 40% sensitivity run |
+| f_sca | scattering-artefact uncertainty from the Virkkula 2010 correction | 0.01-0.02 (to verify) |
+| σ₀ | noise | 0.5 Mm⁻¹ at 60 s, ∝ τ^−0.5 |
+| σ_rep | representativeness | for the SEAC4RS 15 s / 60 s bulk blocks, using the TSI ratio |
+
+SEAC4RS has 470/532 only (660 empty). DAQ-CA has all three.
+
+## 6. Notes
+
+### 6.1 Why S is evaluated on measured values (Reed's point E)
+
+The "ASCENT rule" is the AGENTS.md science rule for the ISARA retrievals: "uncertainty sigmas use measured window means, never retrieved values". Reed (2026-12-10): break from it where data or theory support it. The reasons are general, but here it is a choice to test, not a constraint:
+1. If σ depends on the model prediction, the fit can lower χ² by moving toward states whose predicted errors are large (biased toward bright or high-DoLP solutions). A consistent likelihood then needs the ln det S(x) term and its derivatives.
+2. A fixed S per cycle means one factorization and no re-weighting inside LM, which is the speed argument.
+
+The cost is a smaller bias the other way: relative errors evaluated on a noisy measured value underweight points that happened to come out low. Using the measurement smoothed in angle (or over a pair of cycles) for the error magnitudes mostly removes this. The alternative is one refresh of S at the converged state, followed by a final LM pass with S fixed. Both will be compared in the synthetic closed loop (pull distributions, bias), and whichever behaves better is kept.
+
+### 6.2 Calibrating the magnitudes from the archive
+
+1. **Successive-cycle differences** in stable periods give A2, A3, A4, D and B (the B terms from lag-dependent differences, which also give τ_d).
+   - First test: whether the C4 broad mode is mostly the A2 template (sign flip across the stitch).
+   - Then: whether the residual step at the stitch tracks B1.
+2. **Per-flight intercept regression** gives B2.
+3. **Group-mean residual patterns** give C1-C5 (an upper bound, since forward-model error is mixed in).
+4. **The level** comes from Sect. 4.
+5. **Closure:** χ²/dof ≈ 1 by λ, loading and group; whitened residuals with no angular autocorrelation and no step at the stitch.
+
+### 6.3 Computation
+
+- Per cycle: one emulator pass (about 60-100 finite differences on vectors of length about 1000), then S = blockdiag(AR1 parts) + U Σ Uᵀ.
+- One dense Cholesky of about 1000², 10-30 ms, then whitening. The persistent and random parts are kept as separate factors for the two posterior covariances.
+- The as-flown tables per group are precomputed. Optional 2° binning halves n.
+
+## 7. Open questions for Reed
+
+1. Why DoLP was taken from χ-off runs. Reed does not recall, so it is resolved by the B1' regression test instead.
+2. ~~DAQ-CA calibration files~~: found (Sect. 1b).
+3. ~~Chamber geometry~~: answered (Sect. 3 D); verify s(θ) against the beam-position files.
+4. Calibration dates (as offered), mainly to confirm the M1-M4 grouping and the DAQ-CA single group.
+5. ~~Dead spots~~: test per instrument (Sect. 1a). Dead or low-response pixels show up in the Rayleigh slope m(θ) as local dips or discontinuities not explained by the smooth vignetting, and in the ok-pixel masks of the calibration .mat files. Look for them in PI-Neph2 Part A/B and the PI-Neph1 DAQ files. In flight data, check for residuals fixed in angle across aerosol types and loadings.

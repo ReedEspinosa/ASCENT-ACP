@@ -1,0 +1,153 @@
+# Polar nephelometer retrieval: design plan
+
+*Started 2026-12-09 on branch `polneph-retrieval` (worktree `../ASCENT-ACP-polneph`). Status: design only, no code yet.*
+
+## 1. Goal and scope
+
+A new, independent single-scattering retrieval of size distribution, particle shape (spherical fraction) and spectral complex refractive index from polar nephelometer phase-matrix measurements plus filter absorption, for eventual inclusion in the ASCENT-ACP netCDF products (integration designed later).
+
+- Not a re-implementation of ISARA and not constrained by it. No ISARA outputs, sizer PSDs or AMS-derived RI are used as constraints in the product mode. Those are for closure only.
+- Develop on UMBC PI-Neph first (SEAC4RS 473/532/671 nm, DISCOVER-AQ 2013CA 532 nm). Extend to the NOAA LiNeph (FIREX-AQ, 405/660 nm, 1-179°) at the end through the instrument layer (Sect. 9).
+- Must handle many flight hours over a dozen or more campaigns, so it has to be moderately efficient (budget in Sect. 8).
+
+### Why not GRASP
+
+GRASP was used in Espinosa et al. 2017 (AMT) and 2019 (JGR). Here it would be mostly overhead: no radiative transfer or multi-pixel machinery is needed, and GRASP only takes diagonal noise per measurement type, while the errors that matter here are correlated in angle, common to all angles, or tied to nuisance processes. The forward physics does not change: we use GRASP's own kernels (V5 netCDF exports). The archived GRASP products serve as a regression reference (Sect. 10).
+
+## 2. Data inputs
+
+| Campaign | Phase matrix | Absorption (PSAP) | Notes |
+|---|---|---|---|
+| SEAC4RS (DC-8) | `SEAC4RS-PINEPH-P11-{473,532,671}`, `-P12-{...}`, `-SCAT` (β per λ, g, chamber P/T/RH), about 20 flights | `SEAC4RS-LARGE-OPTICAL` `Abs470/532_total`, STP, Virkkula 2010; bulk-averaged 15 s blocks (< 3500 ft) or 60 s (above). **660 nm is empty** (TSI red channel out). `Inlet` flag: Clarke (0) vs HiCAS (1) | Native 45 s polarized cycle, each λ about 13-15 s. SCAT has interpolated 15 s rows; P12 files have native rows only. Angle grid varies by file (0808: 68 columns labelled 3-70°; 0816: 169 columns), so parse angles from each header. Archived GRASP product: `PINEPH-SSA-PSD-RI` (15 PSD bins, RI at 3 λ, SSA, sphericity). |
+| DISCOVER-AQ 2013CA (P-3B) | `DISCOVERAQ-LACO-PINEPH-P11/-P12/-SCAT`, 3-176°, 12 flights | `DISCOVERAQ-LARGE-ABS` `Abs470/532/660tot`, labelled ambient T,P | 532 nm only, about 13 s records. Header: "P11 and P12 uncertainties are not yet available". |
+| FIREX-AQ (later) | `FIREXAQ-NOAA-LINEPH-P11/P12-{405,660}` | TBD | Not yet an ASCENT campaign. |
+
+Absorption: **PSAP only** (PAS has known issues).
+
+Intake checks before any retrieval (in the spirit of `CAMPAIGN_INTAKE.md`):
+- Measurement basis: PI-Neph labels STP; SEAC4RS PSAP labels STP; DAQ-CA PSAP labels ambient. Verify against `MEASUREMENT_BASIS_DISCOVERAQ.md` and `INSTRUMENT_DISCREPANCIES.md`, and put both on one basis.
+- PI-Neph chamber TEMP is in K despite the "deg C" label (CAMPAIGN_INTAKE). Chamber RH can be high (71% seen on SEAC4RS 0814) while the PSAP is dry: needs an RH screen or flag (Sect. 6).
+- Size cut: which inlet or impactor fed the PI-Neph versus the PSAP on each platform.
+- Clock: PI-Neph and PSAP are not in `clock_alignment_results/variable_shift_table.csv`. Find each lag by cross-correlation (PI-Neph β against TSI 1 Hz scattering, with the 15 s record spans taken into account).
+- LLOD/ULOD flags (-8888/-7777) must be masked; do not interpolate across them (see the open merge issue in `ISSUES.md`). Read PI-Neph ICARTT files directly rather than through the 1 s merge.
+- Match each wavelength's P11/P12 record to the β row from the same acquisition, not to an interpolated SCAT row.
+
+## 3. Observables
+
+Per wavelength λ and angle θ, taking only angles where the instrument is valid:
+- **ln F11(θ, λ)**, with F11 = β_sca(λ)·P11(θ, λ). β·P11 is what the instrument measures; the normalization and extrapolation error in P11 cancels in the product. **β is not fitted separately**: it is the angular integral of F11 plus an extrapolation, so fitting it too would double-count and reintroduce the truncation error.
+- **DoLP(θ, λ) = −F12/F11**, absolute errors.
+- **b_abs(λ_PSAP)** at 470/532/660 nm. These are modelled at the PSAP's own wavelengths (size parameters exact; RI taken from the nearest PI-Neph λ, 3-11 nm away, or interpolated in λ). The measurement is not adjusted with an AAE.
+
+Angles are kept at the native 1° grid. The oversampling is handled by the error correlation (Sect. 5), not by binning. Binning is an option for speed if needed.
+
+## 4. State vector and forward model
+
+### State
+- **Size**: log-amplitudes of a fixed lognormal basis, POLDER-GRASP style: about 4-6 fine-mode and 2-3 coarse-mode functions with fixed r_v and σ, giving dV/dln r = Σ_j a_j B_j(r). It is smooth by construction, so no smoothness constraint is needed, and the forward model is linear in a_j. Alternatives behind the same interface, for comparison: (i) log-spaced bins with a second-difference smoothness prior; (ii) a parametric bimodal lognormal (nonlinear). The retrieved PSD is "as sampled", behind the inlet cut. Coarse functions are expected to be weakly constrained.
+- **Shape**: spherical fractions for the fine and coarse groups separately (SPH_f, SPH_c), entering linearly: K = (1−s)·K_sphere + s·K_spheroid. Start with the standard GRASP dust-tuned spheroid mixture (`kernel-grasp-v1.1.3-integrated_V5.nc`, ratio index 1). Other shape sets come later via new NC tables built in the same format (e.g. near-unity spheroids from `kernel-DLS-spheroids-singleAspectRatios_V5.nc`, coated spheres). A.14 preliminary work suggests aggregation matters little except at very high BC/OA.
+- **Refractive index**: mr(λ), ln|mi|(λ) at each PI-Neph wavelength, with a weak spectral smoothness prior (a first difference in λ). At DAQ-CA (one λ) this is a single pair.
+- **Nuisance parameters** (Sect. 5): a per-λ common-mode gain g(λ) on F11, and later a structured laser-power / two-image term. Both have priors and are marginalized in the reported uncertainties.
+
+### Kernels (V5, `STG_AerosolModelExchange/GRASP-LUT-Export/GRASP-Kernels_netCDF-Versions/`)
+- Grid: 22 mr (1.29-1.70) × 16 mi (0 to 0.5) × 41 x nodes (0.012-626, integrated hat functions in ln x) × 6 elements × 181 angles (1°). Conventions are in the folder README: `scama` is normalized so that ½∫F11 sinθ dθ = 1; `sca`/`abs` are C/V at λ_ref = 0.340 µm and scale as λ_ref/λ at fixed x.
+- **Gotcha: `mi` is stored negative** (the first node is −0 or −1e-10). Interpolate in ln|mi|. The grid is coarse between 0 and 5e-4, so check accuracy there.
+- Only F11, F12 and abs/sca are needed: 2 shapes × 352 RI × 41 x × 2 elements × about 175 angles is about 40 MB at float32.
+- **Precompute per instrument and λ** (and per PSAP λ for absorption) the basis-integrated kernels K[λ, shape, j, mr, mi, θ]. The size basis is mapped onto the λ-dependent x nodes by ln x interpolation, so this is done once per configuration (about 50 MB). A forward call then reduces to RI interpolation plus a small matrix product.
+- **RI interpolation**: cubic in mr and in ln|mi| (or a smooth local spline) so the Jacobian is continuous. Linear interpolation has kinks at nodes that hurt LM convergence. Validate against direct Mie (Sect. 10).
+
+### Forward model
+F11(θ,λ) = Σ_j a_j [(1−s_g(j))·K11_sph + s_g(j)·K11_spd](m(λ), j, θ) × (λ_ref/λ scaling), and the same for F12. b_abs = Σ_j a_j K_abs. Jacobians: analytic in a_j (linear), in s (linear), and in mr and ln|mi| from the derivative of the interpolant.
+
+## 5. Error model (staged)
+
+**Superseded by `ERROR_MODEL.md` (2026-12-10):** a physical model built from a linearized emulator of the dissertation's PI-Neph reduction chain, with per-cycle and persistent error sources and PSAP terms. The text below is the original Stage 1 placeholder and is kept for the record.
+
+Sources to draw on later: Reed's dissertation, Espinosa et al. 2019 JGR §3.1.1 (`Manuscripts/PINephGRASP_withAbsorp/`, PSAP literature in `PSAP_uncertainty/`), and the A.14 notes `Proposals/ROSES_Atmosphere_PI-Neph-Smoke_2025/pineph_error_model_as_built_2026-11-03.md` and `pineph_stability_2026-11-03.md`.
+
+**Stage 1 (build with this; structured but simple).** Per sample, per λ, and per observable (ln F11, DoLP):
+
+S = σ_ra²·I + σ_co²·AR1(ℓ) + σ_cm²·11ᵀ
+
+- AR1 on the uniform 1° grid is exactly the exponential kernel; its precision matrix is tridiagonal and analytic, so this is cheap.
+- Starting numbers from the SEAC4RS stability analysis (532 nm, 30-150°, per native 45 s sample): DoLP about 0.06-0.10 and ln P11 about 0.05-0.07; scatter falls roughly as β^−0.4 between 100 and 800 Mm⁻¹; lag correlations 0.85/0.65/0.50/0.33 at 1/3/5/10°, so ℓ is about 8°; errors roughly independent across λ.
+- Back-of-envelope check: with ρ ≈ 0.85, 171 angles carry about 171·(1−ρ)/(1+ρ) ≈ 14 independent pieces per λ and per observable. Diagonal errors would overweight angular information about 12× in χ².
+- ln F11 and DoLP blocks independent at first. Absorption: relative (PSAP literature, about 20%) plus an additive floor scaled to the averaging time.
+- The common-mode gain on F11 can live either in S (σ_cm) or as an explicit nuisance g(λ) with a prior. These are mathematically equivalent; the explicit nuisance is kept so it can be reported. **Important:** with absorption in the fit, SSA depends on absolute F11, so this term together with the PSAP error dominates the IRI uncertainty. These are the priors to get right first. The angular structure mainly controls size, shape and RRI.
+- The covariance is an object with one interface, built per sample from (λ, observable, θ, loading). Stage 2 swaps the implementation without touching the solver.
+
+**Stage 2 (later).** Calibration persistence across flights, additive background (Rayleigh-subtraction residual, stray light) bounded by clean-air minima, cross-λ and F11-DoLP correlations, and the laser-power / two-image term. The laser was monitored, but poorly. A first-order "gain ε between the two polarization images" picture is too simple: Rayleigh subtraction and polarization states that are not exactly orthogonal both enter. To be derived from the dissertation before it is coded. Refine all of these by pooled-residual analysis (χ²/dof, residual autocorrelation, first angular modes).
+
+## 6. Sampling, stability and the 60 s products
+
+- **Chamber response:** the PI-Neph chamber is 10 L at 20 L/min, an exchange time of about 30 s (dissertation Sect. 2.1.3), so its contents are an exponentially weighted average of the inlet. Filter all 1 Hz proxies (TSI, CPC, sizers) with this response before using them for stability screens, loading ratios or the clock-lag fit (fit lag and τ together).
+- **Unit of retrieval: one native PI-Neph cycle** (SEAC4RS: 44-47 s, order G → R → B, each λ slot = two images 3.5-5 s apart + dark, rows 13-17 s; the SCAT file measures one λ per row and interpolates the others, so take β only from each λ's own rows; see `ERROR_MODEL.md` Sect. 1; DAQ-CA: average the 4-5 records of about 13 s in each window). Optionally pair two consecutive cycles when both pass stability, to reduce noise.
+- **Mapping to ASCENT 60 s windows:** assign each cycle to the window that contains its midpoint. Every 60 s window then gets 1 or 2 cycles (1.33 on average), whereas only about 1/3 of windows fully contain a 45 s cycle. A cycle can extend up to about 22 s outside its window, so stability is screened over the cycle's actual span, not the window's.
+- **Relative loading correction across the 15 s λ slots** (accepted): PI-Neph sets the absolute level averaged over the cycle; TSI 1 Hz scattering supplies only a *relative* factor per λ slot,
+  r_λ = ⟨β_TSI⟩_cycle / ⟨β_TSI⟩_slot(λ),
+  applied to F11 and F12 (DoLP unchanged). Because only ratios of the same TSI channel are used, TSI truncation corrections and angular-range differences cancel. Use the TSI channel nearest to each λ (or 550 nm for all), and propagate TSI noise into σ. Run with and without the correction as a check. PSAP absorption is averaged over the whole cycle (it is slow anyway).
+- **Stability screen (a requirement to retrieve):** 1 Hz proxies over the cycle span: TSI scattering CV, the TSI Ångström exponent (intensive), PSAP and CPC, and LAS/UHSAS counts. Stricter limits within each λ slot, because P11 and P12 are built from two images taken seconds apart. The relative loading correction relaxes the requirement on loading but not on intensive properties. Reuse the ASCENT stability code where possible, read-only.
+- **RH screen:** chamber RH from SCAT against dry PSAP; start with a hard cut (RH < 40%) and flag above it.
+- **Loading floor:** archived LLOD is 5 Mm⁻¹ (SEAC4RS) or 3 Mm⁻¹ (DAQ-CA); a practical retrieval floor is probably higher (to be set from Stage 1 noise against loading).
+
+## 7. Solver
+
+1. **Global step (variable projection):** on a coarse RI grid with spectrally flat RI (and SPH from a few values), solve for the amplitudes a_j by non-negative least squares with the full S (via its Cholesky or AR1 factor). This gives a cheap global start and shows the RRI-size degeneracy explicitly.
+2. **Local step:** Levenberg-Marquardt on the full state (log a_j, s_f, s_c, mr(λ), ln|mi|(λ), nuisances), with analytic Jacobians and Gaussian priors (weak on a_j, spectral smoothness on RI, nuisance priors from Sect. 5).
+3. **Uncertainty:** Laplace posterior (Jᵀ S⁻¹ J + prior precision)⁻¹, the same style as V8, propagated to derived products (SSA(λ), g(λ), r_eff, fine volume fraction, b_ext, lidar ratio, etc.) by linearization. Spot-check with MCMC on a subset.
+4. **Diagnostics:** χ²/dof, DFS per parameter group, posterior correlations (especially RRI vs r_eff and SPH vs RRI), convergence flags, and a sphere-only χ² for comparison.
+
+## 8. Computational budget
+
+- Forward call: about 8 basis functions × 2 shapes × 3 λ × 2 elements × 175 angles plus RI interpolation (a 4×4 stencil) is far below 1 ms with vectorized numpy. The Jacobian costs about the same.
+- Global step: about 350 RI pairs × NNLS on about 1000 rows × 10-16 columns, about 10-50 ms in total.
+- LM: about 10-20 iterations at about 1 ms each.
+- **Target under 0.2 s per retrieval on one core.** SEAC4RS has about 20 flights × 8 h × 80 cycles/h, about 13k cycles: under an hour single-core before screening. A dozen campaigns is hours on a laptop with multiprocessing.
+- Keep the kernel arrays memory-mapped or shared across worker processes. Use numba only if profiling shows a need. No Fortran and no subprocesses.
+
+## 9. Code layout (self-contained in `polneph/`)
+
+```
+polneph/
+  PLAN.md
+  config/            per-campaign JSON (paths, instrument, screens)
+  polneph/
+    kernels.py       load V5 NC, subset, basis-integration, RI interpolation (+ derivatives)
+    sizebasis.py     lognormal basis, bins+smoothness, bimodal
+    forward.py       F11, F12, b_abs and Jacobians
+    instruments.py   instrument definitions (λ, angles, validity, error-model params): PINeph_SEAC4RS, PINeph_DAQ, later LiNeph
+    errors.py        covariance objects (Stage 1: AR1+common+random; Stage 2 later), nuisance priors
+    ingest.py        ICARTT readers for PI-Neph P11/P12/SCAT and PSAP (direct, flag-aware), clock lags
+    sampling.py      cycle assembly, relative TSI loading correction, stability/RH screens, window mapping
+    retrieve.py      global step + LM + Laplace, derived products
+    run.py           batch driver (multiprocessing, per-flight outputs, resumable)
+  tests/
+  scripts/           validation and diagnostics
+```
+
+It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (read from V8 netCDF) and the netCDF export. The other agent's work on `main` is untouched; merge later.
+
+## 10. Validation sequence
+
+1. **Kernels:** interpolated vs direct Mie (sphere) over random (mr, mi, x), especially mi < 5e-4 and between RI nodes; check the λ_ref scaling and the basis integration (to within a few × 1e-3 in F11, 1e-3 in DoLP).
+2. **Synthetic closed loop:** truths drawn from the same kernels, with noise drawn from Stage 1 S, so self-consistency (bias ≈ 0, pull distributions ≈ N(0,1)). Then add forward-model error: other shape kernels (DLS single aspect ratios, hexahedra) and A.14 coated-sphere / high-BC aggregate truths. Information content: DFS against angular range (3-70° files!), wavelength count (DAQ-CA single λ) and loading.
+3. **Archive regression:** run a GRASP-like configuration (diagonal errors, 15-bin PSD with smoothness) on SEAC4RS and compare with `PINEPH-SSA-PSD-RI`; differences should be explainable.
+4. **Closure** (never constraints): β at TSI λ against TSI (after the TSI truncation correction); PSD against SMPS/UHSAS/LAS; SSA against PSAP+TSI; IRI against ISARA V8 (RRI qualitatively only); kappa-related consistency via f(RH) where available.
+
+## 11. Milestones
+
+- M0: worktree + plan (this file).
+- M1: kernels.py + Mie validation.
+- M2: forward + size basis + Stage 1 errors; synthetic closed loop and DFS study.
+- M3: ingest + sampling for SEAC4RS (intake checks in Sect. 2, clock lag, stability and RH screens, cycle → window map).
+- M4: retrieval on SEAC4RS flights; archive regression; timing.
+- M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
+- M6: DAQ-CA; then LiNeph/FIREX-AQ; alternative shape tables.
+- M7: netCDF integration design with ASCENT-ACP.
+
+## 12. Open items
+
+- PI-Neph and PSAP inlet and size cut per platform. SEAC4RS and DC3: both on the LARGE shrouded diffuser inlet (dissertation Sect. 2.1.3); check the Clarke/HiCAS flag.
+- Absolute scattering level: the green gain is within about 5% of the TSI; the per-flight additive offset (several Mm⁻¹) needs a pre-pass estimate (`ERROR_MODEL.md` Sect. 4).
+- DAQ-CA tier (archive from pre-bugfix code rev 49; `ERROR_MODEL.md` Sect. 1b).
+- The fine-mode shape set beyond the dust-tuned mixture (later).
