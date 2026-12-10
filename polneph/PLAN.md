@@ -137,7 +137,11 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
 ## 11. Milestones
 
 - M0: worktree + plan (this file).
-- M1: kernels.py + Mie validation.
+- M1: kernels.py + Mie validation. **Done 2026-12-10.** `polneph/kernels.py`, `sizebasis.py`, `mie.py` (BHMIE reference, matches pymiecoated to 1e-7); tests in `tests/test_kernels.py`; full table from `scripts/validate_kernels_vs_mie.py`.
+  - Kernel route vs exact Mie (spheres; 9 basis functions × 473/532/671 × 7 RIs, on- and off-node): F11 typically 0.2-0.5%, worst 1.5% (mr 1.68 + 0.15i at 176°, from mi grid spacing); DoLP typically < 0.006, worst 0.012 (coarse); b_sca ≤ 0.17%; b_abs ≤ 0.3% (4% only at mi = 1e-4 for the 2.4 µm function, where absorption is negligible). This is about 10× below measurement noise.
+  - Absorption is interpolated as abs/mi, which is smooth to mi → 0 (a direct interpolation was 20% off at mi = 1e-4).
+  - The GRASP v1.1.3 spheroid mixture's own scama normalization is 0.99-1.001 at x = 0.3-40 (spheres 1.0000). Its effect on SSA is about 0.001, so it is documented rather than renormalized.
+  - Timing: kernel load 0.2 s, channel build 0.04 s, one RI evaluation with Jacobians 0.4 ms.
 - M2: forward + size basis + Stage 1 errors; synthetic closed loop and DFS study.
 - M3: ingest + sampling for SEAC4RS (intake checks in Sect. 2, clock lag, stability and RH screens, cycle → window map).
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
