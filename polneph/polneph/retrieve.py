@@ -27,6 +27,7 @@ class PriorConfig:
     lngain_sigma: float = 0.05
     smooth_mr_sigma: float = 0.03       # per adjacent channel pair
     smooth_lnmi_sigma: float = 0.5
+    lnV_d2_sigma: float = None          # second-difference smoothness on ln V (bin bases)
     lngain_sigmas: dict = field(default_factory=dict)   # per channel override
 
 
@@ -56,6 +57,12 @@ def build_prior(layout, cfg=PriorConfig()):
         for k, c in enumerate(layout.channels):
             i = layout.s_gain.start + k
             P[i, i] += 1.0 / cfg.lngain_sigmas.get(c, cfg.lngain_sigma) ** 2
+    if cfg.lnV_d2_sigma:
+        idx = np.arange(n)[layout.s_lnV]
+        for a, b, c in zip(idx[:-2], idx[1:-1], idx[2:]):
+            d = np.zeros(n)
+            d[a], d[b], d[c] = 1.0, -2.0, 1.0
+            P += np.outer(d, d) / cfg.lnV_d2_sigma ** 2
     for sl, sig in ((layout.s_mr, cfg.smooth_mr_sigma), (layout.s_lnmi, cfg.smooth_lnmi_sigma)):
         idx = np.arange(n)[sl]
         for a, b in zip(idx[:-1], idx[1:]):
@@ -122,7 +129,7 @@ def global_start(fm, y, S, mask, mr_nodes=range(2, 21, 2), mi_nodes=range(1, 14)
                     k11 = fm._mix(t.t11[:, :, im, iu][..., pos], f)[0].T
                     k12 = fm._mix(t.t12[:, :, im, iu][..., pos], f)[0].T
                     m_l = mask[sl_l]
-                    m_d = mask[sl_d]
+                    m_d = mask[sl_d] & m_l          # DoLP rows are scaled by the measured X11
                     x11m = np.exp(y[sl_l])
                     rows.append(k11[m_l] / (x11m[m_l] * full_sig[sl_l][m_l])[:, None])
                     rhs.append(1.0 / full_sig[sl_l][m_l])

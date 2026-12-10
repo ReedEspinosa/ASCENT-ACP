@@ -115,6 +115,8 @@ class PhysicalCovariance:
     abs_corr: float = 0.9
     abs_sca_frac: float = 0.015           # PSAP scattering-artefact uncertainty x b_sca
     smooth_window: int = 9
+    noise: dict = None                    # channel -> noise.ChannelNoise (empirical per-cycle part)
+    patterns: dict = None                 # '<channel>_<lnF11|DoLP>' -> persistent residual pattern
 
     def __post_init__(self):
         from . import emulator as em
@@ -148,12 +150,21 @@ class PhysicalCovariance:
             for prm in plist:
                 if prm.name not in tmpl:
                     continue
+                if self.noise is not None and not prm.persistent:
+                    continue          # per-cycle part comes from the empirical model
                 v = np.zeros(fm.ny)
                 v[il], v[idd] = np.nan_to_num(tmpl[prm.name][0]), np.nan_to_num(tmpl[prm.name][1])
                 if prm.shared:
                     shared.setdefault(prm.name, [np.zeros(fm.ny), prm.sigma])[0][:] += v
                 else:
                     (cols_s if prm.persistent else cols_r).append((v, prm.sigma))
+            if self.patterns is not None:
+                for o, sl in (("lnF11", il), ("DoLP", idd)):
+                    pat = self.patterns.get(f"{ch.name}_{o}")
+                    if pat is not None:
+                        v = np.zeros(fm.ny)
+                        v[sl] = pat
+                        cols_s.append((v, 1.0))
             eps = np.sqrt(0.0025 ** 2 + (1.5 / T) ** 2)        # chamber P, T
             v = np.zeros(fm.ny)
             v[il], v[idd] = np.nan_to_num(tmpl["dP"][0]), np.nan_to_num(tmpl["dP"][1])
@@ -164,16 +175,23 @@ class PhysicalCovariance:
             F11 = np.exp(lnf)
             r11, _ = em.rayleigh(a, wl)
             kap = (em.T0 / T) * (P / em.P0)
-            sx = at.shot_k * np.sqrt(np.maximum(F11 + r11, 1e-6) / kap)
-            S_r[il, il] += np.diag((sx / F11) ** 2)
-            S_r[idd, idd] += np.diag((sx / F11) ** 2)
-            rl = ar1_corr(a, at.resid_ell)
-            S_r[il, il] += at.resid_lnf ** 2 * rl
-            S_r[idd, idd] += at.resid_dolp ** 2 * rl
+            if self.noise is not None:
+                beta = channel_beta(a, lnf)
+                C = self.noise[ch.name].cov(beta)
+                C = np.nan_to_num(C)
+                idx2 = np.r_[np.arange(il.start, il.stop), np.arange(idd.start, idd.stop)]
+                S_r[np.ix_(idx2, idx2)] += C
+            else:
+                sx = at.shot_k * np.sqrt(np.maximum(F11 + r11, 1e-6) / kap)
+                S_r[il, il] += np.diag((sx / F11) ** 2)
+                S_r[idd, idd] += np.diag((sx / F11) ** 2)
+                rl = ar1_corr(a, at.resid_ell)
+                S_r[il, il] += at.resid_lnf ** 2 * rl
+                S_r[idd, idd] += at.resid_dolp ** 2 * rl
             env = np.full(a.size, at.stray_X)
             env[a < at.stray_fwd_deg] *= at.stray_fwd_boost
             env[a > at.stray_back_deg] *= at.stray_back_boost
-            g = np.concatenate([env / F11, dol * env / F11])
+            g = np.nan_to_num(np.concatenate([env / F11, dol * env / F11]))   # NaN rows are masked later
             idx = np.r_[np.arange(il.start, il.stop), np.arange(idd.start, idd.stop)]
             rs = ar1_corr(a, at.stray_ell)
             Rb = np.block([[rs, rs], [rs, rs]])
@@ -203,6 +221,17 @@ class PhysicalCovariance:
             S_s = S_s[np.ix_(mask, mask)]
         self.last = {"random": S_r, "systematic": S_s}
         return S_r + S_s
+
+
+def channel_beta(angles_deg, lnf11):
+    """0.5 * int F11 sin over the valid angles, nearest-neighbour ends (archive-like)."""
+    a = np.asarray(angles_deg, float)
+    ok = np.isfinite(lnf11)
+    if ok.sum() < 3:
+        return np.nan
+    t = np.deg2rad(np.r_[0.0, a[ok], 180.0])
+    f = np.exp(np.r_[lnf11[ok][0], lnf11[ok], lnf11[ok][-1]])
+    return float(0.5 * np.trapezoid(f * np.sin(t), t))
 
 
 def _smooth(v, window):

@@ -94,3 +94,10 @@ class TriangleBinBasis(SizeBasis):
         eye = np.eye(self.nodes.size)
         out = np.array([np.interp(lnr, self.lnn, e, left=0.0, right=0.0) for e in eye])
         return out / self._area[:, None]
+
+    @classmethod
+    def default(cls, split_um=0.5):
+        """16 nodes 0.05-2.9 um (ratio ~1.31), GRASP-like; 'fine' below split_um.
+        Pair with a second-difference smoothness prior on ln V (PriorConfig)."""
+        nodes = np.exp(np.linspace(np.log(0.05), np.log(2.9), 16))
+        return cls(nodes, ["fine" if r < split_um else "coarse" for r in nodes])

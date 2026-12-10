@@ -56,13 +56,15 @@ class Param:
 
 def default_params(wl_nm, chi_dolp_sigma=None):
     """Parameter catalogue with starting 1-sigma values (ERROR_MODEL.md Sect. 3)."""
-    lvl = {671: 0.15, 532: 0.05, 473: 0.30}[wl_nm]
+    lvl = {671: 0.15, 532: 0.05, 473: 0.30}[wl_nm]        # per-cycle level jitter (stage 1 only)
+    lvl_p = {671: 0.05, 532: 0.05, 473: 0.05}[wl_nm]      # persistent level after the CRD spectral factors
     g = {671: 0.04, 532: 0.03, 473: 0.05}[wl_nm]
     cd = {671: 0.30, 532: 0.15, 473: 0.05}[wl_nm] if chi_dolp_sigma is None else chi_dolp_sigma
     p = [Param("xi", lvl, False), Param("G", g, False), Param("chi_cycle", 0.02, False),
          Param("inh_n1", 0.01, False), Param("inh_n2", 0.01, False),
          Param("inh_e0", 0.005, False), Param("inh_e1", 0.005, False),
-         Param("a_gain", 0.0, True),     # level: handled by the reference pre-pass (Sect. 4)
+         Param("a_gain", lvl_p, True),   # persistent level after the reference pre-pass (Sect. 4)
+         Param("chi_bias", {671: 0.10, 532: 0.05, 473: 0.10}[wl_nm], True),   # back-beam level left by the chi solve
          Param("a_shape_f1", 0.02, True), Param("a_shape_f2", 0.02, True),
          Param("a_shape_b1", 0.02, True), Param("a_shape_b2", 0.02, True),
          Param("C_f", 0.03, True), Param("C_b", 0.03, True),
@@ -238,6 +240,13 @@ class Emulator:
                 continue
             h = rel_step * (prm.sigma if prm.sigma > 0 else 1.0)
             mode = "solve" if prm.persistent else "fixed"
+            if prm.name == "chi_bias":
+                # error of the solved chi (time-smoothed, overlap-limited): back-beam level in P11
+                imgs = self.generate(f11, f12, {}, T, P, chi_true)
+                lp = np.log(self.reduce(imgs, T, P, "fixed", chi_fixed=chi_true * (1 + h))[0])
+                lm = np.log(self.reduce(imgs, T, P, "fixed", chi_fixed=chi_true * (1 - h))[0])
+                out[prm.name] = ((lp - lm) / (2 * h), np.zeros_like(lp))
+                continue
             if prm.name == "chi_dolp":
                 # chi-off DoLP when the true back-beam factor departs from 1
                 lp = self.archive(f11, f12, {}, T, P, chi_true=1 + h)
