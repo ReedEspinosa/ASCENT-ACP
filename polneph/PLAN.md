@@ -147,7 +147,34 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
   - Speed: forward + Jacobian 2 ms; one retrieval 0.19 s single-thread (use `OMP_NUM_THREADS=1` with multiprocessing).
   - `scripts/synthetic_closed_loop.py` (no forward-model error, stage-1 S), aged smoke / urban / dust-mixed: χ²/n ≈ 0.97-0.99. σ(SSA 532) ≈ 0.009-0.017, σ(mr) ≈ 0.01-0.02, σ(ln mi) ≈ 0.2-0.35, σ(SPH fine) ≈ 0.15-0.25, σ(SPH coarse) 0.04 for dust (unconstrained for fine-dominated cases).
   - With near-flat priors the pulls are ≈ 1 for the well-constrained products. With the default priors they are < 1, because the spectral-smoothness priors are informative when the truth is exactly smooth.
-  - Not done: DFS / information-content tables; truths with forward-model error (other shapes, coated spheres); the global start does not yet try several starting points.
+  - **Physical error model (2026-12-10).**
+    - `calib.py` reads the SEAC4RS calibration groups M1-M4 (θ(x), q/u per image and beam, polarimeter Stokes, η recovered from S_eta, slopes and offsets, ok masks, C_k) and caches them in `data/cal/` (1.4 MB).
+    - `emulator.py` re-implements the as-run reduction: per-pixel 2×2 solve, χ solved from the overlap or fixed, STP at 1000 hPa, Rayleigh subtraction, 1° line-fit binning and stitching. It includes the `smooth_slope` calibration coupling (shape from the strong image, image powers from the extreme-angle pixels). P11 is emulated from the χ-on run and DoLP from the χ-off run. It reproduces input phase matrices to about 5e-4 and matches the closed-form inter-image-gain templates (`tests/test_emulator.py`). 33 parameter templates take 40-75 ms per channel.
+    - `errors.PhysicalCovariance` assembles S from: the templates (geometry shared across λ; persistent and per-cycle kept separate); analytic stray light (AR1, forward/back boost), shot noise, a residual AR1 and chamber T/P; and the PSAP block.
+  - Template magnitudes at the starting 1σ (rms over angle, ln F11 / DoLP, M3, aged smoke):
+
+    | Template | 532 nm | 473 nm |
+    |---|---|---|
+    | ξ (level) | 0.067 / 0.005 | 0.44 / 0.056 (via R/F; its σ is 0.30 before the reference pre-pass) |
+    | G (inter-image ratio) | 0.019 / 0.025 | |
+    | C_f / C_b | 0.026 / 0.014, 0.004 / 0.020 | |
+    | η offsets | 0.025-0.029 / 0.009-0.020 | |
+    | θ offsets | 0.016-0.022 / ≤ 0.005 | |
+    | polarimeter u* | 0.010-0.015 / ≤ 0.010 | |
+    | χ-off DoLP | 0 / 0.013 | |
+    | inhomogeneity | ≤ 0.008 / ≤ 0.003 | |
+
+  - **Closed loop with the physical S and two passes** (25 realizations each): χ²/n 1.0-1.1; biases small (mr ≤ 0.019, SSA ≤ 0.009; SPH fine −0.13 for urban, prior pull); pulls mostly 0.4-1.0, up to 1.4-1.6 for dust mr and V_fine.
+
+    | Product | 1σ |
+    |---|---|
+    | SSA(532) | 0.006-0.013 spread (σ 0.015-0.018) |
+    | mr(532) | 0.009-0.022 |
+    | SPH fine | 0.06-0.18 |
+    | SPH coarse (dust) | 0.04 |
+
+    Time 0.78 s per cycle including the two template builds.
+  - Not done: DFS / information-content tables; truths with forward-model error (other shapes, coated spheres); the global start does not yet try several starting points; DAQ-CA (rev-49) emulator; magnitudes still starting values (archive calibration is M3 work).
 - M3: ingest + sampling for SEAC4RS (intake checks in Sect. 2, clock lag, stability and RH screens, cycle → window map).
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.

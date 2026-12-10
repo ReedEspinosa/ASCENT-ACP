@@ -254,7 +254,19 @@ The "ASCENT rule" is the AGENTS.md science rule for the ISARA retrievals: "uncer
 1. If σ depends on the model prediction, the fit can lower χ² by moving toward states whose predicted errors are large (biased toward bright or high-DoLP solutions). A consistent likelihood then needs the ln det S(x) term and its derivatives.
 2. A fixed S per cycle means one factorization and no re-weighting inside LM, which is the speed argument.
 
-The cost is a smaller bias the other way: relative errors evaluated on a noisy measured value underweight points that happened to come out low. Using the measurement smoothed in angle (or over a pair of cycles) for the error magnitudes mostly removes this. The alternative is one refresh of S at the converged state, followed by a final LM pass with S fixed. Both will be compared in the synthetic closed loop (pull distributions, bias), and whichever behaves better is kept.
+The cost is a smaller bias the other way: relative errors evaluated on a noisy measured value underweight points that happened to come out low. Using the measurement smoothed in angle (or over a pair of cycles) for the error magnitudes mostly removes this. The alternative is one refresh of S at the converged state, followed by a final LM pass with S fixed.
+
+**Decision (2026-12-10, synthetic closed loop with the physical S): build S from the model, in two passes** (`retrieve.solve_two_pass`).
+- Pass 1 builds S from the smoothed measurement. Pass 2 rebuilds S from the pass-1 model phase matrix (with the measured b_abs) and refits with S fixed. A third pass changes little.
+- Why: S from the noisy measurement biased the results, because the large low-rank templates (level, inter-image ratio, η) take on the noise pattern and partly explain the realization away:
+
+  | Case | mr bias, S from measurement | mr bias, two passes | SPH(fine) bias, S from measurement | SPH(fine) bias, two passes | mr spread vs Laplace σ |
+  |---|---|---|---|---|---|
+  | urban | +0.079 | +0.004 | −0.39 | −0.09 | 0.028 vs 0.023 |
+  | smoke | +0.032 | +0.002 | −0.13 | −0.005 | 0.009 vs 0.014 |
+  | dust | +0.024 | −0.005 | −0.36 | −0.10 | 0.017 vs 0.012 |
+
+  With the true S the biases vanish, so the cause is the measurement-based S, not the solver. Starting LM at the truth converges to the same minima.
 
 ### 6.2 Calibrating the magnitudes from the archive
 

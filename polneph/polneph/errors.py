@@ -69,6 +69,160 @@ class Stage1Covariance:
         return S
 
 
+@dataclass
+class AnalyticTerms:
+    """Error terms that are not routed through the emulator (per channel).
+
+    stray_X: additive stray light in X units [Mm^-1, STP], persistent within a
+      flight, AR1 in angle with stray_ell; multiplied by stray_fwd_boost below
+      stray_fwd_deg (beam exit into the chamber) and stray_back_boost above
+      stray_back_deg.
+    shot_k: white noise per 1 deg bin, sigma_X = shot_k * sqrt(X_total / kappa),
+      X_total = F11 + R11 (STP), kappa = chamber density / STP density.
+    resid_*: residual per-cycle pattern (AR1), placeholder until the archive fit.
+    """
+    stray_X: float = 0.5
+    stray_ell: float = 5.0
+    stray_fwd_deg: float = 8.0
+    stray_fwd_boost: float = 4.0
+    stray_back_deg: float = 165.0
+    stray_back_boost: float = 2.0
+    shot_k: float = 0.08
+    resid_lnf: float = 0.01
+    resid_dolp: float = 0.01
+    resid_ell: float = 8.0
+
+
+ANALYTIC_SEAC4RS = {"b473": AnalyticTerms(stray_X=1.5, shot_k=0.13),
+                    "g532": AnalyticTerms(stray_X=0.5, shot_k=0.09),
+                    "r671": AnalyticTerms(stray_X=0.5, shot_k=0.06)}
+
+
+@dataclass
+class PhysicalCovariance:
+    """S for one cycle from the emulator templates (ERROR_MODEL.md Sect. 2-3).
+
+    groups: calibration group per phase channel (e.g. 'M3').
+    params: optional {channel: [Param]} overrides of emulator.default_params.
+    Shared (geometry) parameters get one column across all channels.
+    Returns S_random + S_systematic; both are kept in .last for reporting.
+    """
+    instrument_cal: dict                  # channel name -> calib.ChannelCal
+    params: dict = field(default_factory=dict)
+    analytic: dict = field(default_factory=lambda: dict(ANALYTIC_SEAC4RS))
+    abs_rel: float = 0.20
+    abs_floor: float = 0.5
+    abs_corr: float = 0.9
+    abs_sca_frac: float = 0.015           # PSAP scattering-artefact uncertainty x b_sca
+    smooth_window: int = 9
+
+    def __post_init__(self):
+        from . import emulator as em
+        self._em = em
+        self._emus = {}
+        self.last = {}
+
+    def _emu(self, ch):
+        if ch.name not in self._emus:
+            self._emus[ch.name] = self._em.Emulator(self.instrument_cal[ch.name], ch.angles_deg)
+        return self._emus[ch.name]
+
+    def build(self, fm, y_meas, mask=None, T=308.0, P=75000.0, b_sca=None):
+        em = self._em
+        n_ph = sum(fm.n_obs_phase)
+        cols_r, cols_s = [], []            # (vector, sigma)
+        shared = {}
+        S_r = np.zeros((fm.ny, fm.ny))
+        S_s = np.zeros((fm.ny, fm.ny))
+        off = 0
+        for ci, ch in enumerate(fm.instrument.phase):
+            na = len(ch.angles_deg)
+            il = slice(off, off + na)
+            idd = slice(n_ph + off, n_ph + off + na)
+            lnf = _smooth(y_meas[il], self.smooth_window)
+            dol = _smooth(y_meas[idd], self.smooth_window)
+            emu = self._emu(ch)
+            wl = emu.wl
+            plist = self.params.get(ch.name, em.default_params(wl))
+            tmpl = emu.templates(lnf, dol, T, P, plist)
+            for prm in plist:
+                if prm.name not in tmpl:
+                    continue
+                v = np.zeros(fm.ny)
+                v[il], v[idd] = np.nan_to_num(tmpl[prm.name][0]), np.nan_to_num(tmpl[prm.name][1])
+                if prm.shared:
+                    shared.setdefault(prm.name, [np.zeros(fm.ny), prm.sigma])[0][:] += v
+                else:
+                    (cols_s if prm.persistent else cols_r).append((v, prm.sigma))
+            eps = np.sqrt(0.0025 ** 2 + (1.5 / T) ** 2)        # chamber P, T
+            v = np.zeros(fm.ny)
+            v[il], v[idd] = np.nan_to_num(tmpl["dP"][0]), np.nan_to_num(tmpl["dP"][1])
+            cols_s.append((v, eps))
+            # analytic terms
+            at = self.analytic[ch.name]
+            a = ch.angles_deg
+            F11 = np.exp(lnf)
+            r11, _ = em.rayleigh(a, wl)
+            kap = (em.T0 / T) * (P / em.P0)
+            sx = at.shot_k * np.sqrt(np.maximum(F11 + r11, 1e-6) / kap)
+            S_r[il, il] += np.diag((sx / F11) ** 2)
+            S_r[idd, idd] += np.diag((sx / F11) ** 2)
+            rl = ar1_corr(a, at.resid_ell)
+            S_r[il, il] += at.resid_lnf ** 2 * rl
+            S_r[idd, idd] += at.resid_dolp ** 2 * rl
+            env = np.full(a.size, at.stray_X)
+            env[a < at.stray_fwd_deg] *= at.stray_fwd_boost
+            env[a > at.stray_back_deg] *= at.stray_back_boost
+            g = np.concatenate([env / F11, dol * env / F11])
+            idx = np.r_[np.arange(il.start, il.stop), np.arange(idd.start, idd.stop)]
+            rs = ar1_corr(a, at.stray_ell)
+            Rb = np.block([[rs, rs], [rs, rs]])
+            S_s[np.ix_(idx, idx)] += np.outer(g, g) * Rb
+            off += na
+        for v, s in shared.values():
+            cols_s.append((v, s))
+        for v, s in cols_r:
+            S_r += s ** 2 * np.outer(v, v)
+        for v, s in cols_s:
+            S_s += s ** 2 * np.outer(v, v)
+        # PSAP
+        na = len(fm.instrument.absorption)
+        if na:
+            babs = np.abs(np.asarray(y_meas[fm.ny - na:], float))
+            corr = np.full((na, na), self.abs_corr)
+            np.fill_diagonal(corr, 1.0)
+            rel = self.abs_rel * babs
+            ia = np.arange(fm.ny - na, fm.ny)
+            S_s[np.ix_(ia, ia)] += np.outer(rel, rel) * corr
+            if b_sca is not None:
+                sc = self.abs_sca_frac * np.asarray(b_sca, float)
+                S_s[np.ix_(ia, ia)] += np.outer(sc, sc)
+            S_r[ia, ia] += self.abs_floor ** 2
+        if mask is not None:
+            S_r = S_r[np.ix_(mask, mask)]
+            S_s = S_s[np.ix_(mask, mask)]
+        self.last = {"random": S_r, "systematic": S_s}
+        return S_r + S_s
+
+
+def _smooth(v, window):
+    """Savitzky-Golay (order 2) over finite contiguous runs; NaN kept."""
+    from scipy.signal import savgol_filter
+    v = np.asarray(v, float).copy()
+    out = v.copy()
+    good = np.isfinite(v)
+    if window < 3:
+        return out
+    idx = np.flatnonzero(good)
+    if idx.size == 0:
+        return out
+    runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+    for r in runs:
+        if r.size >= window:
+            out[r] = savgol_filter(v[r], window, 2)
+    return out
+
+
 def _block_diag(blocks):
     n = sum(b.shape[0] for b in blocks)
     out = np.zeros((n, n))

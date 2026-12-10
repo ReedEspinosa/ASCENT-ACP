@@ -199,6 +199,36 @@ def solve(fm, y, S, mask=None, prior=None, x0=None, bounds=Bounds(), maxiter=40,
                   converged=converged, J=Jw)
 
 
+def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, **cov_kwargs):
+    """Retrieval with the covariance rebuilt from the model after pass 1.
+
+    Pass 1 builds S from the (smoothed) measurement. Later passes build S from
+    the fitted phase matrix (noise-free), keeping the measured b_abs for the
+    PSAP terms and the modelled b_sca for the PSAP scattering artefact. In the
+    synthetic closed loop, S from the noisy measurement biased mr by +0.02 to
+    +0.08 and SPH(fine) by -0.1 to -0.4, because the low-rank templates take on
+    the noise pattern. Two passes remove this (bias <= 0.006 in mr; spread ~ the
+    Laplace sigma). Returns the final Result and the last S.
+    """
+    na = len(fm.instrument.absorption)
+    S = cov_model.build(fm, y, mask=mask, **cov_kwargs)
+    res = solve(fm, y, S, mask=mask, prior=prior)
+    for _ in range(npass - 1):
+        ym = fm(res.x, jacobian=False)
+        if na:
+            ym[-na:] = y[-na:]
+        p = fm.products(res.x)
+        kw = dict(cov_kwargs)
+        if na and "b_sca" not in kw:
+            kw["b_sca"] = [p[a.ri_from]["b_sca"] for a in fm.instrument.absorption]
+        try:
+            S = cov_model.build(fm, ym, mask=mask, **kw)
+        except TypeError:
+            S = cov_model.build(fm, ym, mask=mask)
+        res = solve(fm, y, S, mask=mask, prior=prior, x0=res.x)
+    return res, S
+
+
 def propagate(fm, res, h=1e-5):
     """Linearized uncertainty of derived products (SSA, b_abs, volumes, SPH)."""
     def flat(p):
