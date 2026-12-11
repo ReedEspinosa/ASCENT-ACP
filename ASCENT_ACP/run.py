@@ -103,6 +103,7 @@ def stage_retrieve(cfg, dates, max_windows):
         wdf = wdf.drop(index=drop)
 
     wdf, coarse = _coarse_windows(df, masks, wdf, cfg)
+    wdf = _overlap_windows(df, masks, wdf, cfg)
     print("  V8 fit state (alternation + kappa + products + joint uncertainty)", flush=True)
     retr, unc = fit_state.run_all(wdf, grid, cfg, coarse=coarse)
     res = results.assemble(wdf, retr, grid, cfg)
@@ -155,6 +156,45 @@ def _coarse_windows(df, masks, wdf, cfg):
     print(f"  coarse sizer {tag}: {len(cols)} bins {d.min():.3g}-{d.max():.3g} um "
           f"({cfg.psd.coarse_diameter})", flush=True)
     return wdf.join(cw), {"cols": names, "dpg_geo": geo}
+
+
+def _overlap_windows(df, masks, wdf, cfg):
+    """SMPS/optical-sizer number ratio in psd.overlap_band_um for the
+    anchored PSD correction: per window (``smps_opc_ratio_window``) and its
+    median over the QC-passing windows of the same UTC date
+    (``smps_opc_ratio``, the value the fit uses); ``*_fallback`` for the
+    fallback sizer. 1.0 where the instruments do not overlap."""
+    import numpy as np
+    import pandas as pd
+
+    if cfg.isara.psd_correction_form != "anchored":
+        return wdf
+    lo, hi = (float(x) for x in cfg.psd.overlap_band_um)
+    sb = sizebins.load_bins(cfg.psd.smps_bins_csv)
+    S = windows.aggregate_columns(df, varmap.resolve_bins(df, "SMPS"), masks, cfg).reindex(wdf.index)
+    good = (wdf["window_qc_flag"] == 0).to_numpy()
+    day = wdf.index.normalize()
+    out = wdf.copy()
+    for key, tag, csv in (("smps_opc_ratio", cfg.psd.optical_instrument_tag, cfg.psd.las_bins_csv),
+                          ("smps_opc_ratio_fallback", cfg.psd.fallback_instrument_tag,
+                           cfg.psd.fallback_bins_csv)):
+        if not tag:
+            continue
+        O = windows.aggregate_columns(df, varmap.resolve_bins(df, tag), masks, cfg).reindex(wdf.index)
+        r = sizebins.overlap_ratio(sb, S.to_numpy(), sizebins.load_bins(csv), O.to_numpy(), lo, hi)
+        if r is None:
+            out[key] = 1.0
+            print(f"  {tag}: no SMPS overlap in {lo}-{hi} um; overlap ratio 1", flush=True)
+            continue
+        rw = pd.Series(r, index=wdf.index)
+        med = rw.where(good).groupby(day).median()
+        fl = pd.Series(day, index=wdf.index).map(med)
+        camp = float(np.nanmedian(rw.where(good)))
+        out[key + "_window"] = rw
+        out[key] = fl.fillna(camp if np.isfinite(camp) else 1.0)
+        print(f"  SMPS/{tag} number ratio {lo}-{hi} um: campaign median {camp:.3f}, "
+              f"flight medians {np.nanmin(med):.3f}-{np.nanmax(med):.3f}", flush=True)
+    return out
 
 
 def stage_export(cfg, state=None):

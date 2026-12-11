@@ -74,6 +74,10 @@ class ChannelConfig:
     # All three derived suffixes must resolve for the derived source to be
     # used. Empty strings/list disable the fallbacks.
     rh_ambient_fallback_suffixes: list = field(default_factory=list)
+    # Nephelometer channel QC (CAMPAIGN_INTAKE.md K2): channels removed from
+    # the fit on given UTC dates ("*" = every date). Entries:
+    # {"dates": ["2014-07-31", ...] or "*", "drop_sca_nm": [700], "reason": ...}
+    channel_qc: list = field(default_factory=list)
     rh_ambient_h2o_ppmv_suffix: str = ""
     rh_ambient_temp_c_suffix: str = ""
     rh_ambient_press_hpa_suffix: str = ""
@@ -171,6 +175,17 @@ class PSDConfig:
     # nominal hardware values (e.g. an effective cut inferred from the data);
     # exported as the root attribute impactor_note.
     impactor_note: str = ""
+    # Anchored PSD correction (isara.psd_correction_form = "anchored"):
+    # common_factor multiplies every PSD bin; it is set only where
+    # references outside the sizers (AMS/PILS volume, CCN with composition
+    # kappa) show a loss common to all sizers, with the evidence in
+    # common_factor_note. anchor_sigma_ln is the 1-sigma ln uncertainty of
+    # the anchored level (C and the SMPS absolute), propagated as a held
+    # mode. overlap_band_um is where the SMPS/optical-sizer ratio is taken.
+    common_factor: float = 1.0
+    common_factor_note: str = ""
+    anchor_sigma_ln: float = 0.2
+    overlap_band_um: list = field(default_factory=lambda: [0.14, 0.20])
     # Optical-sizer identity of the coarse PSD instrument: column tag (LAS
     # or UHSAS...), its calibration RI, and its laser wavelength. Used by
     # the RI sizing correction (LAS_RI_CORRECTION_PLAN.md); las_bins_csv
@@ -266,6 +281,14 @@ class IsaraConfig:
     # sigmas above stay in use for the starting CRI and the held modes.
     fit_scale_prior_ln: float = 2.0
     fit_slope_prior: float = 5.0
+    # PSD correction form (CAMPAIGN_INTAKE.md K3). "anchored" (V9): the PSD
+    # at and below the 0.2 um hinge is fixed at the archived PSD x
+    # psd.common_factor, with the optical-sizer bins first scaled by the
+    # flight-median SMPS/OPC overlap ratio; above the hinge the optical bins
+    # get exp(s x + c x^2), x = ln(D/0.2 um), with s and c fitted per window.
+    # "scale_slope" (V8): one fitted scale on all bins plus the hinged slope.
+    psd_correction_form: str = "anchored"
+    fit_curvature_prior: float = 2.0
     iri_slope_prior: float = 1.0
     iri_ref_nm: float = 532.0
     # 15, not the spec's 6: the RRI secant needs 5-7 passes from far starts

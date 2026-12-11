@@ -79,12 +79,15 @@
   "fallback_cal_ri": 1.58,
   "fallback_lambda_nm": 633.0,
   "coarse_instrument_tag": "APS",
-  "coarse_diameter": "aerodynamic"
+  "coarse_diameter": "aerodynamic",
+  "common_factor": 1.55,
+  "common_factor_note": "References outside the sizers put SMPS, UHSAS and LAS at 0.6-0.7 of truth: sizer N(>Dcrit)/CCN 0.61 at kappa 0.3 (0.58-0.69 per flight with PILS kappa), PILS volume with the pipeline's RI remap 0.69. The nephelometers agree (TSI 0.59, PI-Neph 0.54) but are not used to set C. C = 1/0.645 = 1.55. INSTRUMENT_DISCREPANCIES.md D1, Sect. 8 (C2, C5) and 14; CAMPAIGN_INTAKE.md K3."
  },
  "isara": {
   "sizing_correction": true,
   "fallback_sizing_residual_lnd": 0.1,
-  "fallback_n_scale_sigma": 0.2
+  "fallback_n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2013CA",

@@ -101,6 +101,7 @@
  "isara": {
   "sizing_correction": true,
   "fallback_sizing_residual_lnd": 0.1,
-  "fallback_n_scale_sigma": 0.2
+  "fallback_n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored"
  }
 }

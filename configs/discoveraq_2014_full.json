@@ -55,7 +55,16 @@
   "val_wvl": [
    532
   ],
-  "alt_scale_to_m": 0.3048
+  "alt_scale_to_m": 0.3048,
+  "channel_qc": [
+   {
+    "dates": "*",
+    "drop_sca_nm": [
+     700
+    ],
+    "reason": "700 nm channel erratic: measured/Mie on the archived PSD departs by > 15% from the 450/550 nm pair on 8 of 16 flights (07-20, 07-23, 07-28, 07-31, 08-06, 08-07, 08-08, 08-12; 2.5-3.2x on 07-31 and 08-06) while 450 and 550 agree; dropped for the whole campaign for a consistent channel set. CAMPAIGN_INTAKE.md Sect. 2.2 (K2)."
+   }
+  ]
  },
  "filters": {
   "use_fcdp": false,
@@ -79,12 +88,15 @@
   "fallback_cal_ri": 1.58,
   "fallback_lambda_nm": 633.0,
   "coarse_instrument_tag": "APS",
-  "coarse_diameter": "aerodynamic"
+  "coarse_diameter": "aerodynamic",
+  "common_factor": 1.25,
+  "common_factor_note": "Weaker common loss, weakly determined: sizer N(>Dcrit)/CCN 0.89 at kappa 0.3 (0.70 at 0.15), SMPS = UHSAS = LAS in the overlaps; C = 1.25 (plausible range 1.1-1.4). INSTRUMENT_DISCREPANCIES.md Sect. 14; CAMPAIGN_INTAKE.md K3."
  },
  "isara": {
   "sizing_correction": true,
   "fallback_sizing_residual_lnd": 0.1,
-  "fallback_n_scale_sigma": 0.2
+  "fallback_n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014",

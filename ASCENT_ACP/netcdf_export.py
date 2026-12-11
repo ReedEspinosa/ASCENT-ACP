@@ -137,11 +137,12 @@ _REF_AMP = fit_state.REF_SIGMA_LN_AMPLITUDE
 _REF_SLOPE = fit_state.REF_SIGMA_SLOPE
 
 _FIT_STATE_GROUP_NOTE = (
-    "V8 per-window optical fit state ('fit, then model everything'; "
-    "V8_CHANGES_SPEC.md, THEORY.md). The archived PSD is adjusted along two "
-    "modes (concentration scale psd_correction_scale and counting-efficiency "
-    "slope psd_correction_slope) until Mie on it reproduces the measured dry "
-    "scattering; the CRI (spectrally flat RRI, IRI with a spectral slope) and "
+    "Per-window optical fit state ('fit, then model everything'; "
+    "V8_CHANGES_SPEC.md, THEORY.md, CAMPAIGN_INTAKE.md K3). The archived PSD "
+    "is adjusted along two modes (root attribute psd_correction_form: "
+    "'anchored' = level fixed at and below 0.2 um, slope and curvature fitted "
+    "above; 'scale_slope' (V8) = fitted concentration scale and hinged slope) "
+    "until Mie on it reproduces the measured dry scattering; the CRI (spectrally flat RRI, IRI with a spectral slope) and "
     "the PSD correction are alternated to convergence under the measurement "
     "covariance; kappa is fitted once on the converged state. Every *_modeled "
     "product (dry, wet, ambient) is computed from that one state. The adjusted "
@@ -164,6 +165,56 @@ def _modeled_note(cfg):
         "Values at unflagged wavelengths are predictions of the same state. "
         "Uncertainties (/windowed_uncertainty) are conditional on the PSD "
         "error model and exclude PSD shape errors outside the fitted modes")
+
+
+def _psd_correction_vars(cfg):
+    """(var, column, units, long_name, comment) of the PSD-correction
+    diagnostics for the configured correction form."""
+    isa = cfg.isara
+    if isa.psd_correction_form != "anchored":
+        return [
+            ("psd_correction_scale", "psd_correction_scale", "1",
+             "fitted concentration scale of the PSD fit state (all bins)",
+             "dN/dlogDp x scale; prior N(0, "
+             f"{isa.fit_scale_prior_ln:g}^2) on ln(scale), near-flat. Part "
+             "of a fitting device: the adjusted PSD is not a product and the "
+             "archived dndlogdp is never modified."),
+            ("psd_correction_slope", "psd_correction_slope", "1",
+             "fitted counting-efficiency slope s of the PSD fit state",
+             f"dN/dlogDp x (D/{_D0:g} um)^s on optical-sizer bins with nominal "
+             f"D > {_D0:g} um only (hinged; smaller bins and the SMPS get the "
+             f"scale alone); prior N(0, {isa.fit_slope_prior:g}^2), "
+             "near-flat. Fitting device; see psd_correction_scale."),
+        ]
+    form = (f"Anchored PSD correction: SMPS-range bins x C (psd_common_factor); "
+            f"optical-sizer bins x C x R (psd_overlap_ratio, the flight-median "
+            f"SMPS/optical-sizer number ratio at {cfg.psd.overlap_band_um[0]:g}-"
+            f"{cfg.psd.overlap_band_um[1]:g} um); optical bins above {_D0:g} um "
+            f"further x exp(s x + c x^2), x = ln(D/{_D0:g} um), with s "
+            "(psd_correction_slope) and c (psd_correction_curvature) fitted per "
+            "window. The level at and below the hinge is not fitted. Fitting "
+            "device: the adjusted PSD is not a product and the archived "
+            "dndlogdp is never modified.")
+    return [
+        ("psd_correction_scale", "psd_correction_scale", "1",
+         "PSD correction factor on the SMPS-range bins (fixed, = psd_common_factor)",
+         form + f" Its uncertainty is the held anchor mode (ln sigma "
+         f"{cfg.psd.anchor_sigma_ln:g}) after the fit."),
+        ("psd_correction_slope", "psd_correction_slope", "1",
+         "fitted slope s of the PSD correction above the hinge",
+         form + f" Prior N(0, {isa.fit_slope_prior:g}^2), near-flat."),
+        ("psd_correction_curvature", "psd_correction_curvature", "1",
+         "fitted curvature c of the PSD correction above the hinge",
+         form + f" Prior N(0, {isa.fit_curvature_prior:g}^2), near-flat."),
+        ("psd_overlap_ratio", "psd_anchor_overlap_ratio", "1",
+         "SMPS/optical-sizer number ratio applied to the optical-sizer bins (R)",
+         form + " Flight median over QC-passing windows; 1 where the "
+         "instruments do not overlap. Measured, not fitted."),
+        ("psd_common_factor", "psd_anchor_common_factor", "1",
+         "factor common to all PSD bins (C)",
+         form + " Set per campaign from references outside the sizers; "
+         + (cfg.psd.common_factor_note or "1 = no evidence of a common sizer loss.")),
+    ]
 
 
 def _coarse_note(cfg):
@@ -749,6 +800,7 @@ def _write_root(w, df, cfg, fgrid, meta):
             "impactor) in all years; reported dndlogdp is unweighted."),
         "impactor_d50_aero_um": float(cfg.psd.impactor_d50_aero_um),
         "impactor_gsd": float(cfg.psd.impactor_gsd),
+        "psd_correction_form": cfg.isara.psd_correction_form,
         "impactor_rho_gcm3": float(cfg.psd.impactor_rho_gcm3),
         **({"impactor_note": cfg.psd.impactor_note} if cfg.psd.impactor_note else {}),
         "isara_forward_engine": cfg.isara.forward_engine,
@@ -1388,18 +1440,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
         ("growth_factor_ambient", "amb_gf_unitless", "1",
          "kappa-Kohler diameter growth factor of the ambient state (at rh_ambient)",
          "humidified PSDs can be rebuilt by growing dndlogdp by this factor"),
-        ("psd_correction_scale", "psd_correction_scale", "1",
-         "fitted concentration scale of the PSD fit state (all bins)",
-         "dN/dlogDp x scale; prior N(0, "
-         f"{cfg.isara.fit_scale_prior_ln:g}^2) on ln(scale), near-flat. Part "
-         "of a fitting device: the adjusted PSD is not a product and the "
-         "archived dndlogdp is never modified."),
-        ("psd_correction_slope", "psd_correction_slope", "1",
-         "fitted counting-efficiency slope s of the PSD fit state",
-         f"dN/dlogDp x (D/{_D0:g} um)^s on optical-sizer bins with nominal "
-         f"D > {_D0:g} um only (hinged; smaller bins and the SMPS get the "
-         f"scale alone); prior N(0, {cfg.isara.fit_slope_prior:g}^2), "
-         "near-flat. Fitting device; see psd_correction_scale."),
+        *(_psd_correction_vars(cfg)),
         ("psd_correction_amplitude", "psd_correction_amplitude", "1",
          "amplitude of the PSD correction: modeled dry 550 nm scattering of "
          "the fit state over that of the archived PSD at the same CRI",
@@ -1711,8 +1752,11 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
          sig + f"the modeled dry {ae_lo}-{ae_hi} nm scattering Angstrom exponent"),
         ("angstrom_exponent_ambient_modeled", "amb_AE_unitless",
          sig + f"the modeled ambient {ae_lo}-{ae_hi} nm scattering Angstrom exponent"),
-        ("psd_correction_scale", "psd_correction_scale", sig + "the fitted concentration scale"),
-        ("psd_correction_slope", "psd_correction_slope", sig + "the fitted counting-efficiency slope"),
+        ("psd_correction_scale", "psd_correction_scale",
+         sig + ("the anchored SMPS-range level (held anchor mode)"
+                if cfg.isara.psd_correction_form == "anchored" else "the fitted concentration scale")),
+        ("psd_correction_slope", "psd_correction_slope", sig + "the fitted correction slope"),
+        ("psd_correction_curvature", "psd_correction_curvature", sig + "the fitted correction curvature"),
     ]:
         if col in unc_df:
             attrs = {"units": "1", "long_name": long_name, "cell_methods": cm}

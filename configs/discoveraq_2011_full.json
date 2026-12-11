@@ -76,7 +76,8 @@
   "impactor_rho_gcm3": 1.77
  },
  "isara": {
-  "sizing_correction": true
+  "sizing_correction": true,
+  "psd_correction_form": "anchored"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2011",

@@ -101,7 +101,7 @@ def _item(raw_true_state, rri=1.52, iri=0.008, w=1.0, kappa=0.3):
         "rh_wet": 80.0, "rh_amb": 60.0, "n_valid": 60.0, "window_s": 60.0, "regime": "pm1",
         "cri_grid": cri, "kappa_p": np.arange(-0.1, 1.4, 0.001),
         "rri_min": 1.47, "rri_max": 1.56, "iri_ref_nm": 532.0, "max_iter": 8,
-        "prior_ln_scale": 2.0, "prior_slope": 5.0, "prior_w": 1.0,
+        "prior_m0": 2.0, "prior_slope": 5.0, "prior_w": 1.0,
         "lnd_sigma": 0.05, "lnd_sigma_v7": 0.05, "n_scale_v7": 0.10,
         "d50": 1.0, "gsd": 1.15, "rho": 1.77, "kappa_objective": "ratio", "coarse_rho": 1.77,
     }
@@ -145,7 +145,7 @@ def test_t2_start_independence_and_priors_not_biting():
             assert alt["kappa_unitless"] == pytest.approx(ref["kappa_unitless"], abs=0.02)
     finally:
         fs._start_cri = orig
-    wide = dict(it, prior_ln_scale=20.0, prior_slope=50.0)
+    wide = dict(it, prior_m0=20.0, prior_slope=50.0)
     w_out, _ = fs.fit_window(wide)
     for x in SCA:
         k = f"dry_cal_sca_coef_{x}_m-1"

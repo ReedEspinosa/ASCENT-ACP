@@ -96,7 +96,8 @@
   "num_theta": 2,
   "n_workers": 8,
   "sizing_correction": true,
-  "n_scale_sigma": 0.2
+  "n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2022",

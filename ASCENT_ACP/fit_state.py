@@ -89,8 +89,13 @@ def psd_state(phys, base):
     lnD        diameter shift, D x exp(lnD)
     lin_scale  V7 linear concentration scale, N x (1 + lin_scale)
     ln_scale   V8 concentration scale, N x exp(ln_scale), all bins
-    slope      V8 counting-efficiency slope, N x (D_nom/D0)^s on optical
-               bins with D_nom > D0 (hinged)
+    slope      counting-efficiency slope s and
+    curv       curvature c: N x exp(s x + c x^2), x = ln(D_nom/D0), on optical
+               bins with D_nom > D0 (hinged; c = 0 is the V8 power law)
+    ln_anchor  held mode of the anchored form: N x exp(ln_anchor), all bins
+
+    ``base['anchor']`` (anchored form; None otherwise) is the fixed per-bin
+    factor C x (R on optical bins), applied in every state.
     d50, gsd, rho  impactor terms in prior-sigma units, as V7: D50 x
                (1 + 0.1 t), gsd x 1.09^t, rho + 0.2 t, applied as the
                penetration ratio at the nominal diameters
@@ -107,10 +112,15 @@ def psd_state(phys, base):
     dnd = dnd * max(1.0 + phys.get("lin_scale", 0.0), 0.05)
     if phys.get("ln_scale", 0.0):
         dnd = dnd * np.exp(phys["ln_scale"])
-    s = phys.get("slope", 0.0)
-    if s:
+    s, c = phys.get("slope", 0.0), phys.get("curv", 0.0)
+    if s or c:
         hinge = base["opt"] & (base["dpg_nom"] > SLOPE_D0_UM)
-        dnd = dnd * np.where(hinge, (base["dpg_nom"] / SLOPE_D0_UM) ** s, 1.0)
+        x = np.log(np.where(hinge, base["dpg_nom"], SLOPE_D0_UM) / SLOPE_D0_UM)
+        dnd = dnd * np.where(hinge, np.exp(s * x + c * x * x), 1.0)
+    if base.get("anchor") is not None:
+        dnd = dnd * base["anchor"]
+    if phys.get("ln_anchor", 0.0):
+        dnd = dnd * np.exp(phys["ln_anchor"])
     return base["dpg"] * np.exp(phys.get("lnD", 0.0)), dnd
 
 
@@ -139,8 +149,20 @@ def _base(it, sizing, cri):
         d, r = szc.apply_arrays(sh, wr, dpg_nom, raw, cols=np.where(fin)[0])
     else:
         d, r = dpg_nom, raw
+    anchor = it.get("anchor")
     return {"dpg": d, "raw": r, "pen": it["pen"][fin], "dpg_nom": dpg_nom,
-            "opt": it["opt_mask"][fin], "pen_params": (it["d50"], it["gsd"], it["rho"])}
+            "opt": it["opt_mask"][fin], "pen_params": (it["d50"], it["gsd"], it["rho"]),
+            "anchor": None if anchor is None else np.asarray(anchor)[fin]}
+
+
+def _anchored(it):
+    return it.get("form") == "anchored"
+
+
+def _phys(it, p):
+    """PSD modes of the first two state parameters: (curvature, slope) in the
+    anchored form, (ln scale, slope) in the V8 form."""
+    return {("curv" if _anchored(it) else "ln_scale"): p[0], "slope": p[1]}
 
 
 def _channels(c, sca_w, abs_w):
@@ -190,21 +212,21 @@ def _start_cri(it, sizing, S_meas):
 # --------------------------------------------------------------------------- #
 # per-window fit
 # --------------------------------------------------------------------------- #
-FIT_MODES = ("ln_scale", "slope", "w")
+FIT_MODES = ("ln_scale", "slope", "w")   # V8; anchored: ("curv", "slope", "w")
 
 
 def _state_step(it, base, rri, iri_ref, theta0, S_meas, keep=None):
-    """GN for (ln scale, s, w) in prior-sigma units at fixed (RRI, IRI_ref).
+    """GN for (ln scale or curvature, s, w) in prior-sigma units at fixed (RRI, IRI_ref).
 
     ``keep`` selects the data channels (indices into [sca..., abs...]);
     None = all. Returns (theta, Sigma_theta, predict) with predict(theta)
     the full channel vector.
     """
-    sd = np.array([it["prior_ln_scale"], it["prior_slope"], it["prior_w"]])
+    sd = np.array([it["prior_m0"], it["prior_slope"], it["prior_w"]])
 
     def full(th):
         p = th * sd
-        d, n = psd_state({"ln_scale": p[0], "slope": p[1]}, base)
+        d, n = psd_state(_phys(it, p), base)
         return _channels(coeffs(d, n, rri, iri_ref, p[2], it["wvls_ch"], it["iri_ref_nm"]),
                          it["sca_w"], it["abs_w"])
 
@@ -238,13 +260,14 @@ def fit_window(it):
     for n_iter in range(1, it["max_iter"] + 1):
         base = _base(it, sizing, (rri, iri))
         theta, _, _ = _state_step(it, base, rri, iri, theta, S_meas)
-        p = theta * np.array([it["prior_ln_scale"], it["prior_slope"], it["prior_w"]])
+        p = theta * np.array([it["prior_m0"], it["prior_slope"], it["prior_w"]])
         # CRI step on the adjusted PSD (scale and slope commute with the
         # per-candidate RI remap: both are per-bin factors on nominal bins)
         adj = {"dpg": it["dpg"][it["fin"]], "raw": it["dnd_raw"][it["fin"]],
                "pen": it["pen"][it["fin"]], "dpg_nom": it["dpg"][it["fin"]],
-               "opt": it["opt_mask"][it["fin"]], "pen_params": (it["d50"], it["gsd"], it["rho"])}
-        _, sd_adj = psd_state({"ln_scale": p[0], "slope": p[1]}, adj)
+               "opt": it["opt_mask"][it["fin"]], "pen_params": (it["d50"], it["gsd"], it["rho"]),
+               "anchor": None if it.get("anchor") is None else np.asarray(it["anchor"])[it["fin"]]}
+        _, sd_adj = psd_state(_phys(it, p), adj)
         cri = _retr_cri(it, sd_adj, sizing, p[2], S_meas, gate=False)
         rri_new, iri_new = float(cri["dry_RRI_unitless"]), float(cri["dry_IRI_unitless"])
         # RRI is prior-bound, so the CRI step contracts slowly toward the
@@ -264,7 +287,7 @@ def fit_window(it):
         hist = (rri, g)
         d_iri = abs(iri_new - iri)
         if (n_iter > 1 and np.all(np.abs(theta - prev) * np.array(
-                [it["prior_ln_scale"], it["prior_slope"], it["prior_w"]])
+                [it["prior_m0"], it["prior_slope"], it["prior_w"]])
                 < np.array([0.005, 0.01, 0.01])) and dist < 0.001
                 and d_iri <= 0.01 * max(iri_new, 1e-5)):
             rri, iri = rri_new, iri_new
@@ -275,22 +298,30 @@ def fit_window(it):
     # final state step at the converged CRI (consistent state)
     base = _base(it, sizing, (rri, iri))
     theta, Sig_th, full = _state_step(it, base, rri, iri, theta, S_meas)
-    sdv = np.array([it["prior_ln_scale"], it["prior_slope"], it["prior_w"]])
+    sdv = np.array([it["prior_m0"], it["prior_slope"], it["prior_w"]])
     p = theta * sdv
     out["fit_converged"] = int(converged)
     out["fit_n_iter"] = n_iter
     out["dry_RRI_unitless"] = rri
     out["dry_IRI_unitless"] = iri
     out["iri_slope_unitless"] = float(p[2])
-    out["psd_correction_scale"] = float(np.exp(p[0]))
+    if _anchored(it):
+        # the level at and below the hinge is fixed: SMPS-range bins x C
+        out["psd_correction_curvature"] = float(p[0])
+        out["psd_correction_scale"] = float(it["common_factor"])
+        out["psd_anchor_overlap_ratio"] = float(it["overlap_ratio"])
+        out["psd_anchor_common_factor"] = float(it["common_factor"])
+    else:
+        out["psd_correction_scale"] = float(np.exp(p[0]))
     out["psd_correction_slope"] = float(p[1])
     post_sd = np.sqrt(np.clip(np.diag(Sig_th), 0, None))  # in prior-sigma units
-    out["prior_ratio_ln_scale"], out["prior_ratio_slope"], out["prior_ratio_w"] = (float(x) for x in post_sd)
+    k0 = "prior_ratio_curvature" if _anchored(it) else "prior_ratio_ln_scale"
+    out[k0], out["prior_ratio_slope"], out["prior_ratio_w"] = (float(x) for x in post_sd)
     out["dry_IRI_condvar_unitless"] = float(cri.get("dry_IRI_condvar_unitless", np.nan))
     out["dry_CRI_min_chi2_grid"] = float(cri.get("dry_CRI_min_chi2_unitless", np.nan))
     out["attempt_flag_CRI_unitless"] = 2   # provisional; the gate is in campaign_pass
 
-    phys = {"ln_scale": p[0], "slope": p[1]}
+    phys = _phys(it, p)
     w = p[2]
     d_st, n_st = psd_state(phys, base)
     y_meas = np.r_[[it["sca_meas"][x] for x in sca_w], [it["abs_meas"][x] for x in abs_w]]
@@ -303,7 +334,7 @@ def fit_window(it):
 
     # amplitude: modeled Sc550 of the fit state / of the archived PSD (same CRI)
     w_amp = HOLDOUT_WVL if HOLDOUT_WVL in sca_w else sca_w[len(sca_w) // 2]
-    d0, n0 = psd_state({}, base)
+    d0, n0 = psd_state({}, dict(base, anchor=None))   # the archived PSD
     c_fit = coeffs(d_st, n_st, rri, iri, w, [w_amp], ref)
     c_arc = coeffs(d0, n0, rri, iri, w, [w_amp], ref)
     amp = c_fit[w_amp][0] / c_arc[w_amp][0]
@@ -448,30 +479,31 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
     d50, gsd, rho [prior-sigma units, N(0,1)]. The IRI_ref conditional
     variance is replaced by the grid-posterior conditional variance (Q1).
     """
-    sdv = np.array([it["prior_ln_scale"], it["prior_slope"], it["prior_w"]])
+    sdv = np.array([it["prior_m0"], it["prior_slope"], it["prior_w"]])
     names = ["ln_scale", "slope", "w", "iri", "rri"]
     have_k = bool(np.isfinite(kappa) and kappa >= 0)
     if have_k:
         names.append("kappa")
-    held = ["lnD"] + (["d50", "gsd", "rho"] if it["d50"] > 0 else [])
+    held = ["lnD"] + (["d50", "gsd", "rho"] if it["d50"] > 0 else []) + (["anchor"] if _anchored(it) else [])
     names += held
     n = len(names)
     x0 = {"ln_scale": p_fit[0] / sdv[0], "slope": p_fit[1] / sdv[1], "w": p_fit[2] / sdv[2],
           "iri": iri, "rri": rri, "kappa": kappa if have_k else 0.0,
-          "lnD": 0.0, "d50": 0.0, "gsd": 0.0, "rho": 0.0}
+          "lnD": 0.0, "d50": 0.0, "gsd": 0.0, "rho": 0.0, "anchor": 0.0}
     rri_sd = (it["rri_max"] - it["rri_min"]) / np.sqrt(12.0)
     prec = {"ln_scale": 1.0, "slope": 1.0, "w": 1.0, "iri": 0.0, "rri": 1.0 / rri_sd ** 2,
-            "kappa": 0.0, "lnD": 1.0, "d50": 1.0, "gsd": 1.0, "rho": 1.0}
+            "kappa": 0.0, "lnD": 1.0, "d50": 1.0, "gsd": 1.0, "rho": 1.0, "anchor": 1.0}
     steps = {"ln_scale": 0.02 / sdv[0], "slope": 0.05 / sdv[1], "w": 0.05 / sdv[2],
              "iri": max(2e-4, 0.05 * iri), "rri": 0.005, "kappa": 0.01,
-             "lnD": 0.5, "d50": 0.5, "gsd": 0.5, "rho": 0.5}
+             "lnD": 0.5, "d50": 0.5, "gsd": 0.5, "rho": 0.5, "anchor": 0.5}
     wet_w = it["wet_wvl"]
     keys = sorted(k for k in P0 if np.isfinite(P0[k]))
     sca_w, abs_w = it["sca_w"], it["abs_w"]
 
     def evaluate(x):
-        phys = {"ln_scale": x["ln_scale"] * sdv[0], "slope": x["slope"] * sdv[1],
-                "lnD": x["lnD"] * it["lnd_sigma"], "d50": x["d50"], "gsd": x["gsd"], "rho": x["rho"]}
+        phys = _phys(it, [x["ln_scale"] * sdv[0], x["slope"] * sdv[1]])
+        phys.update({"lnD": x["lnD"] * it["lnd_sigma"], "d50": x["d50"], "gsd": x["gsd"], "rho": x["rho"],
+                     "ln_anchor": x["anchor"] * it.get("anchor_sigma", 0.0)})
         d, nn = psd_state(phys, base)
         Pv = products(d, nn, x["rri"], max(x["iri"], 0.0), x["w"] * sdv[2],
                       x["kappa"] if have_k else np.nan, it)
@@ -522,8 +554,13 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
     unc["dry_IRI_unitless"] = float(np.sqrt(max(C[i_iri, i_iri], 0)))
     jw = names.index("w")
     unc["iri_slope_unitless"] = float(np.sqrt(max(C[jw, jw], 0)) * sdv[2])
-    js = names.index("ln_scale")
-    unc["psd_correction_scale"] = float(np.exp(p_fit[0]) * np.sqrt(max(C[js, js], 0)) * sdv[0])
+    js = names.index("ln_scale")   # slot 0: ln scale (V8) or curvature (anchored)
+    if _anchored(it):
+        unc["psd_correction_curvature"] = float(np.sqrt(max(C[js, js], 0)) * sdv[0])
+        ja = names.index("anchor")
+        unc["psd_correction_scale"] = float(it["common_factor"] * np.sqrt(max(C[ja, ja], 0)) * it["anchor_sigma"])
+    else:
+        unc["psd_correction_scale"] = float(np.exp(p_fit[0]) * np.sqrt(max(C[js, js], 0)) * sdv[0])
     jl = names.index("slope")
     unc["psd_correction_slope"] = float(np.sqrt(max(C[jl, jl], 0)) * sdv[1])
     if have_k:
@@ -588,7 +625,9 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
         "cri_grid": cri_grid, "kappa_p": kappa_p,
         "rri_min": isa.rri_min, "rri_max": isa.rri_max,
         "iri_ref_nm": float(isa.iri_ref_nm), "max_iter": int(isa.fit_max_iter),
-        "prior_ln_scale": float(isa.fit_scale_prior_ln), "prior_slope": float(isa.fit_slope_prior),
+        "prior_m0": float(isa.fit_curvature_prior if isa.psd_correction_form == "anchored"
+                          else isa.fit_scale_prior_ln),
+        "prior_slope": float(isa.fit_slope_prior), "form": isa.psd_correction_form,
         "prior_w": float(isa.iri_slope_prior),
         "lnd_sigma": (isa.fallback_sizing_residual_lnd if fb else isa.sizing_residual_lnd)
         if isa.sizing_correction else um.OPC_DLND,
@@ -599,10 +638,32 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
         "rho": cfg.psd.impactor_rho_gcm3, "kappa_objective": isa.kappa_objective,
         "coarse_rho": cfg.psd.impactor_rho_gcm3,
     }
+    if isa.psd_correction_form == "anchored":
+        r = row.get("smps_opc_ratio_fallback" if fb else "smps_opc_ratio", np.nan)
+        r = float(r) if pd.notna(r) and r > 0 else 1.0
+        cf = float(cfg.psd.common_factor)
+        it.update(overlap_ratio=r, common_factor=cf, anchor_sigma=float(cfg.psd.anchor_sigma_ln),
+                  anchor=cf * np.where(it["opt_mask"], r, 1.0))
+    drop = dropped_channels(ts, cfg)
+    if drop:
+        it["sca_w"] = [w for w in it["sca_w"] if w not in drop]
+        it["sca_meas"] = {w: v for w, v in it["sca_meas"].items() if w not in drop}
     if coarse is not None:
         it["coarse_dpg_geo"] = coarse["dpg_geo"]
         it["coarse_dnd"] = np.array([row.get(c, np.nan) for c in coarse["cols"]], float)
     return it
+
+
+def dropped_channels(ts, cfg):
+    """Scattering wavelengths removed from the fit at window time ``ts``
+    (channels.channel_qc, CAMPAIGN_INTAKE.md K2)."""
+    day = pd.Timestamp(ts).strftime("%Y-%m-%d")
+    out = set()
+    for e in getattr(cfg.channels, "channel_qc", None) or []:
+        dates = e.get("dates", "*")
+        if dates == "*" or day in dates:
+            out.update(int(w) for w in e.get("drop_sca_nm", []))
+    return out
 
 
 def _safe_fit(it):
@@ -622,8 +683,9 @@ def _worker_init(isara_dir, sizing_state):
     up._SIZING = sizing_state
 
 
-def _ok_row(row, ch):
-    vals = [row.get(f"Sc{w}_dry_mean") for w in ch.dry_wvl_sca] + [row.get(f"Abs{w}_mean") for w in ch.dry_wvl_abs]
+def _ok_row(row, ch, drop=()):
+    vals = ([row.get(f"Sc{w}_dry_mean") for w in ch.dry_wvl_sca if w not in drop]
+            + [row.get(f"Abs{w}_mean") for w in ch.dry_wvl_abs])
     return all(v is not None and np.isfinite(v) for v in vals)
 
 
@@ -637,7 +699,7 @@ def run_all(windows_df, grid, cfg, coarse=None, progress=True):
     kappa_p = np.arange(cfg.isara.kappa_min, 1.40, 0.001)
     sizing_state = isara_bridge.build_sizing_state(grid, cfg)
     items = [_window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse)
-             for ts, row in good.iterrows() if _ok_row(row, cfg.channels)]
+             for ts, row in good.iterrows() if _ok_row(row, cfg.channels, dropped_channels(ts, cfg))]
     res, unc = {}, {}
     n_workers = cfg.isara.n_workers
     if n_workers <= 1:
@@ -700,13 +762,15 @@ def campaign_pass(res, unc, cfg):
             passed.iloc[i] = False
             qflag[i] |= FQ_NOT_CONVERGED
         if dof > 0:
-            sm = {w: float(row[f"Sc{w}_dry_mean"]) for w in sca_w}
+            drop = dropped_channels(ts, cfg)
+            sw = [w for w in sca_w if w not in drop]
+            sm = {w: float(row[f"Sc{w}_dry_mean"]) for w in sw}
             am = {w: float(row[f"Abs{w}_mean"]) for w in abs_w}
-            S = up.measurement_cov(sm, am, sca_w, abs_w, float(cfg.window.window_s), regime)
+            S = up.measurement_cov(sm, am, sw, abs_w, float(cfg.window.window_s), regime)
             c = row["curvature_term"]
             if np.isfinite(c):
-                S[: len(sca_w), : len(sca_w)] += np.diag((c * np.array([sm[w] for w in sca_w])) ** 2)
-            r = np.array([row.get(f"fitres_{k}", np.nan) for k in range(len(sca_w) + len(abs_w))])
+                S[: len(sw), : len(sw)] += np.diag((c * np.array([sm[w] for w in sw])) ** 2)
+            r = np.array([row.get(f"fitres_{k}", np.nan) for k in range(len(sw) + len(abs_w))])
             if np.all(np.isfinite(r)):
                 c2 = float(r @ np.linalg.solve(S, r))
                 res.at[ts, "fit_gate_chi2"] = c2
@@ -720,7 +784,10 @@ def campaign_pass(res, unc, cfg):
             qflag[i] |= FQ_LARGE_AMPLITUDE
         if abs(row.get("psd_correction_slope_z", 0.0)) > LARGE_CORRECTION_Z:
             qflag[i] |= FQ_LARGE_SLOPE
-        if max(row.get("prior_ratio_ln_scale", 0.0), row.get("prior_ratio_slope", 0.0)) > PRIOR_LIMITED_RATIO:
+        # the anchored curvature trades off against the slope, so its marginal
+        # posterior stays near the prior; only scale (V8) and slope count here
+        if np.nanmax([row.get("prior_ratio_ln_scale", 0.0),
+                      row.get("prior_ratio_slope", 0.0), 0.0]) > PRIOR_LIMITED_RATIO:
             qflag[i] |= FQ_PSD_PRIOR_LIMITED
         if row.get("prior_ratio_w", 0.0) > PRIOR_LIMITED_RATIO:
             qflag[i] |= FQ_IRI_SLOPE_PRIOR_LIMITED

@@ -179,3 +179,30 @@ def build_grid(df, psd_cfg):
         instrument=instr[keep],
         penetration=pen[keep],
     )
+
+
+def band_number(bins, dndlogd, lo, hi):
+    """Number concentration in [lo, hi] um from dN/dlogD columns (rows =
+    windows), counting the overlapping log-fraction of each bin. NaN where a
+    bin that overlaps the band is missing, or the bins do not cover it."""
+    dpl, dpu = np.asarray(bins["dpl"], float), np.asarray(bins["dpu"], float)
+    if dpl.min() > lo or dpu.max() < hi:
+        return None
+    w = np.clip(np.minimum(np.log10(dpu), np.log10(hi)) - np.maximum(np.log10(dpl), np.log10(lo)), 0, None)
+    X = np.asarray(dndlogd, float)
+    use = w > 0
+    out = (X[:, use] * w[use]).sum(axis=1)
+    out[~np.isfinite(X[:, use]).all(axis=1)] = np.nan
+    return out
+
+
+def overlap_ratio(smps_bins, smps_win, opc_bins, opc_win, lo, hi):
+    """Per-window SMPS/optical-sizer number ratio in [lo, hi] um (nominal
+    diameters), or None if either instrument does not cover the band."""
+    ns = band_number(smps_bins, smps_win, lo, hi)
+    no = band_number(opc_bins, opc_win, lo, hi)
+    if ns is None or no is None:
+        return None
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where((no > 0) & (ns > 0), ns / no, np.nan)
+    return r
