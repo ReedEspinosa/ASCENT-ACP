@@ -107,3 +107,19 @@ def test_sphere_channel_against_exact_mie():
             np.testing.assert_allclose(-o["x12"][0, j] / o["x11"][0, j], -x12 / x11, atol=5e-3)
             assert o["sca"][0, j] == pytest.approx(bsca, rel=2e-3)
             assert o["abs"][0, j] == pytest.approx(bext - bsca, rel=3e-3)
+
+
+def test_coated_limits_and_pymiecoated():
+    from polneph import coated
+    th = [10.0, 90.0, 170.0]
+    for x in (0.8, 4.7):
+        m = 1.52 + 0.003j
+        qe, qs, s11, s12 = coated.coated(0.5 * x, x, m, m, th)          # core = shell: homogeneous
+        he, hs, h11, h12 = mie.mie(x, m, th)
+        assert qe == pytest.approx(he, rel=1e-8) and np.allclose(s11, h11, rtol=1e-7)
+    pm = pytest.importorskip("pymiecoated", reason="pymiecoated not on path")
+    qe, qs, s11, _ = coated.coated(1.0, 4.7, 1.95 + 0.79j, 1.52 + 0.003j, [45.0])
+    ref = pm.Mie(x=1.0, m=1.95 + 0.79j, y=4.7, m2=1.52 + 0.003j)
+    s1, s2 = ref.S12(np.cos(np.deg2rad(45.0)))
+    assert qe == pytest.approx(ref.qext(), rel=1e-7)
+    assert s11[0] == pytest.approx(0.5 * (abs(s1) ** 2 + abs(s2) ** 2), rel=1e-7)

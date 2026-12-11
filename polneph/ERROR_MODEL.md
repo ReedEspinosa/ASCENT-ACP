@@ -325,6 +325,19 @@ Scripts: `scripts/mr_profile.py` (profile likelihood with S fixed), `mr_nuisance
   - By flight, the offset ranges +0.014 to +0.071; it is largest on the OA-rich flights 0826 and 0827 (OA fraction 0.9) and not organized by calibration group (M3 alone spans 0.014-0.071).
   - BB-influenced cycles (f60 > 0.006, n = 505): mr 1.568, offset +0.059. Others: mr 1.537, offset +0.033.
   - Within flights, mr follows f60 (ρ = +0.19) and OA fraction (+0.19).
+  - BC (SP2 90-550 nm, volume fraction of AMS + BC): median 0.9% (p10-p90 0.5-1.6%). mr by BC fraction: < 0.5% → 1.529 (offset +0.031, SPHf 0.86); 0.5-1% → 1.534 (+0.032, 0.85); 1-2% → 1.567 (+0.056, 0.82). Within flights ρ(mr, f_BC) = +0.25, the strongest tracer (confounded with smoke).
+  - **Forward-model-error test, coated spheres (`scripts/fme_coated.py`, `polneph/coated.py`).** Truth: the v6 PSD of a median cycle (0827, 0906), shell 1.52+0i, BC core 1.95+0.79i concentric, noise-free, base error model. `coated.py` (a BHCOAT port) matches pymiecoated to 1e-9.
+    - Retrieved mr(532) minus the volume-mix n:
+
+      | Truth | base prior | soft sph prior | spheres only |
+      |---|---|---|---|
+      | homogeneous spheres | +0.011 / +0.019 | +0.005 / +0.007 | +0.002 / +0.003 |
+      | 0.9% BC, concentric core in all fine particles | +0.030 / +0.024 | +0.015 / +0.013 | +0.011 / +0.009 |
+      | 0.9% BC, 4.5% cores in 20% of the fine volume | +0.018 / +0.019 | +0.009 / +0.008 | +0.005 / +0.005 |
+      | 0.9% BC external | +0.009 / +0.016 | +0.003 / +0.005 | −0.001 / +0.001 |
+
+    - χ²/n stays at ≤ 0.002 (noise-free): the coated signature is absorbed by mr↑ and SPH(fine)↓, undetectable in the fit. Concentric cores are the extreme case (centred in the internal-field focus); the A.14 MSTM off-centre grid (`feasibility/kernels/D1_eccentric_*.nc`) can bound the eccentric case.
+    - **The base configuration biases mr by +0.01 to +0.02 even for homogeneous spheres:** the SPH prior (zns ~ N(0, 3), mean SPH 0.5) pulls the solution along the mr-SPH degeneracy. A spherical-leaning fine-mode prior removes most of this.
   - Reading: about half of the excess follows smoke and may be real (BBOA n of 1.55-1.60 is reported). A baseline of about +0.03 for non-smoke aerosol (n_OA ≈ 1.545 needed at O:C 0.85) is high for oxidized OA but within the literature range. No instrument direction tested explains it.
 - **Level:** red reads 12% low against green relative to the CRD (PLAN M3); per-flight spectral factors are applied. The green drift vs additive test against raw TSI over 7-170° (`scripts/tsi_level_drift.py`) is inconclusive: per-slot scatter is 15-40%, and the fitted offset changes sign with the flexibility of g(t).
 

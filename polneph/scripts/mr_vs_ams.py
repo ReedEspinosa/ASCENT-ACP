@@ -90,7 +90,7 @@ def main(run):
             nmix = [n_inorg + vols["OA"] / vt * no for no in N_OA]
             rows.append((day, z["x"][k, nm.index("mr:g532")], z["sigma"][k, nm.index("mr:g532")],
                          *nmix, vols["OA"] / vt, oc, tot, m["f60_lt_1um_AMS_60s"], m["f44_lt_1um_AMS_60s"],
-                         np.log(z["bsca532_meas"][k]), z["sph:fine"][k]))
+                         np.log(z["bsca532_meas"][k]), z["sph:fine"][k], vols["BC"] / vt))
     day = np.array([r[0] for r in rows])
     R = np.array([r[1:] for r in rows], float)
     mr, sig, n45, n50, n55, foa, oc = R[:, 0], R[:, 1], R[:, 2], R[:, 3], R[:, 4], R[:, 5], R[:, 6]
@@ -105,10 +105,12 @@ def main(run):
     need = (mr - n_inorg_part) / np.where(foa > 0.2, foa, np.nan)
     print(f"implied n_OA to close (cycles with OA frac > 0.2): median {np.nanmedian(need):.3f} "
           f"(p16-p84 {np.nanpercentile(need, 16):.3f}-{np.nanpercentile(need, 84):.3f})")
-    f60, f44, lb, sphf = R[:, 8], R[:, 9], R[:, 10], R[:, 11]
+    f60, f44, lb, sphf, fbc = R[:, 8], R[:, 9], R[:, 10], R[:, 11], R[:, 12]
+    print("BC volume fraction (SP2 90-550 nm / AMS+BC) percentiles 10/50/90:",
+          np.round(np.nanpercentile(fbc, [10, 50, 90]), 4))
     # within-flight: deviations from each flight's median
     dev = {}
-    for name, v in (("mr", mr), ("f60", f60), ("f44", f44), ("OAfrac", foa), ("n_AMS", n50), ("ln bsca", lb),
+    for name, v in (("mr", mr), ("f_BC", fbc), ("f60", f60), ("f44", f44), ("OAfrac", foa), ("n_AMS", n50), ("ln bsca", lb),
                     ("SPHf", sphf)):
         w = v.copy()
         for dd in np.unique(day):
@@ -120,7 +122,14 @@ def main(run):
     print("f60 percentiles 10/50/90:", np.round(np.nanpercentile(f60, [10, 50, 90]), 4))
     hi = f60 > 0.006
     print(f"cycles with f60 > 0.006 (BB-influenced, background ~0.003): {hi.sum()}; mr {np.median(mr[hi]):.3f} vs {np.median(mr[~hi]):.3f}; "
-          f"offset vs n_AMS {np.median(mr[hi] - n50[hi]):+.3f} vs {np.median(mr[~hi] - n50[~hi]):+.3f}")
+          f"offset vs n_AMS {np.median(mr[hi] - n50[hi]):+.3f} vs {np.median(mr[~hi] - n50[~hi]):+.3f}; "
+          f"f_BC {np.nanmedian(fbc[hi]):.4f} vs {np.nanmedian(fbc[~hi]):.4f}")
+    print(f"pooled Spearman mr vs f_BC {spearmanr(mr, fbc, nan_policy='omit')[0]:+.2f}; "
+          f"offset vs f_BC {spearmanr(mr - n50, fbc, nan_policy='omit')[0]:+.2f}")
+    for lo_, hi_ in ((0, 0.005), (0.005, 0.01), (0.01, 0.02), (0.02, 1)):
+        s_ = (fbc >= lo_) & (fbc < hi_)
+        print(f"  f_BC [{lo_:.3f},{hi_:.3f}): n {s_.sum():4d} mr {np.median(mr[s_]):.3f} offset {np.median(mr[s_] - n50[s_]):+.3f} "
+              f"SPHf {np.median(sphf[s_]):.2f}")
     print(f"{'flight':>9} {'n':>4} {'mr':>6} {'n_AMS':>6} {'d':>7} {'r':>6} {'OAfrac':>6}")
     for dd in np.unique(day):
         s = day == dd
