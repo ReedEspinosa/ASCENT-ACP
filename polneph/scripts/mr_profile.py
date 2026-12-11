@@ -35,7 +35,8 @@ def _block_chi2(r, S, sel):
 
 
 def _one(c):
-    fm, cov, prior = ms._S["fm"], ms._S["cov"], ms._S["prior"]
+    fm, cov = ms._S["fm"], ms._S["cov"]
+    prior = ms.cycle_prior(c)
     lay = fm.layout
     try:
         res, S = retrieve.solve_two_pass(fm, c.y, cov, mask=c.mask, prior=prior, T=c.T, P=c.P)

@@ -29,6 +29,11 @@ class PriorConfig:
     smooth_lnmi_sigma: float = 0.5
     lnV_d2_sigma: float = None          # second-difference smoothness on ln V (bin bases)
     lngain_sigmas: dict = field(default_factory=dict)   # per channel override
+    # --- prior v2 options (2026-12-11); all None/empty reproduces the v1 prior ---
+    fns_prior: dict = field(default_factory=dict)       # group -> (mean, sigma) for shape="linear"
+    mr_level: tuple = None              # (mean, sigma) on the channel-mean mr; replaces the per-channel mr prior
+    lnV_shape: tuple = None             # (r_v [um], ln sigma_g): lognormal shape of the ln V prior mean
+    lnV_sigma_coarse: float = None      # ln V sigma ramps from lnV_sigma (r <= 0.5 um) to this at the last node
 
 
 @dataclass
@@ -39,7 +44,17 @@ class Bounds:
     zns: tuple = (-8.0, 8.0)
 
 
-def build_prior(layout, cfg=PriorConfig()):
+def lnV_prior_mean(basis, cfg, v_total=1.0):
+    """ln V per basis function for a lognormal volume shape with total v_total."""
+    rv, ls = cfg.lnV_shape
+    lnn = np.log(basis.nodes)
+    w = np.exp(-0.5 * ((lnn - np.log(rv)) / ls) ** 2) * basis._area
+    w = w / w.sum()
+    return np.log(np.maximum(v_total * w, 1e-12))
+
+
+def build_prior(layout, cfg=PriorConfig(), basis=None, v_total=1.0):
+    """Prior mean and precision. basis / v_total are needed for cfg.lnV_shape (prior v2)."""
     n = layout.n
     xa = np.zeros(n)
     P = np.zeros((n, n))
@@ -47,11 +62,33 @@ def build_prior(layout, cfg=PriorConfig()):
     def diag(sl, mean, sigma):
         xa[sl] = mean
         idx = np.arange(n)[sl]
-        P[idx, idx] += 1.0 / sigma ** 2
+        P[idx, idx] += 1.0 / np.asarray(sigma, float) ** 2
 
-    diag(layout.s_lnV, cfg.lnV_mean, cfg.lnV_sigma)
-    diag(layout.s_zns, cfg.zns_mean, cfg.zns_sigma)
-    diag(layout.s_mr, cfg.mr_mean, cfg.mr_sigma)
+    if cfg.lnV_shape is not None:
+        sig = np.full(layout.s_lnV.stop - layout.s_lnV.start, cfg.lnV_sigma, float)
+        if cfg.lnV_sigma_coarse is not None:
+            lnn = np.log(basis.nodes)
+            t = np.clip((lnn - np.log(0.5)) / (lnn[-1] - np.log(0.5)), 0.0, 1.0)
+            sig = cfg.lnV_sigma + t * (cfg.lnV_sigma_coarse - cfg.lnV_sigma)
+        diag(layout.s_lnV, lnV_prior_mean(basis, cfg, v_total), sig)
+    else:
+        diag(layout.s_lnV, cfg.lnV_mean, cfg.lnV_sigma)
+    if layout.shape_linear:
+        idx = np.arange(n)[layout.s_zns]
+        for k, g in zip(idx, layout.group_names):
+            m, s_ = cfg.fns_prior.get(g, (0.5, 1.0))
+            xa[k] = m
+            P[k, k] += 1.0 / s_ ** 2
+    else:
+        diag(layout.s_zns, cfg.zns_mean, cfg.zns_sigma)
+    if cfg.mr_level is not None:
+        idx = np.arange(n)[layout.s_mr]
+        xa[idx] = cfg.mr_level[0]
+        d = np.zeros(n)
+        d[idx] = 1.0 / idx.size
+        P += np.outer(d, d) / cfg.mr_level[1] ** 2
+    else:
+        diag(layout.s_mr, cfg.mr_mean, cfg.mr_sigma)
     diag(layout.s_lnmi, cfg.lnmi_mean, cfg.lnmi_sigma)
     if layout.fit_gain:
         for k, c in enumerate(layout.channels):
@@ -91,7 +128,8 @@ class Result:
 def _clip(x, layout, bounds):
     x = x.copy()
     for sl, (lo, hi) in ((layout.s_mr, bounds.mr), (layout.s_lnmi, bounds.lnmi),
-                         (layout.s_lnV, bounds.lnV), (layout.s_zns, bounds.zns)):
+                         (layout.s_lnV, bounds.lnV),
+                         (layout.s_zns, (0.0, 1.0) if layout.shape_linear else bounds.zns)):
         x[sl] = np.clip(x[sl], lo, hi)
     return x
 
@@ -153,7 +191,7 @@ def global_start(fm, y, S, mask, mr_nodes=range(2, 21, 2), mi_nodes=range(1, 14)
     vmax = v.max() if v.max() > 0 else 1.0
     lnV = np.log(np.maximum(v, 1e-3 * vmax))
     nc = len(lay.channels)
-    x0 = lay.pack(lnV, np.full(len(lay.group_names), np.log(fns / (1 - fns))),
+    x0 = lay.pack(lnV, np.full(len(lay.group_names), fns if lay.shape_linear else np.log(fns / (1 - fns))),
                   np.full(nc, mr), np.full(nc, np.log(mi)))
     return x0
 

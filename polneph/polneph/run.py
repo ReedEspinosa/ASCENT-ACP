@@ -14,15 +14,48 @@ from . import additive, calib, errors, forward, instruments, noise, patterns, re
 
 OUT = Path(__file__).resolve().parents[1] / "output"
 BASIS = sizebasis.TriangleBinBasis.default
-PRIOR = retrieve.PriorConfig(lnV_d2_sigma=1.0)
+PRIOR_V1 = retrieve.PriorConfig(lnV_d2_sigma=1.0)
+# Prior v2 (2026-12-11, agreed with Reed): fine mode near-spherical (linear non-spherical fraction),
+# mr level 1.51 with a realistic width, ln V mean a lognormal (r_v 0.18 um, ln sigma 0.7) scaled to
+# the measured scattering, loose (sigma 3 in ln V, widening to 5 for the coarse bins).
+PRIOR_V2 = retrieve.PriorConfig(lnV_d2_sigma=1.0, lnV_sigma=3.0, lnV_sigma_coarse=5.0, lnV_shape=(0.18, 0.7),
+                                mr_level=(1.51, float(os.environ.get("POLNEPH_MR_LEVEL_SIGMA", "0.05"))),
+                                fns_prior={"fine": (0.0, 0.15), "coarse": (0.5, 0.5)})
+PRIOR_VERSION = os.environ.get("POLNEPH_PRIOR", "v2")
+PRIOR = PRIOR_V2 if PRIOR_VERSION == "v2" else PRIOR_V1
+SHAPE = "linear" if PRIOR_VERSION == "v2" else "logit"
 USE_PATTERNS = os.environ.get("POLNEPH_PATTERNS", "1") == "1"
 USE_POLARIZED = os.environ.get("POLNEPH_POLARIZED", "0") == "1"   # polarized additive offset c (additive.py)
 _STATE = {}
 
 
+def sca_per_volume(fm, cfg, wl_channel="g532"):
+    """b_sca [Mm^-1] per unit total volume [um^3 cm^-3] of the prior-mean shape (spheres)."""
+    key = (id(fm), cfg.lnV_shape, cfg.mr_level)
+    if key not in _SPV:
+        lay = fm.layout
+        nc = len(lay.channels)
+        x = lay.pack(retrieve.lnV_prior_mean(fm.basis, cfg, 1.0),
+                     np.zeros(len(lay.group_names)) if lay.shape_linear else np.full(len(lay.group_names), -8.0),
+                     np.full(nc, cfg.mr_level[0] if cfg.mr_level else cfg.mr_mean), np.full(nc, cfg.lnmi_mean))
+        _SPV[key] = fm.products(x)[wl_channel]["b_sca"]
+    return _SPV[key]
+
+
+def cycle_prior(fm, cfg, bsca532):
+    """Prior for one cycle: v1 is fixed; v2 scales the ln V mean to the measured scattering."""
+    if cfg.lnV_shape is None:
+        return retrieve.build_prior(fm.layout, cfg)
+    vt = float(bsca532) / sca_per_volume(fm, cfg) if np.isfinite(bsca532) and bsca532 > 0 else 1.0
+    return retrieve.build_prior(fm.layout, cfg, basis=fm.basis, v_total=vt)
+
+
+_SPV = {}
+
+
 def _init(day):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
-    fm = forward.ForwardModel(instruments.PINEPH2_SEAC4RS, BASIS())
+    fm = forward.ForwardModel(instruments.PINEPH2_SEAC4RS, BASIS(), shape=SHAPE)
     group = calib.SEAC4RS_FLIGHT_GROUP[day]
     cals = {"b473": calib.load(group, 473), "g532": calib.load(group, 532), "r671": calib.load(group, 671)}
     nm = noise.load(fm) if (noise.CACHE / "seac4rs.npz").exists() else None
@@ -36,11 +69,12 @@ def _init(day):
         if sig is not None:
             analytic[c.name] = dataclasses.replace(analytic[c.name], stray_env=sig)
     _STATE.update(fm=fm, cov=errors.PhysicalCovariance(cals, noise=nm, patterns=pats, analytic=analytic),
-                  prior=retrieve.build_prior(fm.layout, PRIOR))
+                  prior=PRIOR)
 
 
 def retrieve_cycle(cyc):
-    fm, cov, prior = _STATE["fm"], _STATE["cov"], _STATE["prior"]
+    fm, cov = _STATE["fm"], _STATE["cov"]
+    prior = cycle_prior(fm, _STATE["prior"], cyc.metrics["bsca532"])
     t0 = time.time()
     try:
         if not cyc.mask.any():

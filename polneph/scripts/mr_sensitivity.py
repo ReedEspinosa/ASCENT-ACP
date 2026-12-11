@@ -18,16 +18,18 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from polneph import (additive, calib, errors, forward, instruments, noise, patterns,  # noqa: E402
-                     retrieve, sampling, sizebasis)
+                     retrieve, run, sampling, sizebasis)
 
 DAYS = ("20130819", "20130827", "20130906", "20130916")
 N_DEF = 40
-BASE_PRIOR = dict(lnV_d2_sigma=1.0)
+# base prior: polneph.run.PRIOR (v2 unless POLNEPH_PRIOR=v1); variants override fields of it.
+# Shape variants are written for both parametrizations: 'prior' (logit) / 'prior_lin' (linear).
+SPHERES_LIN = dict(fns_prior={"fine": (0.0, 1e-3), "coarse": (0.0, 1e-3)})
 
 VARIANTS = {
     "base": {},
     "+polarized c": dict(apply_polarized=True),
-    "spheres only": dict(prior=dict(zns_mean=-8.0, zns_sigma=0.01)),
+    "spheres only": dict(prior=dict(zns_mean=-8.0, zns_sigma=0.01), prior_lin=SPHERES_LIN),
     "no b": dict(apply_additive=False),
     "no level factors": dict(apply_level=False),
     "no patterns": dict(patterns=False),
@@ -39,8 +41,15 @@ VARIANTS = {
     "smooth lnV 3": dict(prior=dict(lnV_d2_sigma=3.0)),
     "free spectral mr": dict(prior=dict(smooth_mr_sigma=1.0)),
     "basis from 0.03 um": dict(basis_lo=0.03),
-    "+c, spheres": dict(apply_polarized=True, prior=dict(zns_mean=-8.0, zns_sigma=0.01)),
-    "soft sph prior": dict(prior=dict(zns_mean=-3.0, zns_sigma=1.0)),
+    "+c, spheres": dict(apply_polarized=True, prior=dict(zns_mean=-8.0, zns_sigma=0.01), prior_lin=SPHERES_LIN),
+    "soft sph prior": dict(prior=dict(zns_mean=-3.0, zns_sigma=1.0),
+                           prior_lin=dict(fns_prior={"fine": (0.0, 0.15), "coarse": (0.5, 0.5)})),
+    "v1-like shape (lin)": dict(prior_lin=dict(fns_prior={"fine": (0.5, 1.0), "coarse": (0.5, 1.0)})),
+    "mr level sig 0.04": dict(prior=dict(mr_level=(1.51, 0.04))),
+    "mr level sig 0.06": dict(prior=dict(mr_level=(1.51, 0.06))),
+    "mr level sig 0.10": dict(prior=dict(mr_level=(1.51, 0.10))),
+    "mr level 1.53 sig 0.05": dict(prior=dict(mr_level=(1.53, 0.05))),
+    "flat lnV prior (v1)": dict(prior=dict(lnV_shape=None, lnV_sigma=6.0, lnV_sigma_coarse=None)),
     "F11 only prior1.60": dict(drop="DoLP", prior=dict(mr_mean=1.60)),
     "DoLP only prior1.60": dict(drop="lnF11", prior=dict(mr_mean=1.60)),
     "base prior1.60": dict(prior=dict(mr_mean=1.60)),
@@ -56,14 +65,14 @@ if os.environ.get("MRS_ONLY"):
 _S = {}
 
 
-def _setup(day, opt, mr_fixed=None):
+def _setup(day, opt):
     os.environ["OMP_NUM_THREADS"] = "1"
     lo = opt.get("basis_lo")
     basis = (sizebasis.TriangleBinBasis(np.exp(np.linspace(np.log(lo), np.log(2.9), 18)),
                                         ["fine" if r < 0.5 else "coarse" for r in
                                          np.exp(np.linspace(np.log(lo), np.log(2.9), 18))])
              if lo else sizebasis.TriangleBinBasis.default())
-    fm = forward.ForwardModel(instruments.PINEPH2_SEAC4RS, basis)
+    fm = forward.ForwardModel(instruments.PINEPH2_SEAC4RS, basis, shape=run.SHAPE)
     grp = calib.SEAC4RS_FLIGHT_GROUP[day]
     cals = {"b473": calib.load(grp, 473), "g532": calib.load(grp, 532), "r671": calib.load(grp, 671)}
     analytic = dict(errors.ANALYTIC_SEAC4RS)
@@ -73,11 +82,15 @@ def _setup(day, opt, mr_fixed=None):
             analytic[c.name] = dataclasses.replace(analytic[c.name], stray_env=sig)
     pats = patterns.load(grp) if opt.get("patterns", True) else None
     cov = errors.PhysicalCovariance(cals, noise=noise.load(fm), patterns=pats, analytic=analytic)
-    pr = dict(BASE_PRIOR)
-    pr.update(opt.get("prior", {}))
-    if mr_fixed is not None:
-        pr.update(mr_mean=mr_fixed, mr_sigma=1e-3, smooth_mr_sigma=1.0)
-    _S.update(fm=fm, cov=cov, prior=retrieve.build_prior(fm.layout, retrieve.PriorConfig(**pr)), opt=opt)
+    pr = dict(opt.get("prior_lin" if fm.layout.shape_linear else "prior", {}))
+    if fm.layout.shape_linear:
+        pr.update({k: v for k, v in opt.get("prior", {}).items() if not k.startswith("zns")})
+    cfg = dataclasses.replace(run.PRIOR, **pr)
+    _S.update(fm=fm, cov=cov, cfg=cfg, prior=None, opt=opt)
+
+
+def cycle_prior(c):
+    return run.cycle_prior(_S["fm"], _S["cfg"], c.metrics["bsca532"])
 
 
 def _cycles(day, fm, opt, n):
@@ -104,7 +117,8 @@ def _cycles(day, fm, opt, n):
 
 
 def _one(c):
-    fm, cov, prior = _S["fm"], _S["cov"], _S["prior"]
+    fm, cov = _S["fm"], _S["cov"]
+    prior = cycle_prior(c)
     try:
         res, _ = retrieve.solve_two_pass(fm, c.y, cov, mask=c.mask, prior=prior, T=c.T, P=c.P)
     except Exception:          # noqa: BLE001
@@ -114,10 +128,10 @@ def _one(c):
             res.sigma[fm.layout.index["mr:g532"]], res.chi2)
 
 
-def run_variant(name, opt, n, mr_fixed=None):
+def run_variant(name, opt, n):
     rows = []
     for day in DAYS:
-        _setup(day, opt, mr_fixed)
+        _setup(day, opt)
         cyc = _cycles(day, _S["fm"], opt, n)
         with get_context("fork").Pool(8) as pool:
             rows += [(day,) + r for r in pool.map(_one, cyc)]

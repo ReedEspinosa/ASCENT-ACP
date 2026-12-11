@@ -3,7 +3,9 @@
 State (see StateLayout):
   lnV[j]        ln volume concentration of size-basis function j [um^3 cm^-3]
   zns[group]    logit of the non-spherical volume fraction of each size group
-                (GRASP "sphericity" SPH = 1 - sigmoid(zns))
+                (GRASP "sphericity" SPH = 1 - sigmoid(zns)); or, with
+  fns[group]    shape="linear", the non-spherical volume fraction itself in [0, 1]
+                (the forward model is linear in it; no saturation at SPH -> 1)
   mr[c], lnmi[c] refractive index at each phase channel's wavelength
   lngain[c]     optional per-channel multiplicative gain on F11 and F12
                 (laser power / calibration level nuisance; DoLP unaffected)
@@ -31,10 +33,11 @@ class StateLayout:
     group_names: tuple       # distinct groups with a shape parameter
     channels: tuple          # phase-channel names
     fit_gain: bool = False
+    shape_linear: bool = False
 
     def __post_init__(self):
         names = [f"lnV:{b}" for b in self.basis_names]
-        names += [f"zns:{g}" for g in self.group_names]
+        names += [f"{'fns' if self.shape_linear else 'zns'}:{g}" for g in self.group_names]
         names += [f"mr:{c}" for c in self.channels]
         names += [f"lnmi:{c}" for c in self.channels]
         if self.fit_gain:
@@ -63,7 +66,8 @@ class StateLayout:
 class ForwardModel:
     """Builds channel tables for an instrument and evaluates y(x), J(x)."""
 
-    def __init__(self, instrument, basis, kernel_file=None, fit_gain=False, kernel_path=kn.KERNEL_V5):
+    def __init__(self, instrument, basis, kernel_file=None, fit_gain=False, kernel_path=kn.KERNEL_V5,
+                 shape="logit"):
         self.instrument = instrument
         self.basis = basis
         angles = np.unique(np.concatenate([c.angles_deg for c in instrument.phase]))
@@ -73,7 +77,7 @@ class ForwardModel:
         self.abs_tables = {a.name: kf.channel(a.wavelength_um, basis) for a in instrument.absorption}
         group_names = tuple(dict.fromkeys(basis.groups))
         self.layout = StateLayout(basis.names, basis.groups, group_names,
-                                  tuple(c.name for c in instrument.phase), fit_gain)
+                                  tuple(c.name for c in instrument.phase), fit_gain, shape == "linear")
         self._gidx = np.array([group_names.index(g) for g in basis.groups])
         self.n_obs_phase = [len(c.angles_deg) for c in instrument.phase]
         self.ny = 2 * sum(self.n_obs_phase) + len(instrument.absorption)
@@ -87,6 +91,14 @@ class ForwardModel:
         lab += [("babs", a.name, np.nan) for a in self.instrument.absorption]
         return lab
 
+    def shape_fraction(self, x):
+        """Non-spherical volume fraction per group and its derivative w.r.t. the state."""
+        z = np.asarray(x, float)[self.layout.s_zns]
+        if self.layout.shape_linear:
+            return np.clip(z, 0.0, 1.0), np.ones_like(z)
+        f = _sigmoid(z)
+        return f, f * (1.0 - f)
+
     def _mix(self, arr, fns):
         """Mix sphere/spheroid per basis function: arr (shape, j, ...) -> (j, ...)."""
         f = fns[self._gidx].reshape((-1,) + (1,) * (arr.ndim - 2))
@@ -97,8 +109,7 @@ class ForwardModel:
         x = np.asarray(x, float)
         V = np.exp(x[lay.s_lnV])
         zns = x[lay.s_zns]
-        fns = _sigmoid(zns)
-        dfns = fns * (1.0 - fns)
+        fns, dfns = self.shape_fraction(x)
         mr = x[lay.s_mr]
         mi = np.exp(x[lay.s_lnmi])
         gain = x[lay.s_gain] if lay.fit_gain else np.zeros(len(lay.channels))
@@ -169,7 +180,7 @@ class ForwardModel:
         volume per group and SPH per group."""
         lay = self.layout
         V = np.exp(x[lay.s_lnV])
-        fns = _sigmoid(x[lay.s_zns])
+        fns, _ = self.shape_fraction(x)
         mr, mi = x[lay.s_mr], np.exp(x[lay.s_lnmi])
         out = {}
         for ci, c in enumerate(self.instrument.phase):

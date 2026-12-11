@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, "/Users/wrespino/Synced/Local_Code_MacBook/GEOSmie_TOA/pymiecoated")
 import mr_sensitivity as ms  # noqa: E402
 from pymiecoated import Mie  # noqa: E402
-from polneph import mie, retrieve  # noqa: E402
+from polneph import mie, retrieve, run  # noqa: E402
 
 M_BC = complex(1.95, 0.79)
 OUT = Path(__file__).resolve().parents[1] / "output"
@@ -89,7 +89,7 @@ def observe(fm, dvdlnr, lnr, m_shell, fc, r_coat=0.5, ext_bc=0.0, wcoat=1.0):
         ssa[c.name] = S / E
     y = np.concatenate(lnf + dol + [np.array([optics(a.wavelength_um)[0] - optics(a.wavelength_um)[1]])
                                     for a in fm.instrument.absorption])
-    return y, ssa
+    return y, ssa, optics(0.532)[1]
 
 
 def maxwell_garnett(m_host, m_inc, f):
@@ -106,7 +106,7 @@ def main(day="20130827", seac4rs=False, variant="base"):
     V = np.exp(z["x"][k, lv])
     ms._setup(day, ms.VARIANTS[variant])
     print(f"retrieval variant: {variant} {ms.VARIANTS[variant]}")
-    fm, cov, prior = ms._S["fm"], ms._S["cov"], ms._S["prior"]
+    fm, cov = ms._S["fm"], ms._S["cov"]
     lo, hi = fm.basis.support_lnr()
     lnr = np.linspace(lo, hi, 220)
     dvdlnr = V @ fm.basis.evaluate(lnr)
@@ -126,7 +126,8 @@ def main(day="20130827", seac4rs=False, variant="base"):
              ("core 5% fine", 0.05, 0.0), ("core 10% fine", 0.10, 0.0), ("external BC 2%", 0.0, 0.02)]
         cases = [c + (1.0,) for c in cases]
     for name, fc, ext, w in cases:
-        y, ssa_t = observe(fm, dvdlnr, lnr, m_s, fc, ext_bc=ext, wcoat=w)
+        y, ssa_t, bsca = observe(fm, dvdlnr, lnr, m_s, fc, ext_bc=ext, wcoat=w)
+        prior = run.cycle_prior(fm, ms._S["cfg"], bsca)
         mask = np.isfinite(y)
         res, _ = retrieve.solve_two_pass(fm, y, cov, mask=mask, prior=prior, T=308.0, P=75000.0)
         p = fm.products(res.x)
