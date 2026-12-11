@@ -90,14 +90,16 @@ def prepare_frame(df, meta, cfg):
     masks = filtering.row_qc(df, optical, cfg)
     if cfg.basis.target != "ambient":
         return optical, masks, None
-    colmeta, headers, _, assigned = netcdf_export.column_meta(cfg, df, meta)
+    colmeta, headers, fammap, assigned = netcdf_export.column_meta(cfg, df, meta)
     if not headers:
         raise basis.BasisError(
             "basis.target = 'ambient' needs the source ICARTT headers to know each "
             f"column's basis, and none were found in merge.icartt_dir "
             f"({cfg.merge.icartt_dir!r}) for merge.filename_regex")
-    table = basis.column_table(df.columns, colmeta, assigned, cfg)
+    table = basis.column_table(df.columns, colmeta, assigned, cfg,
+                               has_data=df.notna().any().to_dict())
     state = basis.to_ambient(df, table, cfg)
+    state.scan = (colmeta, headers, fammap)
     n_conv = int(table["convert"].sum())
     f = state.factor.dropna()
     # retrieval inputs: a row without a factor is unusable only if one of

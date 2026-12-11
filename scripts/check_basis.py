@@ -52,7 +52,8 @@ def report(cfg_path, show_columns=False, csv_dir=None):
         print(f"  NO source headers found in {cfg.merge.icartt_dir!r}: the basis of "
               "every column is unknown and the run would stop.")
         return False
-    table = basis.column_table(df.columns, colmeta, assigned, cfg, strict=False)
+    table = basis.column_table(df.columns, colmeta, assigned, cfg, strict=False,
+                               has_data=df.notna().any().to_dict())
 
     pd.set_option("display.width", 200, "display.max_rows", 500, "display.max_colwidth", 60)
     print("\nPer-volume columns by family and instrument:")

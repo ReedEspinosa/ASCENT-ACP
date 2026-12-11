@@ -76,7 +76,7 @@ def _stp_reference_override(token, cfg):
     return None
 
 
-def column_table(columns, colmeta, assigned, cfg, strict=True):
+def column_table(columns, colmeta, assigned, cfg, strict=True, has_data=None):
     """Basis of every merged column, as a DataFrame indexed by column.
 
     Columns: ``label`` (STP | ambient | not_applicable | unspecified, after
@@ -86,6 +86,10 @@ def column_table(columns, colmeta, assigned, cfg, strict=True):
     ``instrument``, ``variable`` (the header's variable name), ``units``,
     ``family`` and ``note`` for the report.
     ``assigned`` is ``families.assign_families`` output ({col: (family, title)}).
+    ``has_data`` ({col: bool}, optional) marks the columns that hold any
+    value: one of those without a header variable (outside the navigation
+    family) is unresolved too, since neither its units nor its basis are
+    known and it would otherwise pass through unconverted.
     Raises :class:`BasisError` listing every unresolved column; with
     ``strict=False`` the list is returned in ``table.attrs['unresolved']``
     instead (``scripts/check_basis.py``).
@@ -101,6 +105,10 @@ def column_table(columns, colmeta, assigned, cfg, strict=True):
                "label": r["cond"], "label_source": "override" if r["overridden"] else "header",
                "extensive": ext, "convert": False, "T_ref_K": np.nan, "P_ref_hPa": np.nan,
                "ref_source": "", "note": r["note"]}
+        if r["var"] is None and fam != "state_nav" and has_data is not None \
+                and bool(has_data.get(col, False)):
+            unresolved.append(f"{col}: no source header describes this column (units and "
+                              "basis unknown); check merge.instruments / filename_regex")
         if ext and r["cond"] == "unspecified" and not r["acknowledged"]:
             unresolved.append(f"{col} [{units}; instrument {r['token'] or '?'}]: the "
                               "header states no STP/ambient basis")
@@ -208,6 +216,7 @@ class BasisState:
     missing_pt: pd.Series     # rows without a factor: converted columns hold fill there
     converted: bool           # False when the frame was left on its archived basis
     n_archived_factor: int = 0   # rows whose factor came from the archive's own column
+    scan: tuple = None        # (ColumnMeta, headers, family map) behind the table, for the export
 
     def applied(self, col):
         """The factor Series multiplied into ``col`` (ones if not converted)."""

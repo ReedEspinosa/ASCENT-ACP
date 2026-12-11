@@ -267,7 +267,7 @@ def measurement_conditions(varinfo, instrument_data_info="", other_comments=""):
         return "ambient"
     if any(t in units for t in ("ppm", "ppb", "ppt")) or re.search(r"_pp[mbt]v?(?:_|$)", name):
         return "not_applicable"  # mole fractions are T/P-independent
-    if any(t in units for t in ("unitless", "percent", "fraction", "second",
+    if any(t in units for t in ("unitless", "percent", "%", "fraction", "second",
                                 "degree", "none")) or "frac" in name:
         return "not_applicable"  # flags, ratios, RH, durations
     # DATA_INFO first; some PIs state the basis only in OTHER_COMMENTS

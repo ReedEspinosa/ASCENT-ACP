@@ -76,7 +76,8 @@ Updated 2026-12-09 (second round). Status: **done** (in code/config),
 **proposed** (tested on real windows, needs Reed's go), **none** (V8
 handles it or the impact is inside the uncertainty), **open** (cause not
 known), **rejected** (tested, does not work). Order of work: K1-K3, then
-V9 (K8) and one full rerun, then the intake script (Sect. 6).
+V9 (K8) and the intake script (Sect. 6; both done 2026-12-11), then one
+full rerun.
 
 | id | issue (register) | files | correction path | status | next step |
 |---|---|---|---|---|---|
@@ -318,10 +319,58 @@ window means.
 
 ## 6. Implementation status
 
-The checks exist as one-off scripts with campaign keys hard-wired
-(`processing_logs/discrepancy_checks_20261208/`, untracked). Proposed:
-consolidate Tier 0-2 into a tracked `scripts/campaign_intake.py` that
-reads a config and its merged/V8 outputs and writes a one-page report per
-campaign (table of check, value, flag, suggested action), and make it part
-of processing every new campaign. Tier 3 stays manual (data access differs
-per campaign).
+`scripts/campaign_intake.py` (tracked, 2026-12-11) runs Tiers 0-2 from a
+config, its source headers, its merged frame and a results bundle, and
+writes a one-page report (check, result, flag, action; details per check)
+to `processing_logs/intake/`:
+
+    python scripts/campaign_intake.py --config configs/<campaign>_full.json
+        [--bundle <results>.pkl] [--compare-bundle <other sizer>.pkl] [--tiers 0 1 2]
+
+Tier 1 uses the pipeline's own selection (row-QC-valid seconds of the
+windows that pass window QC, on the archived values), so its numbers are
+those the retrieval would see. `scripts/check_basis.py` is the companion
+for the basis table (labels, standard states, P/T coverage, archived
+factors).
+
+| check | automated | not automated (one-off script) |
+|---|---|---|
+| H0 | basis label per file, odd one out within a PI's files (cloud probes excluded), overrides | header text copied from another campaign |
+| H1 | keyword scan with the matching sentences | - |
+| H2 | altitude, static P and T ranges, kelvin-as-degC, FCDP units against the config scale | - |
+| H3 | files with <= 10 data rows | - |
+| B1 | counting-noise v_eff against F from the raw sizer files, bootstrap by flight | - |
+| N1 | SMPS/OPC ratio at 0.14-0.20 and 0.20-0.26 um per flight, every optical sizer in the frame | UHSAS/LAS by band to 0.75 um |
+| N2 | LAS minus UHSAS number in 0.29-0.41 and 0.42-0.75 um (nominal diameters) | with the RI remap (`l0_l1_las_kink.py`) |
+| N3 | SMPS number / CN > 10 nm (context only) | composition volume and CCN closures (`mass_closure_daq.py`, `c2_ccn_pils_kappa.py`, `k9_ccn_height.py`) |
+| N4 | per-flight amplitude proxy at a fixed CRI: spread and trend with date | per-flight diameter factor (`u1_uhsas_scale.py`) |
+| N5 | ln(amplitude) on ln(optical-sizer number) at fixed scattering, flight fixed effects | - |
+| O1 | - | cavity ringdown, PI-Neph (`neph_drift_seac4rs.py`, `pineph_legs.py`) |
+| A1 | amplitude level and flight spread | - |
+| A2 | amplitude by coarse-share tercile | the effective-cut fit (`d12_effective_cut.py`, `d12_cut_fine.py`) |
+| A3 | ln(amplitude) on ln F: windows, level legs, profiles | joint P, T regression (`a2_d11_PT.py`) |
+| A4 | measured/Mie on the archived PSD per channel and flight, the K2 rule, the 550 nm hold-out | impact of a channel offset (`t550_tx_impact.py`) |
+| A5 | R and C (anchored form) or the fitted scale (V8 form) | - |
+| A6 | shares of the fit-quality bits, slope-curvature correlation | - |
+| A7 | products of two sizer variants on common windows (`--compare-bundle`) | - |
+| B2-B4 | - | all (Tier 3: `b3_hsrl_v2.py`) |
+
+Run on the V8 bundles (2026-12-11) it reproduces the findings above:
+SEAC4RS sizers behave as STP and DISCOVER-AQ 2014 as ambient in the
+counting-noise test (d ln v_eff / d ln F +0.07 and -1.12); 2014 flags the
+700 nm channel on 7 of 16 flights and its SP2 files as placeholders, and
+its LARGE-OPTICAL label as the odd one out; ACTIVATE 2021 flags the cut
+(amplitude 1.14, 1.31, 1.89 across coarse-share terciles); SEAC4RS gives a
+V8 sub-hinge scale of 1.90, a pressure slope of -0.40 and two-sizer
+agreement of 1.000; KORUS-AQ and 2013TX give SMPS/OPC ratios of 1.27 and
+1.50 (R of Sect. 2.1: 1.27, 1.53) and 2013TX the constant 550 nm offset
+(hold-out +0.061). Known limits: the PI grouping of H0 is a heuristic (a
+product that really is STP among ambient files, such as the CCN-STP and
+SP2 columns of DISCOVER-AQ, is flagged until an override entry with the
+same basis records that it was checked);
+N2 uses nominal diameters, so two sizers calibrated with different RI
+(SEAC4RS) show a number difference rather than the step; B1 needs a range
+of F (ACTIVATE's is narrow).
+
+Every new campaign: `check_basis.py` and Tier 0-1 before the first
+retrieval, Tier 2 after it, then the corrections of Sect. 4 and one rerun.

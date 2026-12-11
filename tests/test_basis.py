@@ -122,6 +122,12 @@ def _headers(d, las_info=STP_LARGE, extra=(), large_info=STP_LARGE, tok="_STP"):
                title="In-situ state and aircraft measurements from the NASA HU-25")
     _write_ict(d / "ACTIVATE-TraceGas-CO_HU25_20210513_R0.ict", ["CO_ppb, ppbv, CO mole fraction"],
                title="Trace X")
+    _write_ict(d / "ACTIVATE-FCDP_HU25_20210513_R0.ict",
+               ["N_FCDP, #/m^3, droplet number", "LWC_FCDP, kg/m^3, liquid water"],
+               ["DATA_INFO: FCDP measurements are reported at ambient temperature and pressure in SI units"],
+               title="Cloud Size Distributions from the SPEC Cloud Droplet Probe FCDP")
+    _write_ict(d / "ACTIVATE-LARGE-InletFlag_HU25_20210513_R0.ict", ["InletFlag_LARGE, unitless, inlet flag"],
+               title="In-situ microphysical aerosol measurements from the NASA HU-25")
     for name, lines, comments, title in extra:
         _write_ict(d / name, lines, comments, title=title)
 
@@ -274,6 +280,26 @@ def test_unlabelled_per_volume_column_stops_the_run(tmp_path):
     _, _, state = driver.prepare_frame(d4, None, cfg)
     np.testing.assert_allclose(d4[P_BARE + "N_total"], 500.0)
     assert state.table.at[P_BARE + "N_total", "label"] == "unspecified"
+
+
+def test_data_column_without_a_header_stops_the_run(tmp_path):
+    _headers(tmp_path)
+    cfg, df = _cfg(tmp_path), _frame()
+    df["Mystery_Instrument_Sulfate"] = 1.5              # merged, but no header describes it
+    with pytest.raises(basis.BasisError, match="no source header describes"):
+        driver.prepare_frame(df.copy(), None, cfg)
+    df["Mystery_Instrument_Sulfate"] = np.nan           # an empty column cannot be converted wrongly
+    driver.prepare_frame(df, None, cfg)
+
+
+def test_headers_of_other_dates_serve_a_one_date_run(tmp_path):
+    _headers(tmp_path)
+    (tmp_path / "ACTIVATE-LARGE-LAS_HU25_20210513_R0.ict").rename(
+        tmp_path / "ACTIVATE-LARGE-LAS_HU25_20210601_R0.ict")      # no LAS file on the frame's date
+    cfg, df = _cfg(tmp_path), _frame()
+    _, _, state = driver.prepare_frame(df, None, cfg)
+    assert state.table.at["Particle_X_LAS_Bin03", "convert"]
+    np.testing.assert_allclose(df["Particle_X_LAS_Bin03"], 100.0 * F)
 
 
 def test_stp_without_numbers_needs_a_reference(tmp_path):

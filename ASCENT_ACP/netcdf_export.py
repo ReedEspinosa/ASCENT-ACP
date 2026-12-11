@@ -618,10 +618,10 @@ class ColumnMeta:
 def column_meta(cfg, df, meta=None, date_range=None):
     """(ColumnMeta, headers, family map, {column: (family, title)}) for a
     merged frame: the source-header scan shared by the basis conversion and
-    the export."""
-    if date_range is None:
-        days = df.index.normalize().unique()
-        date_range = (days.min().strftime("%Y%m%d"), days.max().strftime("%Y%m%d"))
+    the export. ``date_range`` (min, max filename dates) limits the files
+    read; None reads the first and last file of every instrument in the
+    directory, which is what the basis needs (an instrument's basis does not
+    depend on which dates are being processed)."""
     headers = icartt_headers.scan_headers(
         cfg.merge.icartt_dir, cfg.merge.filename_regex,
         cfg.merge.instruments or None, date_range=date_range)
@@ -2038,7 +2038,12 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
 
     date_lo = min(fgrid.date).replace("-", "")
     date_hi = max(fgrid.date).replace("-", "")
-    colmeta, headers, fammap, _ = column_meta(cfg, df, meta, date_range=(date_lo, date_hi))
+    if basis_state is not None and basis_state.scan is not None:
+        # the scan behind the conversion table: all of the campaign's
+        # instruments, also on a run restricted to some dates
+        colmeta, headers, fammap = basis_state.scan
+    else:
+        colmeta, headers, fammap, _ = column_meta(cfg, df, meta, date_range=(date_lo, date_hi))
     if basis_state is not None:
         colmeta.set_basis(basis_state)
     bin_tables = _bin_tables_from_headers(headers)
