@@ -59,7 +59,8 @@ def default_params(wl_nm, chi_dolp_sigma=None):
     lvl = {671: 0.15, 532: 0.05, 473: 0.30}[wl_nm]        # per-cycle level jitter (stage 1 only)
     lvl_p = {671: 0.05, 532: 0.05, 473: 0.05}[wl_nm]      # persistent level after the CRD spectral factors
     g = {671: 0.04, 532: 0.03, 473: 0.05}[wl_nm]
-    cd = {671: 0.30, 532: 0.15, 473: 0.05}[wl_nm] if chi_dolp_sigma is None else chi_dolp_sigma
+    # chi-off DoLP term: the campaign test found no chi signature in the DoLP (ERROR_MODEL 6.1b)
+    cd = 0.02 if chi_dolp_sigma is None else chi_dolp_sigma
     p = [Param("xi", lvl, False), Param("G", g, False), Param("chi_cycle", 0.02, False),
          Param("inh_n1", 0.01, False), Param("inh_n2", 0.01, False),
          Param("inh_e0", 0.005, False), Param("inh_e1", 0.005, False),

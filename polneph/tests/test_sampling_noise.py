@@ -26,3 +26,25 @@ def test_power_law_noise_fit_recovers_parameters():
 def test_channel_beta_isotropic():
     a = np.arange(3, 177, dtype=float)
     assert abs(errors.channel_beta(a, np.zeros(a.size)) - 1.0) < 1e-3
+
+
+def test_additive_back_weight_and_masks():
+    from polneph import additive
+    w = additive.back_weight(np.array([80.0, 90.0, 95.0, 100.0, 150.0]))
+    assert np.allclose(w, [0, 0, 0.5, 1, 1])
+    assert sampling.ANGLE_MASKS["M3"]["r671"][0][0] == 92.0
+
+
+def test_split_covariance_sums_to_data_part():
+    from polneph import retrieve
+    rng = np.random.default_rng(1)
+    J = rng.standard_normal((40, 3))
+    Sa = np.diag(rng.uniform(0.5, 1.5, 40))
+    Sb = 0.3 * np.eye(40)
+    S = Sa + Sb
+    L = np.linalg.cholesky(S)
+    Jw = np.linalg.solve(L, J)
+    cov = np.linalg.inv(Jw.T @ Jw)               # no prior: data parts must sum to cov
+    res = retrieve.Result(x=np.zeros(3), cov=cov, cost=0, chi2=0, n_obs=40, n_iter=1, converged=True, J=Jw)
+    parts = retrieve.split_covariance(res, S, {"a": Sa, "b": Sb})
+    assert np.allclose(parts["a"] + parts["b"], cov, atol=1e-10)

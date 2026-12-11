@@ -236,8 +236,26 @@ def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, **cov_kwarg
     return res, S
 
 
-def propagate(fm, res, h=1e-5):
-    """Linearized uncertainty of derived products (SSA, b_abs, volumes, SPH)."""
+def split_covariance(res, S, S_parts):
+    """Posterior covariance contributed by each part of S (e.g. random / systematic).
+
+    With the whitened Jacobian Jw = L^-1 J (S = L L^T) and posterior C, the
+    linearized estimator responds to a data error e as dx = C Jw^T L^-1 e, so
+    part P of S contributes C Jw^T (L^-1 P L^-T) Jw C. The remainder of C is the
+    prior's contribution.
+    """
+    L = np.linalg.cholesky(S)
+    K = res.cov @ res.J.T
+    out = {}
+    for name, Sp in S_parts.items():
+        A = solve_triangular(L, solve_triangular(L, Sp, lower=True).T, lower=True)
+        out[name] = K @ A @ K.T
+    return out
+
+
+def propagate(fm, res, h=1e-5, covs=None):
+    """Linearized uncertainty of derived products (SSA, b_abs, volumes, SPH).
+    covs: optional dict name -> state covariance; adds '<name>' sigmas."""
     def flat(p):
         keys, vals = [], []
         for c in fm.layout.channels:
@@ -259,5 +277,11 @@ def propagate(fm, res, h=1e-5):
         e[k] = h
         G[:, k] = (flat(fm.products(res.x + e))[1] - flat(fm.products(res.x - e))[1]) / (2 * h)
     cov = G @ res.cov @ G.T
-    return dict(zip(keys, zip(f0, np.sqrt(np.diag(cov)))))
+    out = dict(zip(keys, zip(f0, np.sqrt(np.diag(cov)))))
+    if covs:
+        for name, C in covs.items():
+            sd = np.sqrt(np.maximum(np.diag(G @ C @ G.T), 0.0))
+            for k, v in zip(keys, sd):
+                out[f"{name}:{k}"] = v
+    return out
 

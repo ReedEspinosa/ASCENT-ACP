@@ -15,6 +15,17 @@ from . import ingest
 
 TAU_CH = 30.0
 
+# Angle masks [deg, inclusive] applied to both ln F11 and DoLP, keyed by calibration
+# group or flight day, then channel. Sources: campaign residuals (PLAN M3) and Reed's notes.
+#  - M2/M3 red back beam: 0.4-0.5 low with a step at the stitch; the red Rayleigh
+#    calibration there predates the Aug 22/24 openings (masked per Reed 2026-12-10).
+#  - 20130911 blue back beam: "all back-beam blue bad on 9/11" (weekly notes).
+ANGLE_MASKS = {
+    "M2": {"r671": [(92.0, 180.0)]},
+    "M3": {"r671": [(92.0, 180.0)]},
+    "20130911": {"b473": [(90.0, 180.0)]},
+}
+
 
 @dataclass
 class Screens:
@@ -98,7 +109,8 @@ def level_factors(day, path=None):
     return {int(k): v for k, v in f.items() if k != "source"}, f["source"]
 
 
-def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_level=True):
+def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_level=True,
+                 apply_additive=True):
     pin = ingest.read_pineph_seac4rs(day, base)
     opt = ingest.read_large_optical(day, base)
     t = opt["UTC_mid"]
@@ -111,6 +123,9 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
     chan_wl = {c.name: int(round(c.wavelength_um * 1000)) for c in fm.instrument.phase}
     lev, lev_src = level_factors(day) if apply_level else ({473: 1.0, 532: 1.0, 671: 1.0}, "none")
     grid = {c.name: c.angles_deg for c in fm.instrument.phase}
+    from . import additive as _add
+    addb = {c.name: (_add.correction(day, c.name, grid[c.name])[0] if apply_additive
+                     else np.zeros(grid[c.name].size)) for c in fm.instrument.phase}
 
     cycles = []
     g, rr, b = pin[532], pin[671], pin[473]
@@ -141,8 +156,14 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
             pos = np.searchsorted(grid[c.name], ch.theta)
             inside = (pos < grid[c.name].size) & (grid[c.name][np.minimum(pos, grid[c.name].size - 1)] == ch.theta)
             x11 = ch.scat[k] * ch.p11[k] * (ratio[wl] if np.isfinite(ratio[wl]) else 1.0) * lev[wl]
-            lnf = np.where(x11 > 0, np.log(np.where(x11 > 0, x11, 1.0)), np.nan)
             d = np.where(np.abs(ch.dolp[k]) <= 1.0, ch.dolp[k], np.nan)
+            bb = np.zeros_like(x11)
+            bb[inside] = addb[c.name][pos[inside]]
+            x11c = x11 - bb                                   # additive offset (X units)
+            ok_c = x11c > 0.2 * np.abs(x11)
+            d = np.where(ok_c, d * x11 / np.where(ok_c, x11c, 1.0), np.nan)   # F12 unaffected
+            x11 = np.where(ok_c, x11c, np.nan)
+            lnf = np.where(x11 > 0, np.log(np.where(x11 > 0, x11, 1.0)), np.nan)
             y[off + pos[inside]] = lnf[inside]
             y[n_ph + off + pos[inside]] = d[inside]
             off += fm.n_obs_phase[ci]
@@ -151,6 +172,17 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
             if col in opt:
                 y[fm.ny - len(fm.instrument.absorption) + ai] = _window_mean(
                     t, opt[col], t0 + lag, t1 + lag) * ingest.PI_NEPH_PER_LARGE
+        from . import calib as _calib
+        grp = _calib.SEAC4RS_FLIGHT_GROUP.get(day)
+        off_m = 0
+        for ci, c in enumerate(fm.instrument.phase):
+            na_c = fm.n_obs_phase[ci]
+            for key in (grp, day):
+                for lo, hi in ANGLE_MASKS.get(key, {}).get(c.name, []):
+                    bad = (grid[c.name] >= lo) & (grid[c.name] <= hi)
+                    y[off_m:off_m + na_c][bad] = np.nan
+                    y[n_ph + off_m:n_ph + off_m + na_c][bad] = np.nan
+            off_m += na_c
         mask = np.isfinite(y)
         T = float(np.nanmean([pin[wl].temp[k] for wl, k in slots.items()]))
         P = float(np.nanmean([pin[wl].pres[k] for wl, k in slots.items()]))

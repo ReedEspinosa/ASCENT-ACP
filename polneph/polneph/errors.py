@@ -91,6 +91,7 @@ class AnalyticTerms:
     resid_lnf: float = 0.01
     resid_dolp: float = 0.01
     resid_ell: float = 8.0
+    stray_env: np.ndarray = None      # optional per-angle sigma [Mm^-1] overriding the envelope
 
 
 # Additive term in X units (Mm^-1). Raised 2026-12-10 from 1.5 / 0.5 / 0.5: the back-beam DoLP
@@ -196,6 +197,10 @@ class PhysicalCovariance:
             env = np.full(a.size, at.stray_X)
             env[a < at.stray_fwd_deg] *= at.stray_fwd_boost
             env[a > at.stray_back_deg] *= at.stray_back_boost
+            if at.stray_env is not None:
+                from .additive import back_weight
+                wb = back_weight(a)
+                env = (1 - wb) * env + wb * np.asarray(at.stray_env, float)
             g = np.nan_to_num(np.concatenate([env / F11, dol * env / F11]))   # NaN rows are masked later
             idx = np.r_[np.arange(il.start, il.stop), np.arange(idd.start, idd.stop)]
             rs = ar1_corr(a, at.stray_ell)

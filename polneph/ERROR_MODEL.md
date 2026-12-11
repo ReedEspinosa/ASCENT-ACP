@@ -114,6 +114,12 @@ Other SEAC4RS facts:
   - raw gas-calibration image folders (Air, CO2, He).
 
   This makes the re-reduction feasible: re-derive q' (as used) and q (corrected) from the inputs in the precomputed file, check that rev 49 reproduces the archive bit-for-bit on a few rows, then remap.
+- **Re-reduction test (2026-12-10, `scripts/daq_remap_test.py`).**
+  - How rev 49 reduces a pair: each image is calibrated and Rayleigh-subtracted with SIGSIM's polarization states, then the pair is combined with the Mar_17 PRAT/PDEN, whose states differ and are partly permuted. Mar_17 PDEN ≈ −q_B (`sig2p12` returns +P12); DAQ.mat is SIGSIM-consistent, with PDEN = +q_B (`sig2p12` returns −P12).
+  - The map is linear in the two image signals, so the archive inverts exactly: s2 = P11 − P12·Dn, s1 = P11 − R·P12·Dn. Recombined with the SIGSIM-consistent coefficients, **P11 is unchanged and DoLP at 90° changes by −0.006, −0.085 or +0.109**, depending on which of the 3 retardance-pair types a record is. The archive does not record the pair type.
+  - The physical criterion (DoLP → 0 at 3-6° and 172-176°) does not identify it: per-row best types show no 3-periodic sequence. The archived median |DoLP| at the extremes is 0.075, 0.05-0.10 after remapping; 27% of rows have |DoLP| > 1 somewhere.
+  - **Result: DAQ-CA DoLP cannot be re-reduced without the per-record pair index.** That would come from the image filenames (retardance tag, e.g. `R0p91`) or the rev-49 per-pair .mat outputs (`CA_DAQ_MAT_allProcessings`, "Oct2018 backup"). The u* sign error (rev 109) affects both coefficient sets equally and also needs the original polarimeter inputs.
+  - Until then, the pair-type ambiguity is a DoLP systematic envelope, `data/daq/dolp_pairtype_envelope.npz` (half-range across types, median over rows: 0.058 / 0.062 / 0.098 / 0.030 / 0.007 at 10 / 45 / 90 / 135 / 170°).
 - **Also on disk** (pre-DAQ PI-Neph1 inputs): `~/Synced/Attic/Instruments/PI_Neph/PI_Neph_1/Polarization_Calibration/20121127/`, `.../Angle Calibration/20121214/`, `.../Target_Calibrations/20121008/grid_calibration_11-Dec-2012.mat`.
 
 ## 2. Emulator
@@ -280,7 +286,16 @@ The cost is a smaller bias the other way: relative errors evaluated on a noisy m
   - The fitted offset is −2.5 (473) and −1.9 (532) Mm⁻¹ in X units: **over-subtraction** (background or Rayleigh), not stray light.
   - It is consistent with the negative back-angle ln F11 residuals at low loading and with the Part B clean-air reading of −5.7 / −1.7 / −0.2 Mm⁻¹ (B / G / R).
   - The additive σ was raised to 3.0 / 2.0 / 0.7 Mm⁻¹. Indicative only: the residuals come from fits whose state adapts, and aerosol type can covary with loading. The forward-angle (20-80°) regressions are collinear and are not interpreted.
-  - Next: estimate b(θ) per flight in the pre-pass (Sect. 4) rather than carrying it only as variance.
+  - **Per-flight b(θ) pre-pass (2026-12-10, `polneph/additive.py`, `data/additive/seac4rs.json`).**
+    - Method: from the v3 residuals, per flight, channel and 5° bin, a weighted joint fit of r_lnF = p_l + b/F and r_DoLP = p_d − D·b/F, with p_l, p_d absorbing loading-independent patterns.
+    - Back-beam b: −1.5 to −10 (473), −1 to −4 (532), −0.2 to −2 (671) Mm⁻¹, small standard errors.
+    - Forward-angle estimates (−15 to −50 Mm⁻¹ at 30°) are rejected: there 1/F is collinear with real aerosol change with loading, and the implied biases are not seen in the residuals.
+    - Applied: subtracted from F11 for θ ≥ 95°, tapered from 90°; DoLP rescaled by F/(F − b), since F12 is unaffected. The remaining σ is √(se² + (0.3 b)² + 0.5²).
+    - Evaluation on 0819 / 0827 / 0906 (patterns off, b on vs off):
+      - the Spearman correlation of mr(532) with loading changes +0.40 → +0.22, +0.18 → +0.03, −0.20 → −0.33;
+      - the blue back-angle ln F11 residual-vs-loading slope on 0819 changes −0.050 → +0.001;
+      - products move little: mr +0.004 to +0.017, SSA +0.002 to +0.006, SPH fine up to +0.08 (0819).
+    - Adopted, switchable via `sampling.build_cycles(apply_additive=...)`.
 - **Level:** red reads 12% low against green relative to the CRD (PLAN M3); per-flight spectral factors are applied. The green drift vs additive test against raw TSI over 7-170° (`scripts/tsi_level_drift.py`) is inconclusive: per-slot scatter is 15-40%, and the fitted offset changes sign with the flexibility of g(t).
 
 ### 6.2 Calibrating the magnitudes from the archive
