@@ -69,7 +69,8 @@ def _coeffs(dpg_um, dnd_cm3, rri, iri, wvls):
     return out
 
 
-def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime):
+def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime,
+                    floor_scale=1.0):
     """Measurement covariance S_meas [(Mm^-1)^2], channel order [sca..., abs...].
 
     The UM f_rel values are MARGINAL per-channel sigmas whose cross-channel
@@ -77,7 +78,8 @@ def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime):
     wavelength truncation corrections are not). Split the variance evenly:
     half independent (diagonal), half common (rank-1), which preserves each
     channel's marginal sigma exactly. Same for the PSAP scattering-
-    subtraction term across the absorption block.
+    subtraction term across the absorption block. ``floor_scale`` multiplies
+    the absolute noise terms (see uncertainty_models).
     """
     n_s, n_a = len(sca_wvls), len(abs_wvls)
     t = window_s
@@ -88,14 +90,14 @@ def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime):
     S = np.zeros((n_s + n_a, n_s + n_a))
     half = 1.0 / np.sqrt(2.0)
     for i, wv in enumerate(sca_wvls):
-        a = um.NEPH_A[int(wv)]
+        a = um.NEPH_A[int(wv)] * floor_scale
         S[i, i] = (a ** 2 * (um.NEPH_T_REF / t)
                    + (a * np.sqrt(um.NEPH_T_REF / um.NEPH_ZERO_DUR)) ** 2
                    + (half * um.NEPH_FREL[regime] * y_sca_meas[i]) ** 2)
     for j in range(n_a):
         t_eff = max(t, um.PSAP_T_INTERNAL)
-        S[n_s + j, n_s + j] = (um.PSAP_A ** 2 * (um.PSAP_T_REF / t_eff)
-                               + um.PSAP_FLOOR ** 2
+        S[n_s + j, n_s + j] = ((um.PSAP_A * floor_scale) ** 2 * (um.PSAP_T_REF / t_eff)
+                               + (um.PSAP_FLOOR * floor_scale) ** 2
                                + (um.PSAP_FREL * abs_meas_v[j]) ** 2
                                + (half * um.PSAP_FSCA_ERR * b_sp_near[j]) ** 2)
     v = np.r_[half * um.NEPH_FREL[regime] * y_sca_meas, np.zeros(n_a)]
@@ -107,7 +109,8 @@ def measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, window_s, regime):
 
 def cov_parts(dpg, dnd_weighted, raw_dnd, pen_params, sca_meas, abs_meas,
               sca_wvls, abs_wvls, wvls, window_s, regime,
-              ref_cri=(1.52, 0.005), lnd_sigma=None, n_scale_sigma=None):
+              ref_cri=(1.52, 0.005), lnd_sigma=None, n_scale_sigma=None,
+              floor_scale=1.0):
     """Full observation+model covariance S [(Mm^-1)^2], channel order
     [sca..., abs...]. Measurement part: per-channel white+floor diagonals
     plus rank-1 common-mode calibration terms (neph f_rel across the sca
@@ -127,7 +130,8 @@ def cov_parts(dpg, dnd_weighted, raw_dnd, pen_params, sca_meas, abs_meas,
                         + [c[w][1] for w in abs_wvls])
 
     y0 = yvec(dpg, dnd_weighted)
-    S = measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, t, regime)
+    S = measurement_cov(sca_meas, abs_meas, sca_wvls, abs_wvls, t, regime,
+                        floor_scale=floor_scale)
     # model nuisances (secant dy at the reference CRI)
     sD = np.exp(um.OPC_DLND if lnd_sigma is None else lnd_sigma)
     sN = um.OPC_DN_SCALE if n_scale_sigma is None else n_scale_sigma

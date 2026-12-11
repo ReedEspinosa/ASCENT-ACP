@@ -29,7 +29,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from . import isara_bridge, sizebins
+from . import basis, isara_bridge, sizebins
 from . import sizing_correction as szc
 from . import uncertainty_models as um
 from . import uncertainty_propagation as up
@@ -199,7 +199,8 @@ def _start_cri(it, sizing, S_meas):
     _, D = up.cov_parts(base["dpg"], dnd_w, base["raw"],
                         (it["d50"], it["gsd"], it["rho"]), it["sca_meas"], it["abs_meas"],
                         it["sca_w"], it["abs_w"], it["wvls_ch"], it["window_s"], it["regime"],
-                        lnd_sigma=it["lnd_sigma_v7"], n_scale_sigma=it["n_scale_v7"])
+                        lnd_sigma=it["lnd_sigma_v7"], n_scale_sigma=it["n_scale_v7"],
+                        floor_scale=it.get("floor_scale", 1.0))
     S = S_meas + D.T @ D
     r = _retr_cri(it, (it["dnd_raw"] * it["pen"])[fin], sizing, 0.0, S, gate=False)
     v7_ok = np.isfinite(r.get("dry_CRI_min_chi2_unitless", np.nan)) and r["dry_CRI_min_chi2_unitless"] <= 1.0
@@ -245,7 +246,8 @@ def fit_window(it):
         raise ValueError(f"fewer than {MIN_PSD_BINS} valid PSD bins ({int(np.sum(it['fin']))})")
     sizing = isara_bridge.select_sizing(_SIZING, it["psd_source"])
     S_meas = up.measurement_cov(it["sca_meas"], it["abs_meas"], it["sca_w"],
-                                it["abs_w"], it["window_s"], it["regime"])
+                                it["abs_w"], it["window_s"], it["regime"],
+                                floor_scale=it.get("floor_scale", 1.0))
     sca_w, abs_w = it["sca_w"], it["abs_w"]
     ref = it["iri_ref_nm"]
     out = {"attempt_flag_CRI_unitless": 1, "attempt_flag_kappa_unitless": 0}
@@ -580,15 +582,19 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
 def _measurement_sigmas(it):
     out = {}
     t = it["window_s"]
+    fs = it.get("floor_scale", 1.0)
     for wv, v in it["sca_meas"].items():
-        out[f"Sc{wv}_dry_sigma"] = float(um.sigma_scattering(v, t, wv, it["regime"]))
+        out[f"Sc{wv}_dry_sigma"] = float(um.sigma_scattering(v, t, wv, it["regime"],
+                                                             floor_scale=fs))
     for wv, v in it["abs_meas"].items():
         near = min(it["sca_meas"], key=lambda ws: abs(ws - wv))
-        out[f"Abs{wv}_sigma"] = float(um.sigma_absorption(v, it["sca_meas"][near], t))
+        out[f"Abs{wv}_sigma"] = float(um.sigma_absorption(v, it["sca_meas"][near], t,
+                                                          floor_scale=fs))
     out["Sc_wet_sigma"] = float(it["wet_sigma"])
     fin = np.isfinite(it["dnd_raw"]) & (it["dpg"] > 0)
     sig_bins = um.sigma_number(np.where(fin, it["dnd_raw"], np.nan),
-                               max(float(it["n_valid"]), 1.0), Q=1.0, edge_bins=2)
+                               max(float(it["n_valid"]), 1.0), Q=1.0,
+                               density_ratio=it.get("psd_density_ratio", 1.0), edge_bins=2)
     for d, sg in zip(it["dpg"], sig_bins):
         out[f"psd_sigma_{psd_col_name(d)}"] = float(sg)
     return out
@@ -621,6 +627,8 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
         "wet_sigma": float(sig["wet_sigma"][0] * 1e6),
         "rh_wet": float(cfg.filters.wet_rh), "rh_amb": float(row.get("RH_amb_mean", np.nan)),
         "n_valid": float(row.get("n_valid", np.nan)), "window_s": float(cfg.window.window_s),
+        "floor_scale": basis.floor_scale(row, cfg),
+        "psd_density_ratio": basis.psd_density_ratio(row, cfg),
         "regime": isa.neph_regime or ("pm1" if cfg.psd.impactor_d50_aero_um > 0 else "pm10"),
         "cri_grid": cri_grid, "kappa_p": kappa_p,
         "rri_min": isa.rri_min, "rri_max": isa.rri_max,
@@ -766,7 +774,8 @@ def campaign_pass(res, unc, cfg):
             sw = [w for w in sca_w if w not in drop]
             sm = {w: float(row[f"Sc{w}_dry_mean"]) for w in sw}
             am = {w: float(row[f"Abs{w}_mean"]) for w in abs_w}
-            S = up.measurement_cov(sm, am, sw, abs_w, float(cfg.window.window_s), regime)
+            S = up.measurement_cov(sm, am, sw, abs_w, float(cfg.window.window_s), regime,
+                                   floor_scale=basis.floor_scale(row, cfg))
             c = row["curvature_term"]
             if np.isfinite(c):
                 S[: len(sw), : len(sw)] += np.diag((c * np.array([sm[w] for w in sw])) ** 2)
@@ -847,6 +856,8 @@ def fill_measurement_sigmas(res, unc, grid, cfg):
             "window_s": float(cfg.window.window_s), "regime": regime,
             "dnd_raw": np.array([row.get(psd_col_name(d), np.nan) for d in grid.dpg_um], float),
             "dpg": np.asarray(grid.dpg_um, float), "n_valid": float(row.get("n_valid", np.nan)),
+            "floor_scale": basis.floor_scale(row, cfg),
+            "psd_density_ratio": basis.psd_density_ratio(row, cfg),
         }
         if not np.isfinite(row.get(f"Sc{wet_w}_wet_mean", np.nan)):
             it["wet_sigma"] = np.nan

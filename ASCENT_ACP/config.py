@@ -352,13 +352,60 @@ class MergeConfig:
     # first/last data times become takeoff/landing; _L1/_L2 files are separate
     # flights). "" -> fall back to data-presence gap detection on the frame.
     flight_marker_instrument: str = ""
+    # Values to drop by a companion flag column, applied after the merge.
+    # Entries: {"value_regex", "flag_regex", "keep": [accepted flag values],
+    # "reason"} (regexes searched in the merged column names). Example:
+    # SEAC4RS DACOM CO is gap-filled from another analyzer where
+    # CO_Flag_DACOM = 1.
+    flag_masks: list = field(default_factory=list)
+    # Physical-range masks applied after the merge, for instruments whose
+    # declared missing value or LLOD/ULOD flags the merge engine does not
+    # remove (ISSUES.md). Entries: {"column_regex", "min", "max" (either
+    # optional), "reason"}; values outside the range become missing.
+    valid_ranges: list = field(default_factory=list)
     # Measurement-basis overrides for source files whose ICARTT header is
     # known to state the wrong STP/ambient basis. Each entry:
     # {"instrument_regex": <regex on the filename instrument token>,
     #  "basis": "STP" | "ambient", "reason": <evidence, cited in the output>}.
     # The source files are never modified; the override changes only how
-    # the pipeline labels (and, from V9, converts) those columns.
+    # the pipeline labels and (from V9) converts those columns. Optional
+    # "column_regex" (searched in the variable name) limits an entry to some
+    # columns of the instrument. "basis": "unspecified" acknowledges a column
+    # whose basis is not known: it passes through as archived, labelled so.
     basis_overrides: list = field(default_factory=list)
+
+
+@dataclass
+class BasisConfig:
+    """V9 measurement basis (ASCENT_ACP.basis, V9_AMBIENT_BASIS_PLAN.md)."""
+
+    # "ambient": every STP-labelled per-volume column of the merged frame is
+    # converted to ambient T, P before windowing, x_amb = x_STP (P/P_ref)(T_ref/T).
+    # "native": no conversion (V8 behavior; values stay as archived).
+    target: str = "ambient"
+    # Static pressure (hPa) and temperature (degC) column suffixes; "" falls
+    # back to channels.rh_ambient_press_hpa_suffix / rh_ambient_temp_c_suffix.
+    press_hpa_suffix: str = ""
+    temp_c_suffix: str = ""
+    # P or T gaps up to this many seconds are interpolated linearly; rows in
+    # longer gaps get fill in the converted columns (row-QC bit missing_static_pt).
+    max_gap_s: int = 10
+    # Standard state of instruments whose header says STP without numbers.
+    # Entries: {"instrument_regex", "T_ref_K", "P_ref_hPa", "note"}; the note
+    # must say where the numbers come from. A config entry wins over the header.
+    stp_references: list = field(default_factory=list)
+    # Factor columns the archive ships itself, used only on rows where the
+    # static P or T is missing (a flight without a housekeeping file).
+    # Entries: {"variable": <header variable name>, "relation": "inverse" |
+    # "direct", "note"}; "inverse" means x_ambient = x_STP / value (LARGE
+    # stdPT), "direct" x_ambient = x_STP * value.
+    archived_factor_variables: list = field(default_factory=list)
+    # Absolute noise floors of the nephelometer and PSAP error models in the
+    # converted basis. "scaled": multiplied by the window-mean factor, so every
+    # sigma is the archived-basis sigma x F and the fit weights are unchanged
+    # by the conversion. "instrument": applied unscaled, i.e. read as floors
+    # at instrument (near-ambient) conditions.
+    noise_floor: str = "scaled"
 
 
 @dataclass
@@ -382,6 +429,7 @@ class PipelineConfig:
     psd: PSDConfig = field(default_factory=PSDConfig)
     isara: IsaraConfig = field(default_factory=IsaraConfig)
     merge: MergeConfig = field(default_factory=MergeConfig)
+    basis: BasisConfig = field(default_factory=BasisConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
 
     def to_json(self, path=None):
@@ -410,6 +458,7 @@ class PipelineConfig:
                 "psd": PSDConfig,
                 "isara": IsaraConfig,
                 "merge": MergeConfig,
+                "basis": BasisConfig,
                 "output": OutputConfig,
             }.get(f.name)
             kwargs[f.name] = sub(**val) if sub else val

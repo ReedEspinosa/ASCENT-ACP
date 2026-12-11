@@ -1,6 +1,46 @@
-# ASCENT-ACP netCDF Output v2–v8 + Single-Pass Driver — Design Spec
+# ASCENT-ACP netCDF Output v2–v9 + Single-Pass Driver — Design Spec
 
-Status: **implemented (v8, 2026-12-07)**.
+Status: **implemented (v9 code 2026-12-11; v9 files not yet produced)**.
+
+## v9 addendum (2026-12-11): ambient T, P basis; DACOM CO; anchored PSD correction
+
+Plan and as-built notes: `V9_AMBIENT_BASIS_PLAN.md` (Sect. 8); corrections
+K1-K3: `CAMPAIGN_INTAKE.md` Sect. 2.
+
+Basis. Every concentration and coefficient in the file is at ambient
+temperature and pressure: `/observations`, `/windowed`, every `*_modeled`
+product and all uncertainties. Columns archived at STP are converted once,
+on the merged 1 Hz frame, with x_ambient = x_STP (P/P_ref)(T_ref/T) (static
+P, T; each instrument's own standard state). Values therefore differ from
+the STP-archived ICARTT files by that factor (medians 0.6-0.9; 0.25-0.3 at
+DC-8 cruise), and from LARGE's `_amb` optical columns, which are at ambient
+RH on the STP basis. Intensive products do not change.
+
+- Root: `measurement_basis` ("ambient temperature and pressure"); the root
+  `comment` states the conversion.
+- Per variable: `measurement_conditions` = `ambient` for every per-volume
+  quantity; `source_measurement_conditions` (the label of the source, after
+  any override); for converted variables `stp_reference` ("273.15 K,
+  1013.25 hPa (from the header)") and `basis_conversion`. STP-labelled
+  ratios and flags become `not_applicable`. Overrides keep
+  `measurement_conditions_header` and `measurement_conditions_note`.
+  `*_modeled` coefficients carry `measurement_conditions` too.
+- New variable `ambient_to_stp_factor` = (1013.25 hPa / P)(T / 273.15 K):
+  1 Hz under `/observations/state_nav`, window mean under
+  `/windowed/observations`. Multiply by it to recover STP values.
+- `/observations/row_qc_flag` bit 16 `missing_static_pt` (no static P or T
+  and no archived factor, retrieval inputs STP-archived);
+  `/windowed/observations/n_missing_static_pt`. Row QC thresholds are
+  applied to the archived values, so window selection is that of V8.
+
+Trace gases. DACOM CO (and CH4, N2O where archived) under
+`/observations/trace_gas` for SEAC4RS, KORUS-AQ and DISCOVER-AQ
+2013CA/2013TX/2014 (ppbv; SEAC4RS keeps `CO_Flag_DACOM` and drops the
+LGR-filled values).
+
+PSD correction (already in code since 1eb5f26): root attribute
+`psd_correction_form`; `/windowed/retrievals/psd_correction_curvature`,
+`psd_overlap_ratio`, `psd_common_factor`; ACTIVATE 2021/22 variant `PM3`.
 
 ## v8 addendum (2026-12-07) — per-window optical fit state; "modeled" products
 

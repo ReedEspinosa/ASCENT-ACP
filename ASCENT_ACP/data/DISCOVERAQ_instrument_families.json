@@ -13,7 +13,7 @@
   "microphysical": "In-situ aerosol microphysics: number concentrations and dry size distributions (LARGE CPCs; SMPS, DMT UHSAS [PSL], TSI APS/OPC)",
   "aerosol_composition": "In-situ aerosol composition (PILS ions and WSOC, SP2 black carbon)",
   "ccn": "Cloud condensation nuclei concentrations (LARGE CCN counter)",
-  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O)",
+  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O; DACOM CO, CH4, N2O)",
   "state_nav": "Aircraft state and navigation (P3-B Data System)",
   "other": "Unclassified instruments"
  },
@@ -40,6 +40,7 @@
   "In-situ_aerosol_scattering_measurements_from_the_NASA_P-3B": "optical",
   "In-situ_aerosol_absorption_measurements_from_the_NASA_P-3B": "optical",
   "In-situ_Submicron_Optical_Particle_Size_Distributions_from_the_TSI_LAS_on_the_NASA_P-3B": "microphysical",
-  "In-situ_Submicron_Particle_Size_Distributions_from_a_SMPS_on_the_NASA_P-3B": "microphysical"
+  "In-situ_Submicron_Particle_Size_Distributions_from_a_SMPS_on_the_NASA_P-3B": "microphysical",
+  "Diode_laser_spectrometer_measurements_of_CO": "trace_gas"
  }
 }

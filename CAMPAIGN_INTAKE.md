@@ -88,7 +88,7 @@ V9 (K8) and one full rerun, then the intake script (Sect. 6).
 | K5 | residual spectral curvature after K1 | ACTIVATE 2021/22 | none (2-3 points beyond controls, channel not identifiable) | none | re-measure after rerun |
 | K6 | LAS mis-sizing 0.29-0.75 um (D3) | all LAS | none in the retrieval; PSD-shape caveat attribute on the exported PSD | proposed (attribute only) | with K8 |
 | K7 | UHSAS gain-stage drift (D4) | SEAC4RS | none (slope handles scattering; UHSAS and LAS products agree to 0.1-0.3%) | none | - |
-| K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` | planned | after K2-K3 |
+| K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` (Sect. 8 as built) | done in code/config (2026-12-11), not run | Reed: noise-floor option, PI-Neph PSD basis; then the rerun |
 | K9 | closure falls with pressure (D11) | all | none: tested (`k9_ccn_height.py`); 2013TX sizers lose number aloft like D11 (sizer/CCN +0.5 to +0.75), SEAC4RS do not (D11 there is not a number loss at CCN sizes); no general C(F) | none | per-window scale absorbs it |
 | K10 | in situ ext 0.67 of HSRL-2 when dry (D13) | DAQ 2013TX | none; K4 explains ~5 points of it | open | - |
 | K11 | UHSAS/LAS pressure dependence (D5), gamma vs kappa enhancement (D7) | SEAC4RS, 2014; 2013CA | none; documented | none | - |
@@ -306,6 +306,15 @@ window means.
   in flight); cavity ringdown is fine.
 - Same-aircraft HSRL controls need pressure range; 2013CA (F 0.80-1.00) has
   too little.
+- A factor shipped with an archive is evidence too, and can be wrong: the
+  SEAC4RS AMS `StdtoVol` was built on total air temperature (5-11% low
+  against the static state); LARGE's `stdPT` matches the static state to
+  0.5% (`scripts/check_basis.py`).
+- The merge engine does not remove every file's declared missing value
+  (KORUS-AQ DACOM -999.9; ISSUES.md). Check the minimum of every newly
+  merged column.
+- Whole flights can lack the housekeeping file (KORUS-AQ 04-18, 2013TX
+  09-29, 2013CA 02-03): no altitude, no static P or T.
 
 ## 6. Implementation status
 

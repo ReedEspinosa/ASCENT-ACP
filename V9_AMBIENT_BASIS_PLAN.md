@@ -1,7 +1,8 @@
 # V9 plan: one measurement basis (ambient T, P) for every product
 
-Written 2026-12-08 (Reed + Claude). Status: **PLAN, not implemented.** The open basis question (item 5)
-was resolved 2026-12-09 (INSTRUMENT_DISCREPANCIES.md Sect. 8-9).
+Written 2026-12-08 (Reed + Claude). Status: **implemented 2026-12-11, not yet run** (Sect. 8 = as built;
+configs are at version V9). The open basis question (item 5) was resolved 2026-12-09
+(INSTRUMENT_DISCREPANCIES.md Sect. 8-9).
 
 ## 1. Decision
 
@@ -142,3 +143,123 @@ override (K0). See `CAMPAIGN_INTAKE.md` Sect. 2. Validation after the
 rerun: closure flat across coarse terciles on ACTIVATE 2021/22, the K3
 factor table reproduced on full campaigns, and the two-sizer comparison on
 SEAC4RS.
+
+## 8. As built (2026-12-11)
+
+Code: `ASCENT_ACP/basis.py` (table, factor, conversion), `run.prepare_frame`
+(row QC on archived values, then the conversion, used by the retrieve and
+export stages and `scripts/reexport_nc.py`), `netcdf_export.ColumnMeta`
+(labels), `merge.py` (DACOM). Report: `scripts/check_basis.py <configs>`.
+Tests: `tests/test_basis.py`, `tests/test_merge_tools.py`.
+
+### 8.1 Differences from the plan above
+
+- **Config.** The existing `merge.basis_overrides` stays the one place where
+  a label is overridden; entries gained an optional `column_regex` and the
+  value `"unspecified"` (an acknowledged unknown: passed through as archived
+  and labelled so). The new `basis` block holds the rest: `target`
+  ("ambient" or "native"), the static P and T column suffixes,
+  `max_gap_s`, `stp_references` (standard state of instruments whose header
+  gives no numbers), `archived_factor_variables` and `noise_floor`.
+- **What converts.** A column converts only if it is labelled STP and its
+  units are per volume of air (`basis.is_extensive`). STP-labelled ratios
+  (SSA, gamma, f(RH)), the factor columns themselves and particle densities
+  pass through and are exported as `not_applicable`.
+- **Standard states.** Every STP definition in the nine files is 273.15 K
+  and 1013.25 hPa (headers round to 273 K, 1013 mb or 760 torr); none uses
+  293.15 K. The KORUS-AQ LARGE sizer headers give no numbers, so the config
+  supplies them (`basis.stp_references`, with the evidence).
+- **Labels now read from more places.** Units (`ug sm-3`, `ng std m-3`,
+  `Mm-1_STP`), the variable's own description (the CCN files ship
+  `Number_Concentration_STP` "at 0 Celsius and 1 atm" next to
+  `Number_Concentration` "at ambient conditions"), and a mole-fraction
+  token in the name. Remaining unlabelled per-volume columns: the SEAC4RS
+  FCDP (override: ambient, sample volume from true air speed) and the
+  SEAC4RS PI-Neph GRASP PSD (passed through as `unspecified`; **open: Reed
+  to confirm its basis**).
+- **Missing P or T.** Gaps are rare inside flights, but three flights have
+  no housekeeping at all (KORUS-AQ 04-18, DISCOVER-AQ 2013TX 09-29 and
+  2013CA 02-03). Where P or T is missing, LARGE's own `stdPT` is used
+  (`basis.archived_factor_variables`; it equals (1013.25/P)(T/273.15) to
+  within 0.5% wherever both exist), which keeps the 29 KORUS-AQ windows of
+  04-18. The row-QC bit `missing_static_pt` (16) is set, and the row
+  dropped, only when a retrieval input needed the missing factor; on
+  DISCOVER-AQ the retrieval inputs are archived ambient, so those flights
+  lose nothing (their SP2 or CCN-STP columns hold fill there).
+- **Noise floors.** `basis.noise_floor = "scaled"` (default) multiplies the
+  absolute nephelometer and PSAP noise terms by the window-mean factor, so
+  every sigma is the STP-basis sigma times F and the fit weights are exactly
+  those of a run on the archived values. `"instrument"` applies the floors
+  unscaled, reading them as noise at instrument (near-ambient) conditions;
+  that weights absorption less aloft. Measured on SEAC4RS 2013-08-12 (F
+  0.67-0.87, 129 windows): PSAP sigma x1.17 (x1.33 in the lowest-F third),
+  IRI +3.9% median, modeled absorption +3.8%, kappa and scattering
+  unchanged. **Open: Reed to choose**; the plan text can be read either way.
+  Counting noise of the sizers uses `density_ratio = 1/F` in both modes
+  (their sample flow is mass-flow controlled: the counting-noise test of
+  INSTRUMENT_DISCREPANCIES.md Sect. 2).
+- **Factor variable.** `ambient_to_stp_factor` is written at 1 Hz under
+  `/observations/state_nav` and as a window mean under
+  `/windowed/observations`.
+
+### 8.2 Checks on the real inputs (`scripts/check_basis.py`, all nine configs)
+
+No unresolved column. Columns converted: ACTIVATE 94-95, KORUS-AQ 115,
+SEAC4RS 159, DISCOVER-AQ 1-2 (SP2 and CCN-STP). LARGE `stdPT` over the
+pipeline factor: 1.0000 [0.996, 1.004] on SEAC4RS, 1.0009 on KORUS-AQ,
+0.9975 on ACTIVATE 2021/22.
+
+The AMS factor is different. `StdtoVol_AMS_60s` on SEAC4RS is 0.949
+[0.892, 0.974] of the pipeline factor, and agrees to 1.0004 [0.996, 1.004]
+when the pipeline factor is computed with the TOTAL air temperature (static
+T x (1 + 0.2 Mach^2)): the SEAC4RS AMS file's ambient factor was built on
+total, not static, temperature, so ambient values derived with it are 5%
+(up to 11% at cruise) low. KORUS-AQ's is 1.0002 (static). The pipeline uses
+the static state for every instrument.
+
+One-date regression (SEAC4RS 2013-08-12, same code and config, `target`
+native vs ambient, scaled floors): identical windows (498, 130 pass QC, 129
+retrieved); extensive values equal F x native within 0.6% (the within-window
+covariance of F and the signal; one absorption window 4%); RRI, IRI, SSA
+unchanged to 1e-4, kappa to 0.004; sigmas scale by F within 1%.
+
+### 8.3 DACOM CO (Sect. 6b)
+
+- `python -m ASCENT_ACP.merge --config <cfg> --add DACOM --from <old merged
+  pickle>` merges only the new instrument and joins its columns onto the
+  existing rows (`merge.add_instruments`); every existing column stays
+  bit-identical, which keeps the V8 -> V9 regression clean. Done
+  2026-12-11: new inputs `merged1sec_SEAC4RS_2013_V3`, `KORUSAQ_2016_V2`,
+  `DISCOVERAQ_2013CA_V2`, `_2013TX_V2`, `_2014_V2` (the V8 inputs are
+  untouched; the configs point at the new files).
+- Columns: `CO_ppbv_DACOM` + `CO_Flag_DACOM` (SEAC4RS); `CO_ppbv`,
+  `CH4_ppbv`, `N2O_ppbv` elsewhere (N2O is all missing on 2013CA and
+  2013TX). Family `trace_gas`, mole fractions, no conversion.
+- `merge.flag_masks`: SEAC4RS values with `CO_Flag_DACOM` = 1 (LGR gap
+  fill) are removed (29226 values, 7%).
+- `merge.valid_ranges` (minimum 0): the merge engine leaves these files'
+  missing value in the data (-999.9 on KORUS-AQ: 27977 CO values; the
+  ISSUES.md problem). The mask is applied to the DACOM columns only.
+- `merge.latest_revisions`: DISCOVER-AQ 2014 holds a preliminary R0 next
+  to the final R1 of eight flights; only the highest revision per flight is
+  staged. For the existing instruments this changes nothing in the V8
+  inputs; a future full re-merge of ACTIVATE 2022 would drop four
+  superseded SUMMARY files.
+- Clock alignment: none. The ACTIVATE shift table marks trace gases as not
+  shifted, and the other campaigns have no alignment stage. The DACOM
+  headers state that the data were registered to the DLH clock.
+- A scratch staging directory whose path contains eight consecutive digits
+  breaks the merge engine (it reads the date from the path); the default
+  `/tmp/<campaign>_merge_staging` is fine.
+
+### 8.4 Running V9
+
+Nothing has been run. When ready (after the PI-Neph decision):
+
+    for c in activate_2020 activate_2021 activate_2022 korusaq_2016 seac4rs_2013 \
+             seac4rs_2013_uhsas discoveraq_2013ca discoveraq_2013tx discoveraq_2014; do
+      python -m ASCENT_ACP.run --config configs/${c}_full.json --from-stage retrieve
+    done
+
+then `scripts/compare_nc_versions.py` against V8 (Sect. 7) and
+`scripts/campaign_intake.py` per file.

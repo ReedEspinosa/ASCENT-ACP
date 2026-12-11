@@ -115,6 +115,24 @@ ICARTT files -> merged 1 Hz pickle -> clock alignment -> row QC ->
 chi^2) -> uncertainty propagation -> grouped netCDF
 (`ISARA_{campaign}_{year}_{variant}_{window}s_{version}.nc`).
 
+### 1.1 Measurement basis (V9)
+
+Between loading the merged frame and windowing, every column archived at
+STP with per-volume units is converted to ambient temperature and pressure,
+x_ambient = x_STP (P/P_ref)(T_ref/T), with the aircraft static P and T
+(`basis.py`; plan and as-built notes in `V9_AMBIENT_BASIS_PLAN.md`). Row QC
+(next section) is evaluated on the archived values first, so the conversion
+does not change which seconds enter a window. Because every retrieval input
+of an STP archive is multiplied by the same factor, the retrieved CRI, SSA
+and kappa do not depend on the basis; the only way the factor can enter the
+fit is through the absolute noise floors of the error models. With
+`basis.noise_floor = "scaled"` those floors are multiplied by the
+window-mean factor, which makes the chi^2 identical to that of a run on the
+archived values (verified on real windows). The alternative reads the
+floors as instrument-condition values and applies them unscaled, which
+weights absorption less at altitude; the choice is open
+(V9_AMBIENT_BASIS_PLAN.md Sect. 8.1).
+
 ## 2. Row QC (1 Hz; Kacenelenbogen et al. 2022 A1.1 heritage)
 
 Bitmask per second: cloud (CDP/FCDP number or LWC over threshold,

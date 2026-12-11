@@ -8,6 +8,11 @@ All coefficients 1-sigma; optical inputs/outputs in Mm^-1.
 Rule (Reed): wherever a model needs an optical value (b_sp for the PSAP
 scattering-subtraction term, SSA sanity forms), feed the MEASURED window
 mean, never a retrieved/calculated value.
+
+``floor_scale`` multiplies the absolute (non-relative) terms. It is the
+factor by which the inputs were converted from the archive's basis (V9:
+STP -> ambient, basis.py), so that with basis.noise_floor = "scaled" a
+sigma in the converted basis is the archived-basis sigma times that factor.
 """
 
 import numpy as np
@@ -26,9 +31,9 @@ NEPH_FREL = {
 
 
 def sigma_scattering(b_sp, t, wavelength=550, regime="pm1",
-                     zero_duration=NEPH_ZERO_DUR):
+                     zero_duration=NEPH_ZERO_DUR, floor_scale=1.0):
     """1-sigma on TSI 3563 scattering coefficient [Mm^-1] (UM Sect. 1)."""
-    a = NEPH_A[int(wavelength)]
+    a = NEPH_A[int(wavelength)] * floor_scale
     f = NEPH_FREL[regime]
     white = a ** 2 * (NEPH_T_REF / t)
     floor = (a * np.sqrt(NEPH_T_REF / zero_duration)) ** 2  # zero-subtraction
@@ -44,19 +49,19 @@ PSAP_FLOOR = 0.015         # Mm^-1, non-averaging offset
 PSAP_T_INTERNAL = 60.0     # s, firmware smoothing window
 
 
-def sigma_absorption(b_ap, b_sp, t, t_internal=PSAP_T_INTERNAL):
+def sigma_absorption(b_ap, b_sp, t, t_internal=PSAP_T_INTERNAL, floor_scale=1.0):
     """1-sigma on PSAP absorption coefficient [Mm^-1] (UM Sect. 2).
 
     ``b_sp`` is the co-located MEASURED scattering coefficient: the dominant
     high-SSA term scales with it, not with ``b_ap``.
     """
     t_eff = max(t, t_internal)   # 1 Hz samples are not independent below this
-    white = PSAP_A ** 2 * (PSAP_T_REF / t_eff)
+    white = (PSAP_A * floor_scale) ** 2 * (PSAP_T_REF / t_eff)
     return np.sqrt(
         (PSAP_FREL * np.asarray(b_ap, float)) ** 2
         + (PSAP_FSCA_ERR * np.asarray(b_sp, float)) ** 2
         + white
-        + PSAP_FLOOR ** 2
+        + (PSAP_FLOOR * floor_scale) ** 2
     )
 
 

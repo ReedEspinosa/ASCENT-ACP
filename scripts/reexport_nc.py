@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from ASCENT_ACP import filtering, netcdf_export, pipeline  # noqa: E402
+from ASCENT_ACP import fit_state, netcdf_export, pipeline, run  # noqa: E402
 from ASCENT_ACP.config import PipelineConfig  # noqa: E402
 
 
@@ -37,12 +37,15 @@ def main(argv=None):
     with open(bundle_path, "rb") as f:
         b = pickle.load(f)
     res, grid = b["results"], b["grid"]
+    run._check_bundle_basis(b, cfg, bundle_path)
 
     df, meta = pipeline.load_inputs(cfg)
-    optical = filtering.derive_optical_columns(df, cfg)
-    masks = filtering.row_qc(df, optical, cfg)
+    # row QC on the archived values and the V9 basis conversion, as in run.py
+    _, masks, bstate = run.prepare_frame(df, meta, cfg)
+    unc = fit_state.fill_measurement_sigmas(res, b.get("uncertainty"), grid, cfg)
 
-    out = netcdf_export.export(df, masks, res, grid, cfg, meta=meta, path=out_path)
+    out = netcdf_export.export(df, masks, res, grid, cfg, meta=meta, path=out_path,
+                               uncertainty=unc, basis_state=bstate)
     print(f"wrote {out}")
 
 

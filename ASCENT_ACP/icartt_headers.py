@@ -75,6 +75,9 @@ class BinTable:
     source: str              # where the sizes came from
 
 
+_MOLE_FRACTION = re.compile(r"pp[mbt]v?", re.IGNORECASE)
+
+
 def parse_header(path):
     """Parse the header block of one FFI-1001 ICARTT file."""
     path = Path(path)
@@ -99,6 +102,11 @@ def parse_header(path):
         for ln in lines[12:12 + n_dep]:
             parts = [p.strip() for p in ln.split(",", 3)]
             parts += [""] * (4 - len(parts))
+            # some files give 'name, description, units' (DISCOVER-AQ DACOM:
+            # 'CO_ppbv, Carbon Monoxide mixing ratio, ppbv'); put the
+            # mole-fraction token back in the units slot
+            if _MOLE_FRACTION.fullmatch(parts[2]) and not _MOLE_FRACTION.fullmatch(parts[1]):
+                parts[1], parts[2] = parts[2], parts[1]
             hdr.variables.append(VarInfo(*parts[:4]))
     except (IndexError, ValueError):
         pass
@@ -164,6 +172,65 @@ def scan_headers(icartt_dir, filename_regex, instruments=None, date_range=None):
 # --------------------------------------------------------------------------- #
 # STP / ambient measurement basis
 # --------------------------------------------------------------------------- #
+_STD_UNITS = re.compile(r"std|stp|standard|(?<![a-z])sc?m-?3\b|(?:ug|ng|g)sc?m-?3\b")
+_STP_TEXT = re.compile(r"standard temperature|standard pressure|\bstp\b"
+                       r"|\b0 ?(?:deg(?:rees)? ?)?cel[cs]ius\b.*\b1 ?atm\b")
+_AMBIENT_TEXT = re.compile(r"\bambient (?:conditions|temperature|pressure)\b")
+
+_T_KELVIN = re.compile(r"(?<![\d.])(2[5-9]\d(?:\.\d+)?|30\d(?:\.\d+)?)\s*k\b", re.IGNORECASE)
+_T_CELSIUS = re.compile(
+    r"(?<![\d.])(-?\d{1,2}(?:\.\d+)?)\s*(?:deg(?:rees?)?\.?\s*c(?:el[cs]ius)?|°\s*c|cel[cs]ius)\b",
+    re.IGNORECASE)
+_P_HPA = re.compile(r"(?<![\d.])(\d{3,4}(?:\.\d+)?)\s*(?:mb(?:ar)?|hpa)\b", re.IGNORECASE)
+_P_PA = re.compile(r"(?<![\d.])(\d{5,6}(?:\.\d+)?)\s*pa\b", re.IGNORECASE)
+_P_TORR = re.compile(r"(?<![\d.])(\d{3}(?:\.\d+)?)\s*torr\b", re.IGNORECASE)
+_P_ATM = re.compile(r"(?<![\d.])(\d(?:\.\d+)?)\s*atm\b", re.IGNORECASE)
+_STP_ANCHOR = re.compile(r"standard|\bstp\b|\bstd|\d\s*(?:hpa|mb|pa|torr|atm)\b.{0,40}\d\s*k\b"
+                         r"|\d\s*k\b.{0,40}\d\s*(?:hpa|mb|pa|torr|atm)\b", re.IGNORECASE)
+
+
+def _snap(value, exact):
+    """Headers round their reference ('273 K', '1013 mb'); return the exact
+    standard value when the stated one is within rounding of it."""
+    for x in exact:
+        if abs(value - x) < 0.3:
+            return x
+    return value
+
+
+def stp_reference(*texts):
+    """(T_ref_K, P_ref_hPa) of the standard state a header defines; either
+    is None when the header gives no number for it.
+
+    Only numbers near an STP statement are read (within 120 characters of
+    'standard', 'STP', 'std', or of a pressure-temperature pair), so sample
+    temperatures elsewhere in the comments are not picked up. Groups differ
+    (273.15, 293.15 or 298.15 K), which is a 7-9% difference in the
+    converted values, so the reference is never assumed here.
+    """
+    text = " ".join(t for t in texts if t).replace("_", " ")
+    t_ref = p_ref = None
+    for m in _STP_ANCHOR.finditer(text):
+        seg = text[max(0, m.start() - 120):m.end() + 120]
+        if t_ref is None:
+            k = _T_KELVIN.search(seg)
+            c = _T_CELSIUS.search(seg)
+            if k:
+                t_ref = _snap(float(k.group(1)), (273.15, 293.15, 298.15))
+            elif c:
+                t_ref = float(c.group(1)) + 273.15
+        if p_ref is None:
+            for rx, scale in ((_P_HPA, 1.0), (_P_PA, 0.01), (_P_TORR, 1013.25 / 760.0),
+                              (_P_ATM, 1013.25)):
+                p = rx.search(seg)
+                if p:
+                    p_ref = _snap(float(p.group(1)) * scale, (1013.25, 1000.0))
+                    break
+        if t_ref is not None and p_ref is not None:
+            break
+    return t_ref, p_ref
+
+
 def measurement_conditions(varinfo, instrument_data_info="", other_comments=""):
     """'STP' | 'ambient' | 'not_applicable' | 'unspecified' for one variable.
 
@@ -186,7 +253,19 @@ def measurement_conditions(varinfo, instrument_data_info="", other_comments=""):
     if name.endswith("_stp") or "stdpt" in name:
         return "STP"
     units = (varinfo.units or "").lower()
-    if any(t in units for t in ("ppm", "ppb", "ppt")):
+    # units that carry the basis themselves: 'ug sm-3', 'ng std m-3',
+    # 'Mm-1_STP', '#/scm3', 'micrograms_per_standard_cubic_meter'
+    if _STD_UNITS.search(units):
+        return "STP"
+    # per-variable statements (CCN files ship an STP and an ambient column
+    # side by side: '... at 0 Celsius and 1 atm' / '... at ambient conditions').
+    # STP first: 'ambient RH and standard temperature and pressure' is STP.
+    text = f"{varinfo.standard or ''} {varinfo.description or ''}".lower().replace("_", " ")
+    if _STP_TEXT.search(text):
+        return "STP"
+    if _AMBIENT_TEXT.search(text):
+        return "ambient"
+    if any(t in units for t in ("ppm", "ppb", "ppt")) or re.search(r"_pp[mbt]v?(?:_|$)", name):
         return "not_applicable"  # mole fractions are T/P-independent
     if any(t in units for t in ("unitless", "percent", "fraction", "second",
                                 "degree", "none")) or "frac" in name:

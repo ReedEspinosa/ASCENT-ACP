@@ -126,9 +126,25 @@
    "ACTIVATE-TRACEGAS-O3"
   ],
   "n_workers": 6,
-  "flight_marker_instrument": "ACTIVATE-SUMMARY"
+  "flight_marker_instrument": "ACTIVATE-SUMMARY",
+  "basis_overrides": []
  },
  "output": {
-  "version": "V8"
+  "version": "V9"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Static_Pressure",
+  "temp_c_suffix": "Static_Air_Temp",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient); equals (1013.25/P)(T/273.15) from the static state to within 0.5% where both exist (scripts/check_basis.py). Used only where the housekeeping P or T is missing"
+   }
+  ]
  }
 }

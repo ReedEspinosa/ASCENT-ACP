@@ -2,8 +2,8 @@
  "campaign": "KORUSAQ",
  "year": "2016",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V1.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V1_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V2.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V2_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
@@ -92,13 +92,44 @@
    "HSKPING",
    "SAGA-AERO",
    "HDSP2-BCMMR",
-   "KCCN-CCN"
+   "KCCN-CCN",
+   "DACOM"
   ],
   "filename_regex": "^KORUSAQ-(?P<instr>[A-Za-z0-9\\-]+)_DC8_(?P<date>\\d{8})_R\\d+(_L\\d)?\\.ict$",
   "flight_marker_instrument": "HSKPING",
-  "n_workers": 6
+  "n_workers": 6,
+  "basis_overrides": [],
+  "valid_ranges": [
+   {
+    "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
+    "min": 0.0,
+    "reason": "the merge engine does not remove this file's declared missing value (-999 / -999.9 / -9999) or its LLOD/ULOD flags (-8888 / -7777); mole fractions cannot be negative (ISSUES.md)"
+   }
+  ]
  },
  "output": {
-  "version": "V8"
+  "version": "V9"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Static_Pressure",
+  "temp_c_suffix": "Static_Air_Temp",
+  "max_gap_s": 10,
+  "stp_references": [
+   {
+    "instrument_regex": "^LARGE-(LAS|SMPS|APS)$",
+    "T_ref_K": 273.15,
+    "P_ref_hPa": 1013.25,
+    "note": "the KORUS-AQ LARGE sizer headers say 'standard temperature and pressure' without numbers; their stdPT variable line reads '(1013 | 273)', LARGE-OPTICAL and LARGE-CNC of the same deployment state 1013 mb, 273 K, and the archived stdPT equals (1013.25/P)(T/273.15) (scripts/check_basis.py)"
+   }
+  ],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient); equals (1013.25/P)(T/273.15) from the static state to within 0.5% where both exist (scripts/check_basis.py). Used only where the housekeeping P or T is missing"
+   }
+  ]
  }
 }

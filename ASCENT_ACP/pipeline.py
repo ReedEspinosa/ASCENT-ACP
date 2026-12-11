@@ -1,6 +1,8 @@
-"""End-to-end ASCENT-ACP pipeline driver.
+"""End-to-end ASCENT-ACP pipeline driver (legacy; use ``ASCENT_ACP.run``).
 
 merged pickle -> row QC -> window averaging -> ISARA retrieval -> netCDF.
+No V8 fit state, no uncertainty stage and no V9 basis conversion: values stay
+on the basis of the source files, and the export labels them that way.
 
 CLI::
 

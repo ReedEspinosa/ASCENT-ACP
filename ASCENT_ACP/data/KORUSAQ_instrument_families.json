@@ -15,7 +15,7 @@
   "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions, HDSP2 black carbon)",
   "ccn": "Cloud condensation nuclei concentrations (CCN-100)",
   "cloud_probes": "Cloud presence flag (LARGE CLOUDFLAG from CPSPD + RH)",
-  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O)",
+  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O; DACOM CO, CH4, N2O)",
   "state_nav": "Aircraft state and navigation (DC-8 housekeeping)",
   "other": "Unclassified instruments"
  },
@@ -32,6 +32,7 @@
   "NOAA": "aerosol_composition",
   "CCN-100": "ccn",
   "DLH": "trace_gas",
-  "N817NA_Housekeeping": "state_nav"
+  "N817NA_Housekeeping": "state_nav",
+  "Diode_laser_spectrometer_measurements_of_CO": "trace_gas"
  }
 }

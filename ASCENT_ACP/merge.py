@@ -59,7 +59,7 @@ def stage_files(cfg, year):
     # per-deployment icartt_dir already scopes which files are visible
     ym = re.match(r"\d{4}", str(year))
     target_year = ym.group(0) if ym else str(year)
-    dates, n = set(), 0
+    matched = []
     for fname in sorted(os.listdir(cfg.merge.icartt_dir)):
         m = regex.match(fname)
         if not m:
@@ -69,12 +69,89 @@ def stage_files(cfg, year):
         dt = pd.to_datetime(m.group("date"), format=cfg.merge.date_format)
         if f"{dt.year}" != target_year:
             continue
+        matched.append((m.group("instr").upper(), dt.strftime("%Y-%m-%d"), fname))
+    keep, superseded = latest_revisions(matched)
+    if superseded:
+        print(f"Skipping {len(superseded)} superseded revisions: " + ", ".join(superseded))
+    dates = set()
+    for _, iso, fname in keep:
         os.symlink(os.path.join(cfg.merge.icartt_dir, fname),
                    os.path.join(staging, fname))
-        dates.add(dt.strftime("%Y-%m-%d"))
-        n += 1
-    print(f"Staged {n} files for {year} into {staging} ({len(dates)} flight dates)")
+        dates.add(iso)
+    print(f"Staged {len(keep)} files for {year} into {staging} ({len(dates)} flight dates)")
     return sorted(dates), staging
+
+
+_REVISION = re.compile(r"_R(\d+)(?=[_.])")
+
+
+_LEG = re.compile(r"_L(\d+)(?=[_.])")
+
+
+def latest_revisions(files):
+    """Drop superseded ICARTT revisions (``_R<n>``) of the same flight.
+
+    An archive can hold a preliminary R0 next to the final R1 of one flight
+    (DISCOVER-AQ 2014 DACOM: ``..._R0.ict`` and ``..._R1_L1.ict``), and
+    merging both would mix them. Per (instrument, date, leg) the highest
+    revision is kept; a whole-day file and per-leg files of the same
+    instrument and date count as the same flight(s), so whichever of the two
+    forms has the lower revision is dropped. Legs with different revisions
+    of their own are all kept. ``files`` is a list of (instrument, date,
+    filename); returns (kept, superseded filenames). No revision token = -1.
+    """
+    def rev(fname):
+        m = _REVISION.search(fname)
+        return int(m.group(1)) if m else -1
+
+    def leg(fname):
+        m = _LEG.search(fname)
+        return int(m.group(1)) if m else 0
+
+    best, best_form = {}, {}
+    for instr, iso, fname in files:
+        k = (instr, iso, leg(fname))
+        best[k] = max(best.get(k, -1), rev(fname))
+        form = (instr, iso, leg(fname) > 0)       # whole-day vs per-leg files
+        best_form[form] = max(best_form.get(form, -1), rev(fname))
+
+    def keep(f):
+        instr, iso, fname = f
+        if rev(fname) != best[(instr, iso, leg(fname))]:
+            return False
+        other = best_form.get((instr, iso, not leg(fname) > 0))
+        return other is None or rev(fname) >= other
+
+    kept = [f for f in files if keep(f)]
+    return kept, [f[2] for f in files if not keep(f)]
+
+
+def apply_flag_masks(df, flag_masks):
+    """Set values to NaN where their flag column is not an accepted value.
+
+    ``flag_masks`` entries: {"value_regex", "flag_regex", "keep": [values],
+    "reason"}; both regexes are searched in the merged column names and must
+    each select columns of the same instrument title (same prefix). Flags
+    interpolated onto the master timeline (non-integer between two values)
+    count as not accepted. Returns the number of values masked per column.
+    """
+    out = {}
+    for e in flag_masks or []:
+        v_re, f_re = re.compile(e["value_regex"]), re.compile(e["flag_regex"])
+        flags = [c for c in df.columns if f_re.search(c)]
+        for vcol in [c for c in df.columns if v_re.search(c) and c not in flags]:
+            # the flag column sharing the longest prefix with the value column
+            fcol = max(flags, key=lambda c: len(os.path.commonprefix([c, vcol])), default=None)
+            if fcol is None:
+                continue
+            flag = pd.to_numeric(df[fcol], errors="coerce")
+            ok = pd.Series(False, index=df.index)
+            for k in e["keep"]:
+                ok |= (flag - float(k)).abs() < 1e-6
+            bad = ~ok & df[vcol].notna()
+            df.loc[bad, vcol] = float("nan")
+            out[vcol] = int(bad.sum())
+    return out
 
 
 def run_merge(cfg, dates=None):
@@ -129,6 +206,7 @@ def run_merge(cfg, dates=None):
         if drop:
             print(f"[{year}] dropping {len(drop)} excluded columns")
             df_year = df_year.drop(columns=drop)
+    _apply_masks(df_year, cfg, year)
     meta_year = _merge_meta_dicts(metas)
 
     out_pkl = merged_pickle_path(cfg)
@@ -144,13 +222,128 @@ def run_merge(cfg, dates=None):
     return out_pkl
 
 
+def apply_valid_ranges(df, valid_ranges):
+    """Set values outside [min, max] to NaN in the columns each entry's
+    ``column_regex`` selects; returns the number masked per column."""
+    out = {}
+    for e in valid_ranges or []:
+        rx = re.compile(e["column_regex"])
+        for col in [c for c in df.columns if rx.search(c)]:
+            v = pd.to_numeric(df[col], errors="coerce")
+            bad = pd.Series(False, index=df.index)
+            if e.get("min") is not None:
+                bad |= v < float(e["min"])
+            if e.get("max") is not None:
+                bad |= v > float(e["max"])
+            if bad.any():
+                df.loc[bad, col] = float("nan")
+            out[col] = int(bad.sum())
+    return out
+
+
+def _apply_masks(df, cfg, year):
+    for col, n in apply_valid_ranges(df, cfg.merge.valid_ranges).items():
+        print(f"[{year}] valid range: {n} values of {col} set to missing")
+    for col, n in apply_flag_masks(df, cfg.merge.flag_masks).items():
+        print(f"[{year}] flag mask: {n} values of {col} set to missing")
+
+
+def add_instruments(cfg, tokens, source_pkl, source_meta, force=False):
+    """Add the columns of ``tokens`` (instrument tokens) to an existing
+    merged frame without re-merging the other instruments.
+
+    Each instrument is put on the per-date master timeline independently by
+    the merge engine, so merging the new tokens alone and joining them onto
+    the existing rows gives what a full re-merge would for those columns,
+    and leaves every existing column bit-identical (which keeps a version
+    regression clean). Reads ``source_pkl``/``source_meta`` and writes the
+    config's merged pickle and meta pickle; refuses to overwrite either
+    unless ``force``. Rows the new instruments have alone are dropped.
+    """
+    import copy
+
+    out_pkl, out_meta = merged_pickle_path(cfg), Path(cfg.paths.meta_pickle)
+    for p in (out_pkl, out_meta):
+        if p.exists() and not force:
+            raise FileExistsError(f"{p} exists; pass force=True (--force) to overwrite")
+    if Path(source_pkl).resolve() == out_pkl.resolve():
+        raise ValueError("source and output merged pickle are the same file; give the "
+                         "config a new input_pkl/meta_pickle name")
+    df = pd.read_pickle(source_pkl)
+    with open(source_meta, "rb") as f:
+        meta = pickle.load(f)
+
+    sub = copy.deepcopy(cfg)
+    sub.merge.instruments = list(tokens)
+    year = cfg.year
+    all_dates, staging = stage_files(sub, year)
+    have = set(df.index.normalize().strftime("%Y-%m-%d"))
+    dates = [d for d in all_dates if d in have]
+    print(f"[{year}] adding {tokens}: {len(dates)} of {len(have)} merged dates have files "
+          f"({len(all_dates) - len(dates)} file dates not in the merged frame)")
+    exclude = [re.compile(p) for p in cfg.merge.exclude_regexes]
+    frames, metas, failed = [], [meta], []
+    for i, iso in enumerate(dates, 1):
+        try:
+            d, m = ict.icartt_merger(
+                icartt_directory=staging, mode_input=cfg.merge.merge_mode,
+                master_timeline=[f"{iso} 00:00:00", f"{iso} 23:59:59",
+                                 cfg.merge.master_timeline_step_s],
+                pickle_directory=None, prefix_instr_name=cfg.merge.prefix_instr_name,
+                n_workers=cfg.merge.n_workers)
+        except Exception:
+            print(f"!!!!! [{year}] {iso} FAILED:\n{traceback.format_exc()}", flush=True)
+            failed.append(iso)
+            continue
+        frames.append(d)
+        metas.append(m)
+        print(f"##### [{year}] {iso} ({i}/{len(dates)}): {d.shape[0]} x {d.shape[1]}", flush=True)
+    if not frames:
+        raise RuntimeError(f"No dates merged for {tokens}")
+    add = pd.concat(frames, axis=0).sort_index()
+    add = add[~add.index.duplicated(keep="first")]
+    add = add.drop(columns=[c for c in add.columns if any(p.search(c) for p in exclude)])
+    clash = [c for c in add.columns if c in df.columns]
+    if clash:
+        raise ValueError(f"columns already in the merged frame: {clash[:5]}")
+    _apply_masks(add, cfg, year)
+    n_before = df.shape[1]
+    df = df.join(add, how="left")
+    for c in add.columns:
+        print(f"[{year}] {c}: {int(df[c].notna().sum())} of {len(df)} rows")
+    out_pkl.parent.mkdir(parents=True, exist_ok=True)
+    df.to_pickle(out_pkl)
+    with open(out_meta, "wb") as f:
+        pickle.dump(_merge_meta_dicts(metas), f)
+    print(f"===== [{year}] saved {out_pkl}: {df.shape[0]} x {df.shape[1]} "
+          f"({df.shape[1] - n_before} new columns)")
+    if failed:
+        print(f"===== [{year}] FAILED dates: {failed}")
+    return out_pkl
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="ICARTT -> merged pickle (campaign-agnostic)")
     ap.add_argument("--config", required=True)
     ap.add_argument("--dates", nargs="*", default=None, help="restrict to YYYY-MM-DD dates")
+    ap.add_argument("--add", nargs="+", default=None, metavar="TOKEN",
+                    help="add these instrument tokens to an existing merged pickle "
+                         "(--from) instead of merging everything")
+    ap.add_argument("--from", dest="source", default=None,
+                    help="existing merged pickle to add to (its meta pickle is "
+                         "<name>_meta.pickle next to it unless --from-meta)")
+    ap.add_argument("--from-meta", default=None)
+    ap.add_argument("--force", action="store_true", help="overwrite the output of --add")
     args = ap.parse_args(argv)
     cfg = PipelineConfig.from_json(args.config)
-    run_merge(cfg, dates=args.dates)
+    if args.add:
+        if not args.source:
+            ap.error("--add needs --from <existing merged pickle>")
+        src_meta = args.from_meta or str(Path(args.source).with_name(
+            Path(args.source).stem + "_meta.pickle"))
+        add_instruments(cfg, args.add, args.source, src_meta, force=args.force)
+    else:
+        run_merge(cfg, dates=args.dates)
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
+from . import basis
 from . import sizing_correction as szc
 from . import uncertainty_models as um
 from .sizebins import FALLBACK_MAJORITY
@@ -287,14 +288,15 @@ def instrument_sigmas(row, cfg):
     t = float(cfg.window.window_s)
     regime = cfg.isara.neph_regime or (
         "pm1" if cfg.psd.impactor_d50_aero_um > 0 else "pm10")
+    fs = basis.floor_scale(row, cfg)
     sca_meas = {w: float(row[f"Sc{w}_dry_mean"]) for w in ch.dry_wvl_sca}
-    sca_sigma = np.array([um.sigma_scattering(sca_meas[w], t, w, regime)
+    sca_sigma = np.array([um.sigma_scattering(sca_meas[w], t, w, regime, floor_scale=fs)
                           for w in ch.dry_wvl_sca])
     abs_sigma = []
     for w in ch.dry_wvl_abs:
         near = min(ch.dry_wvl_sca, key=lambda ws: abs(ws - w))
         abs_sigma.append(um.sigma_absorption(float(row[f"Abs{w}_mean"]),
-                                             sca_meas[near], t))
+                                             sca_meas[near], t, floor_scale=fs))
     # The kappa target is SYNTHESIZED from the same dry nephelometer channel
     # (dry Sc x gamma adjustment), so the instrument calibration cancels in
     # the ratio; what remains is the gamma-parameterization uncertainty
@@ -302,7 +304,7 @@ def instrument_sigmas(row, cfg):
     wet_sigma = []
     for w in ch.wet_wvl_sca:
         v = float(row[f"Sc{w}_wet_mean"])
-        a = um.NEPH_A[int(w)]
+        a = um.NEPH_A[int(w)] * fs
         wet_sigma.append(np.sqrt((0.01 * v) ** 2 + a ** 2 * (um.NEPH_T_REF / t)
                                  + (a * np.sqrt(um.NEPH_T_REF
                                                 / um.NEPH_ZERO_DUR)) ** 2))

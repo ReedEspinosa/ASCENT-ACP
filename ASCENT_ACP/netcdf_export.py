@@ -72,6 +72,9 @@ v3 layout changes vs v2:
   (bin-center diameter and bin edges ride along as companion variables).
 * Per-variable units/descriptions and the STP-vs-ambient measurement basis
   are read from the source ICARTT headers (``measurement_conditions`` attr).
+  From V9 the merged frame is converted to the ambient basis before it gets
+  here (``basis.py``); converted variables say ``ambient`` and keep the source
+  label in ``source_measurement_conditions`` with the ``stp_reference`` used.
 
 All optical coefficients are stored in Mm-1, matching the ICARTT sources.
 Retrievals are filled (NaN) and flagged where window QA failed.
@@ -87,6 +90,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from . import basis as basis_mod
 from . import families, fit_state, flights, icartt_headers, sizebins, varmap
 from . import results as results_mod, uncertainty_models as um
 from . import windows as windows_mod
@@ -239,13 +243,33 @@ def _coarse_note(cfg):
         "fit_quality_flag bit 16")
 
 # Row QC bitmask (native cadence), mirroring filtering.row_qc mask columns.
-_ROW_QC_BITS = [("cloudy", 1), ("inlet_bad", 2), ("low_signal", 4), ("low_ssa", 8)]
+_ROW_QC_BITS = [("cloudy", 1), ("inlet_bad", 2), ("low_signal", 4), ("low_ssa", 8),
+                ("missing_static_pt", 16)]
 _ROW_QC_MEANINGS = {
     1: "cloud_contaminated",
     2: "inlet_flag_nonzero_or_missing",
     4: "below_min_dry_sc450",
     8: "below_min_ssa",
+    16: "missing_static_pt",
 }
+
+_BASIS_NOTE_AMBIENT = (
+    "Every concentration and coefficient in this file (/observations, /windowed "
+    "and all *_modeled products with their uncertainties) is on the ambient "
+    "temperature and pressure basis. Source columns archived at STP were "
+    "converted with x_ambient = x_STP (P/P_ref)(T_ref/T), P and T the aircraft "
+    "static pressure and temperature, (P_ref, T_ref) the standard state stated "
+    "by each instrument (per-variable attributes source_measurement_conditions "
+    "and stp_reference). Values therefore differ from the STP-archived ICARTT "
+    "files by that factor, and from LARGE's own '_amb' optical products, which "
+    "are at ambient RH but on the STP basis. Multiply by ambient_to_stp_factor "
+    "(/observations/state_nav, /windowed/observations) to recover values at "
+    "273.15 K and 1013.25 hPa. Row QC thresholds were applied to the archived "
+    "values. Intensive products (refractive index, SSA, kappa, Angstrom "
+    "exponents, f(RH)) do not depend on the basis.")
+_BASIS_NOTE_NATIVE = (
+    "Values are on the basis of their source files (STP or ambient temperature "
+    "and pressure; see each variable's measurement_conditions attribute).")
 
 # Best-effort units for raw passthrough variables lacking header metadata.
 _UNIT_HINTS = {
@@ -441,17 +465,27 @@ class ColumnMeta:
         self._headers = list(headers.values())
         self._by_title = {h.title_clean: h for h in self._headers}
         self._fammap = fammap
-        self._overrides = [dict(o, _re=re.compile(o["instrument_regex"]))
+        self._overrides = [dict(o, _re=re.compile(o["instrument_regex"]),
+                                _col=re.compile(o["column_regex"]) if o.get("column_regex") else None)
                            for o in (basis_overrides or [])]
+        self._basis = None   # basis.BasisState once the frame was converted
 
-    def _override(self, hdr):
-        """The basis override matching this header's instrument token, or None."""
+    def set_basis(self, state):
+        """Tell the exporter what the V9 conversion did (basis.BasisState)."""
+        self._basis = state
+
+    def _override(self, hdr, short=""):
+        """The basis override matching this header's instrument token (and,
+        when the entry has a column_regex, this variable), or None."""
         if hdr is None:
             return None
         for o in self._overrides:
-            if o["_re"].search(hdr.token or "") or o["_re"].search(
-                    Path(hdr.path).name if hdr.path else ""):
-                return o
+            if not (o["_re"].search(hdr.token or "") or o["_re"].search(
+                    Path(hdr.path).name if hdr.path else "")):
+                continue
+            if o["_col"] is not None and not o["_col"].search(short or ""):
+                continue
+            return o
         return None
 
     def basis_of(self, col):
@@ -469,9 +503,8 @@ class ColumnMeta:
         """Cleaned titles of every scanned header (== merged column prefixes)."""
         return list(self._by_title)
 
-    def attrs(self, col, title, fam, short=None):
-        short = short if short is not None else _short_name(col, title)
-        out = {"long_name": short, "source_column": col}
+    def _lookup(self, col, title, short):
+        """(header, VarInfo) defining this column, or (header-or-None, None)."""
         # '/' in ICARTT names is sanitized to '_per_' for netCDF (SAGA
         # 'Cl_ug/m3'); look the header variable up under both spellings
         lookups = [short]
@@ -487,8 +520,59 @@ class ColumnMeta:
             for h in self._headers:
                 v2 = next((v for s in lookups for v in [h.var(s)] if v), None)
                 if v2 is not None:
-                    hdr, vi = h, v2
-                    break
+                    return h, v2
+            # no title matched at all (the merged prefix lost part of the
+            # header title, e.g. DISCOVER-AQ SP2 '..._with_a_SP2_mBC'): the
+            # header variable whose name ends the column, longest name first
+            best = None
+            for h in self._headers:
+                for v in h.variables:
+                    if v.name and col.endswith("_" + v.name) and (
+                            best is None or len(v.name) > len(best[1].name)):
+                        best = (h, v)
+            if best is not None:
+                return best
+        return hdr, vi
+
+    def resolve(self, col, title, fam, short=None):
+        """Header facts and the labelled basis of one column: dict with
+        ``header``, ``var``, ``token``, ``units`` (normalized), ``cond``
+        (after overrides), ``cond_header``, ``overridden``, ``acknowledged``
+        (override to 'unspecified': pass through as archived) and ``note``."""
+        short = short if short is not None else _short_name(col, title)
+        hdr, vi = self._lookup(col, title, short)
+        units = _normalize_units(vi.units)[0] if vi is not None and vi.units \
+            else _guess_units(short)
+        out = {"header": hdr, "var": vi, "short": short, "token": hdr.token if hdr else None,
+               "units": units, "cond_header": None, "overridden": False,
+               "acknowledged": False, "note": ""}
+        if fam == "state_nav":
+            out["cond"] = "not_applicable"
+            return out
+        cond = icartt_headers.measurement_conditions(
+            vi, hdr.data_info if hdr else "", hdr.other_comments if hdr else "")
+        # column_regex is matched on the header's own variable name (the short
+        # name can keep title residue when the family map lacks the title)
+        ov = self._override(hdr, vi.name if vi is not None else short)
+        if ov is not None and cond in ("STP", "ambient", "unspecified"):
+            if ov["basis"] == "unspecified":
+                if cond == "unspecified":
+                    out["acknowledged"] = True
+                    out["note"] = ("source header states no basis; passed through "
+                                   "as archived: " + ov.get("reason", ""))
+            elif cond != ov["basis"]:
+                out.update(cond_header=cond, overridden=True, note=(
+                    f"source header states {cond}; overridden to {ov['basis']}: "
+                    + ov.get("reason", "")))
+                cond = ov["basis"]
+        out["cond"] = cond
+        return out
+
+    def attrs(self, col, title, fam, short=None):
+        short = short if short is not None else _short_name(col, title)
+        out = {"long_name": short, "source_column": col}
+        r = self.resolve(col, title, fam, short)
+        vi = r["var"]
         if vi is not None:
             if vi.units:
                 norm, orig = _normalize_units(vi.units)
@@ -505,22 +589,47 @@ class ColumnMeta:
                 out["icartt_standard_name"] = vi.standard
         elif _guess_units(short):
             out["units"] = _guess_units(short)
-        if fam == "state_nav":
-            cond = "not_applicable"
-        else:
-            cond = icartt_headers.measurement_conditions(
-                vi, hdr.data_info if hdr else "",
-                hdr.other_comments if hdr else "")
-            ov = self._override(hdr)
-            if ov is not None and cond in ("STP", "ambient", "unspecified") \
-                    and cond != ov["basis"]:
-                out["measurement_conditions_header"] = cond
-                out["measurement_conditions_note"] = (
-                    f"source header states {cond}; overridden to {ov['basis']}: "
-                    + ov.get("reason", ""))
-                cond = ov["basis"]
+        cond = r["cond"]
+        if r["cond_header"] is not None:
+            out["measurement_conditions_header"] = r["cond_header"]
+        if r["note"]:
+            out["measurement_conditions_note"] = r["note"]
+        b = self._basis
+        if b is not None and b.converted and col in b.table.index:
+            # V9: every per-volume quantity is on the ambient basis; the
+            # label the source carried (after overrides) is kept alongside
+            row = b.table.loc[col]
+            if cond in ("STP", "ambient"):
+                out["source_measurement_conditions"] = cond
+            if row["convert"]:
+                cond = "ambient"
+                out["stp_reference"] = (f"{row['T_ref_K']:g} K, {row['P_ref_hPa']:g} hPa "
+                                        f"(from the {row['ref_source']})")
+                out["basis_conversion"] = (
+                    "x_ambient = x_STP (P/P_ref)(T_ref/T) with the aircraft static "
+                    "pressure and temperature; multiply by ambient_to_stp_factor "
+                    "to recover the archived STP value")
+            elif cond == "STP":
+                cond = "not_applicable"   # ratios, flags: basis-independent
         out["measurement_conditions"] = cond
         return out
+
+
+def column_meta(cfg, df, meta=None, date_range=None):
+    """(ColumnMeta, headers, family map, {column: (family, title)}) for a
+    merged frame: the source-header scan shared by the basis conversion and
+    the export."""
+    if date_range is None:
+        days = df.index.normalize().unique()
+        date_range = (days.min().strftime("%Y%m%d"), days.max().strftime("%Y%m%d"))
+    headers = icartt_headers.scan_headers(
+        cfg.merge.icartt_dir, cfg.merge.filename_regex,
+        cfg.merge.instruments or None, date_range=date_range)
+    fammap = families.load_family_map(cfg.campaign, cfg.paths.family_map_json or None)
+    colmeta = ColumnMeta(headers, fammap, cfg.merge.basis_overrides)
+    titles = list(dict.fromkeys(_meta_titles(meta) + colmeta.titles()))
+    assigned = families.assign_families(list(df.columns), fammap, titles)
+    return colmeta, headers, fammap, assigned
 
 
 def _bin_tables_from_headers(headers):
@@ -682,7 +791,7 @@ def _broadcast(win_values, win_idx, fill=np.nan):
 # --------------------------------------------------------------------------- #
 # group builders
 # --------------------------------------------------------------------------- #
-def _write_root(w, df, cfg, fgrid, meta):
+def _write_root(w, df, cfg, fgrid, meta, basis_state=None):
     here = Path(__file__).resolve().parent.parent
     fg = fgrid
     ch = cfg.channels
@@ -775,9 +884,9 @@ def _write_root(w, df, cfg, fgrid, meta):
                     "/windowed (60 s statistics repeated at native cadence; "
                     "/observations = window QC + QC-valid means, /retrievals = "
                     "ISARA outputs), /clock_alignment (time-base provenance). "
-                    "All optical coefficients in Mm-1. Per-variable "
-                    "measurement_conditions attributes record the STP-vs-ambient "
-                    "basis from the source ICARTT headers."
+                    "All optical coefficients in Mm-1. "
+                    + (_BASIS_NOTE_AMBIENT if basis_state is not None and basis_state.converted
+                       else _BASIS_NOTE_NATIVE)
                     + (f" Nephelometer cut: {cfg.psd.impactor_note}"
                        if cfg.psd.impactor_note else "")),
         "flight_segmentation": fg.source,
@@ -801,6 +910,9 @@ def _write_root(w, df, cfg, fgrid, meta):
         "impactor_d50_aero_um": float(cfg.psd.impactor_d50_aero_um),
         "impactor_gsd": float(cfg.psd.impactor_gsd),
         "psd_correction_form": cfg.isara.psd_correction_form,
+        "measurement_basis": ("ambient temperature and pressure"
+                              if basis_state is not None and basis_state.converted
+                              else "as archived (per-variable measurement_conditions)"),
         "impactor_rho_gcm3": float(cfg.psd.impactor_rho_gcm3),
         **({"impactor_note": cfg.psd.impactor_note} if cfg.psd.impactor_note else {}),
         "isara_forward_engine": cfg.isara.forward_engine,
@@ -1000,7 +1112,8 @@ def _split_ordinal_series(scalars, colmeta, fam):
     return series, rest
 
 
-def _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables):
+def _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables,
+                        basis_state=None):
     fg = w.fg
     shift_groups = _shift_group_map(cfg)
     w.group_attrs("/observations", {
@@ -1013,7 +1126,14 @@ def _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables):
         "flag_masks": np.array(sorted(_ROW_QC_MEANINGS), np.int16),
         "flag_meanings": " ".join(_ROW_QC_MEANINGS[k] for k in sorted(_ROW_QC_MEANINGS)),
         "_FillValue_meaning": "no merged data at this second",
-        "comment": "Kacenelenbogen et al. (2022) A1.1 row screening; see QA_CRITERIA.md"})
+        "comment": ("Kacenelenbogen et al. (2022) A1.1 row screening on the archived "
+                    "values; see QA_CRITERIA.md. missing_static_pt: no static "
+                    "pressure or temperature within "
+                    f"{cfg.basis.max_gap_s} s (and no archived factor), so the "
+                    "STP-archived retrieval inputs could not be converted to the "
+                    "ambient basis. Set only when the retrieval inputs are "
+                    "STP-archived; other converted columns hold fill on such "
+                    "seconds without this bit")})
 
     by_family = _family_split(
         df.columns, fammap,
@@ -1167,6 +1287,32 @@ def _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables):
                 gattrs[fld] = "\n".join(vals)
         w.group_attrs(gpath, {k: v for k, v in gattrs.items() if v})
 
+    if basis_state is not None and basis_state.converted:
+        gpath = ("/observations/state_nav" if "state_nav" in by_family
+                 else "/observations")
+        w.scatter2d(gpath, "ambient_to_stp_factor",
+                    (1.0 / basis_state.factor).to_numpy(float), attrs=_factor_attrs(cfg))
+
+
+def _factor_attrs(cfg, window=False):
+    p_sfx, t_sfx = basis_mod.pt_suffixes(cfg)
+    out = {
+        "units": "1",
+        "long_name": ("factor from the ambient to the STP basis, (1013.25 hPa / P) "
+                      "(T / 273.15 K)" + (", window mean" if window else "")),
+        "comment": ("x_STP = x_ambient * ambient_to_stp_factor at 273.15 K and "
+                    f"1013.25 hPa, from the static pressure ({p_sfx}) and temperature "
+                    f"({t_sfx}); gaps up to {cfg.basis.max_gap_s} s interpolated"
+                    + ("; where they are missing, from the factor the archive ships ("
+                       + ", ".join(e["variable"] for e in cfg.basis.archived_factor_variables)
+                       + ")" if cfg.basis.archived_factor_variables else "")
+                    + ". Equals LARGE's stdPT. It is the inverse of the factor that "
+                    "converted the STP-archived columns of this file; columns "
+                    "archived at ambient conditions were not converted.")}
+    if window:
+        out["cell_methods"] = _WINDOW_CM.format(w=cfg.window.window_s)
+    return out
+
 
 def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
     cm = _WINDOW_CM.format(w=cfg.window.window_s)
@@ -1245,6 +1391,8 @@ def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
         ("n_inlet_bad", "samples rejected by inlet flag"),
         ("n_low_signal", "samples rejected by minimum dry Sc450 filter"),
         ("n_low_ssa", "samples rejected by minimum SSA filter"),
+        ("n_missing_static_pt", "samples without static pressure or temperature "
+                                "for the basis conversion"),
         ("n_ambient", "QC-valid samples with usable ambient RH (a configured "
                       "RH source present, below the ambient RH ceiling; see "
                       "rh_ambient for the source chain)"),
@@ -1375,6 +1523,9 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
         if col in results_df:
             w.scatter2d(go, name, col_rows(col),
                         attrs={"units": units, "long_name": long_name, "cell_methods": cm})
+    if "stp_factor_mean" in results_df:
+        w.scatter2d(go, "ambient_to_stp_factor", col_rows("stp_factor_mean"),
+                    attrs=_factor_attrs(cfg, window=True))
 
     _write_sizer_flag(w, go, results_df, cfg, win_idx, cm)
 
@@ -1544,6 +1695,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
         add_wvl(gp, f"{quant_name[quant]}_{_STATE_NAME[state]}_modeled", col_by_wvl,
                 {"units": "Mm-1" if is_coef else "1", "cell_methods": cm,
                  "ancillary_variables": "channel_measured",
+                 **({"measurement_conditions": b_sca} if is_coef else {}),
                  "long_name": (f"modeled {_STATE_NAME[state]} {quant_name[quant]}"
                                + (" coefficient" if is_coef else "")
                                + " of the window's optical fit state"),
@@ -1868,8 +2020,13 @@ def _clock_alignment_ds(cfg):
 # --------------------------------------------------------------------------- #
 # assembly
 # --------------------------------------------------------------------------- #
-def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=None):
-    """Write the full grouped v3 netCDF; returns the output Path."""
+def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=None,
+           basis_state=None):
+    """Write the full grouped v3 netCDF; returns the output Path.
+
+    ``basis_state`` (basis.BasisState) says that ``df`` and the results were
+    converted to the ambient basis (V9); without it the variables keep the
+    labels of their source files."""
     if path is None:
         path = Path(cfg.paths.output_dir) / output_filename(cfg)
     path = Path(path)
@@ -1881,20 +2038,19 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
 
     date_lo = min(fgrid.date).replace("-", "")
     date_hi = max(fgrid.date).replace("-", "")
-    headers = icartt_headers.scan_headers(
-        cfg.merge.icartt_dir, cfg.merge.filename_regex,
-        cfg.merge.instruments or None, date_range=(date_lo, date_hi))
-    fammap = families.load_family_map(cfg.campaign, cfg.paths.family_map_json or None)
-    colmeta = ColumnMeta(headers, fammap, cfg.merge.basis_overrides)
+    colmeta, headers, fammap, _ = column_meta(cfg, df, meta, date_range=(date_lo, date_hi))
+    if basis_state is not None:
+        colmeta.set_basis(basis_state)
     bin_tables = _bin_tables_from_headers(headers)
 
     win_idx = _window_row_index(df.index, results_df.index, cfg.window.window_s)
 
     w = _Writer(path, cfg, fgrid)
     try:
-        _write_root(w, df, cfg, fgrid, meta)
+        _write_root(w, df, cfg, fgrid, meta, basis_state)
         if cfg.output.emit_observations:
-            _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables)
+            _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables,
+                                basis_state)
         _write_windowed_parent(w, results_df, grid, cfg, win_idx)
         _write_retrievals(w, results_df, grid, cfg, win_idx,
                           basis=_retrieval_input_basis(df, grid, cfg, colmeta))

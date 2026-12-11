@@ -2,8 +2,8 @@
  "campaign": "SEAC4RS",
  "year": "2013",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V2.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V2_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V3.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V3_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
@@ -62,7 +62,7 @@
   "coarse_diameter": "aerodynamic"
  },
  "output": {
-  "version": "V8"
+  "version": "V9"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",
@@ -82,16 +82,62 @@
    "HDSP2-BC",
    "NOAA-AEROEXT",
    "CCN",
-   "SAGA-AERO"
+   "SAGA-AERO",
+   "DACOM"
   ],
   "filename_regex": "^S[Ee][Aa][Cc]4[Rr][Ss]-(?P<instr>[A-Za-z0-9\\-]+)_DC8_(?P<date>\\d{8})_R\\d+(_L\\d)?\\.ict$",
   "flight_marker_instrument": "DC8HSKPING",
-  "n_workers": 6
+  "n_workers": 6,
+  "basis_overrides": [
+   {
+    "instrument_regex": "^FCDP$",
+    "basis": "ambient",
+    "reason": "the SPEC FCDP header states no basis; an optical cloud probe counts particles in the volume swept at flight speed (its header: sample volume computed from the aircraft true air speed), i.e. per volume of ambient air"
+   },
+   {
+    "instrument_regex": "^PINEPH-SSA-PSD-RI$",
+    "column_regex": "^PSD-dNdlogr",
+    "basis": "unspecified",
+    "reason": "the GRASP-retrieved PSD of the PI-Neph file carries no basis statement and has not been confirmed with the instrument team; independent retrieval kept under /observations, not used by the fit"
+   }
+  ],
+  "valid_ranges": [
+   {
+    "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
+    "min": 0.0,
+    "reason": "the merge engine does not remove this file's declared missing value (-999 / -999.9 / -9999) or its LLOD/ULOD flags (-8888 / -7777); mole fractions cannot be negative (ISSUES.md)"
+   }
+  ],
+  "flag_masks": [
+   {
+    "value_regex": "_CO_ppbv_DACOM$",
+    "flag_regex": "_CO_Flag_DACOM$",
+    "keep": [
+     0
+    ],
+    "reason": "CO_Flag_DACOM = 1 marks gaps in the DACOM record filled from the LGR analyzer (10% uncertainty instead of 5% or 5 ppbv); only DACOM data are kept (V9_AMBIENT_BASIS_PLAN.md Sect. 6b)"
+   }
+  ]
  },
  "isara": {
   "sizing_correction": true,
   "sizing_residual_lnd": 0.1,
   "n_scale_sigma": 0.2,
   "psd_correction_form": "anchored"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Static_Pressure",
+  "temp_c_suffix": "Static_Air_Temp",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient); equals (1013.25/P)(T/273.15) from the static state to within 0.5% where both exist (scripts/check_basis.py). Used only where the housekeeping P or T is missing"
+   }
+  ]
  }
 }

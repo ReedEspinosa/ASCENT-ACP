@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (filtering, fit_state, merge, netcdf_export, pipeline,
+from . import (basis, filtering, fit_state, merge, netcdf_export, pipeline,
                results, sizebins, varmap, windows)
 from .config import PipelineConfig
 
@@ -74,6 +74,60 @@ def stage_align(cfg, make_plots):
     subprocess.run(cmd, cwd=_REPO_ROOT, check=True)
 
 
+def prepare_frame(df, meta, cfg):
+    """Row QC on the archived values, then the V9 basis conversion.
+
+    Returns (optical, masks, basis_state). With ``basis.target = 'ambient'``
+    the STP-archived per-volume columns of ``df`` are converted to ambient
+    T, P **in place**, ``optical`` is derived from the converted frame, rows
+    without static P or T are marked (mask ``missing_static_pt``, excluded
+    from ``valid``) and ``optical`` gains the factor columns the windows
+    carry: ``stp_factor`` (1/F at 273.15 K, 1013.25 hPa), ``basis_factor``
+    and ``basis_factor_psd`` (the factor applied to the scattering and to
+    the optical-sizer inputs; 1 when they were already ambient).
+    """
+    optical = filtering.derive_optical_columns(df, cfg)
+    masks = filtering.row_qc(df, optical, cfg)
+    if cfg.basis.target != "ambient":
+        return optical, masks, None
+    colmeta, headers, _, assigned = netcdf_export.column_meta(cfg, df, meta)
+    if not headers:
+        raise basis.BasisError(
+            "basis.target = 'ambient' needs the source ICARTT headers to know each "
+            f"column's basis, and none were found in merge.icartt_dir "
+            f"({cfg.merge.icartt_dir!r}) for merge.filename_regex")
+    table = basis.column_table(df.columns, colmeta, assigned, cfg)
+    state = basis.to_ambient(df, table, cfg)
+    n_conv = int(table["convert"].sum())
+    f = state.factor.dropna()
+    # retrieval inputs: a row without a factor is unusable only if one of
+    # them had to be converted (archives already ambient lose nothing)
+    inputs = [varmap.resolve(df, s) for s in (*cfg.channels.sca_suffixes.values(),
+                                              *cfg.channels.abs_suffixes.values())]
+    psd_cols = []
+    for tag in ("SMPS", cfg.psd.optical_instrument_tag, cfg.psd.fallback_instrument_tag):
+        try:
+            psd_cols += varmap.resolve_bins(df, tag) if tag else []
+        except (KeyError, ValueError):
+            pass
+    inputs_converted = bool(table.loc[inputs + psd_cols, "convert"].any())
+    missing = state.missing_pt.to_numpy(bool) & inputs_converted
+    print(f"  basis: {n_conv} of {len(table)} columns converted STP -> ambient "
+          f"(F median {f.median():.3f}, range {f.min():.3f}-{f.max():.3f}); "
+          f"{int(state.missing_pt.sum())} rows without a factor"
+          + (f" ({state.n_archived_factor} rows use the archived factor)"
+             if state.n_archived_factor else "")
+          + ("" if inputs_converted else "; retrieval inputs are archived ambient"), flush=True)
+    masks["missing_static_pt"] = missing
+    masks["valid"] = masks["valid"] & ~masks["missing_static_pt"]
+    optical = filtering.derive_optical_columns(df, cfg)
+    optical["stp_factor"] = 1.0 / state.factor
+    optical["basis_factor"] = state.applied(inputs[0])
+    opt_cols = [c for c in psd_cols if c not in varmap.resolve_bins(df, "SMPS")] if psd_cols else []
+    optical["basis_factor_psd"] = state.applied(opt_cols[0]) if opt_cols else 1.0
+    return optical, masks, state
+
+
 def stage_retrieve(cfg, dates, max_windows):
     """Run row QC -> windowing -> ISARA; save the results bundle. Return state."""
     print(f"\n===== STAGE retrieve ({cfg.campaign} {cfg.year}) =====", flush=True)
@@ -81,20 +135,21 @@ def stage_retrieve(cfg, dates, max_windows):
     if dates:
         import pandas as pd
         keep = df.index.normalize().isin(pd.to_datetime(list(dates), utc=True))
-        df = df[keep]
+        df = df[keep].copy()
     if df.empty:
         raise ValueError("No rows to process after date selection")
 
+    # row QC on the archived values, then everything downstream (PSD grid,
+    # windows, fit, export) on the ambient basis
+    optical, masks, bstate = prepare_frame(df, meta, cfg)
     grid = sizebins.build_grid(df, cfg.psd)
     df_psd, fb_rows = sizebins.apply_optical_fallback(df, grid, cfg.psd)
-    optical = filtering.derive_optical_columns(df, cfg)
     if fb_rows is not None:
         # windowed mean -> psd_fallback_mean = fraction of valid seconds
         # whose PSD came from the fallback sizer
         optical["psd_fallback"] = fb_rows.astype(float)
         print(f"  optical-sizer fallback ({cfg.psd.fallback_instrument_tag}): "
               f"{int(fb_rows.sum())} of {len(fb_rows)} rows", flush=True)
-    masks = filtering.row_qc(df, optical, cfg)
     wdf = windows.aggregate(df_psd, optical, masks, grid, cfg)
     n_good = int((wdf["window_qc_flag"] == 0).sum())
     print(f"  {n_good}/{len(wdf)} windows pass QC", flush=True)
@@ -118,7 +173,7 @@ def stage_retrieve(cfg, dates, max_windows):
     results.save_checkpoint(res, grid, cfg, bundle, uncertainty=unc)
     print(f"  saved bundle {bundle}", flush=True)
     return {"res": res, "grid": grid, "df": df, "masks": masks, "meta": meta,
-            "unc": unc}
+            "unc": unc, "basis": bstate}
 
 
 def _coarse_windows(df, masks, wdf, cfg):
@@ -197,6 +252,17 @@ def _overlap_windows(df, masks, wdf, cfg):
     return out
 
 
+def _check_bundle_basis(bundle, cfg, path):
+    """A bundle's windows are on the basis of the run that made them; refuse
+    to export them next to a 1 Hz frame on the other basis."""
+    import json
+    made = json.loads(bundle.get("config_json") or "{}").get("basis", {}).get("target", "native")
+    if made != cfg.basis.target:
+        raise basis.BasisError(
+            f"{path} was retrieved with basis.target = {made!r} but the config now "
+            f"says {cfg.basis.target!r}; rerun from the retrieve stage")
+
+
 def stage_export(cfg, state=None):
     """Build and write the grouped netCDF, reloading from disk if needed."""
     print(f"\n===== STAGE export ({cfg.campaign} {cfg.year}) =====", flush=True)
@@ -207,16 +273,20 @@ def stage_export(cfg, state=None):
             b = pickle.load(f)
         res, grid = b["results"], b["grid"]
         unc = b.get("uncertainty")
+        _check_bundle_basis(b, cfg, bundle)
         df, meta = pipeline.load_inputs(cfg)
-        optical = filtering.derive_optical_columns(df, cfg)
-        masks = filtering.row_qc(df, optical, cfg)
+        # same preparation as the retrieve stage, so the exported 1 Hz frame
+        # is on the basis the bundle's windows were computed on
+        _, masks, bstate = prepare_frame(df, meta, cfg)
     else:
         res, grid, df, masks, meta = (state[k] for k in ("res", "grid", "df", "masks", "meta"))
         unc = state.get("unc")
+        bstate = state.get("basis")
 
     unc = fit_state.fill_measurement_sigmas(res, unc, grid, cfg)
     out = netcdf_export.export(df, masks, res, grid, cfg, meta=meta,
-                               path=_paths(cfg)["netcdf"], uncertainty=unc)
+                               path=_paths(cfg)["netcdf"], uncertainty=unc,
+                               basis_state=bstate)
     print(f"  wrote {out}", flush=True)
     return out
 

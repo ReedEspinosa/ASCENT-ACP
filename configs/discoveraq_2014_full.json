@@ -2,8 +2,8 @@
  "campaign": "DISCOVERAQ",
  "year": "2014",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014/merged1sec_DISCOVERAQ_2014_V1.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014/merged1sec_DISCOVERAQ_2014_V1_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014/merged1sec_DISCOVERAQ_2014_V2.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014/merged1sec_DISCOVERAQ_2014_V2_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2014/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
@@ -112,7 +112,8 @@
    "LARGE-PILSTOC",
    "LARGE-SP2",
    "DLH",
-   "PDS"
+   "PDS",
+   "DACOM"
   ],
   "filename_regex": "^DISCOVERAQ-(?P<instr>[A-Za-z0-9\\-]+)_P3B_(?P<date>\\d{8})_R\\d+(_L\\d+)?\\.ict$",
   "flight_marker_instrument": "PDS",
@@ -123,9 +124,25 @@
     "basis": "ambient",
     "reason": "DISCOVER-AQ LARGE-OPTICAL header says STP but the data are on the ambient basis like every other LARGE DISCOVER-AQ product: the DATA_INFO sentence and stdPT column are verbatim the SEAC4RS LARGE-OPTICAL template; HSRL-2 extinction vs in situ shows no STP pressure signature (within-profile slope 2014 -0.41 [-0.78,+0.02], 2013TX +0.37 [+0.07,+0.68], STP predicts +1); a LARGE TSI shows <= 0.1-0.3 pressure drift against cavity ringdown (SEAC4RS). See MEASUREMENT_BASIS_DISCOVERAQ.md"
    }
+  ],
+  "valid_ranges": [
+   {
+    "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
+    "min": 0.0,
+    "reason": "the merge engine does not remove this file's declared missing value (-999 / -999.9 / -9999) or its LLOD/ULOD flags (-8888 / -7777); mole fractions cannot be negative (ISSUES.md)"
+   }
   ]
  },
  "output": {
-  "version": "V8"
+  "version": "V9"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "C_StaticPressure",
+  "temp_c_suffix": "C_StatTempDegC",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": []
  }
 }

@@ -19,7 +19,7 @@
   "cloud_probes": "Cloud particle measurements (SPEC FCDP)",
   "pineph_retrievals": "PI-Neph GRASP retrievals: PSD, complex refractive index, SSA, sphericity (independent of the ISARA retrieval)",
   "hygroscopic_growth": "DASH-SP size-resolved hygroscopic growth factors",
-  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O)",
+  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O; DACOM CO)",
   "state_nav": "Aircraft state and navigation (DC-8 housekeeping)",
   "other": "Unclassified instruments"
  },
@@ -43,6 +43,7 @@
   "Diode_Laser_Hygrometer": "trace_gas",
   "DC-8_Data_Acquisition_and_Distribution": "state_nav",
   "PI-Neph__Polarized_Imaging_Nephelometer__aerosol_scattering_matrix_element_measurements": "pineph_retrievals",
-  "Differential_aerosol_sizing_and_hygroscopicity_spectrometer_probe__DASH-SP": "hygroscopic_growth"
+  "Differential_aerosol_sizing_and_hygroscopicity_spectrometer_probe__DASH-SP": "hygroscopic_growth",
+  "Diode_laser_spectrometer_measurements_of_CO": "trace_gas"
  }
 }
