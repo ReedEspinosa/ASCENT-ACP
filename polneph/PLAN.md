@@ -210,7 +210,10 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     | v4 | 1.36 (2.48) | 1.553 | 0.0057 | 0.967 | 0.83 | **+0.05** / +0.17 / −0.10 | +0.025 (**0.52**), **0.25** |
     | v5 | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
 
-    | v6 (current) | **1.13 (1.95)** | 1.549 | 0.0058 | 0.965 | 0.84 | +0.11 / +0.22 / −0.15 | +0.025 (**0.56**), 0.25 |
+    | v7 (current) | 1.13 (1.94) | 1.532 | 0.0060 | 0.964 | 1.00 | +0.15 / +0.16 / −0.33 | +0.008 (**0.59**), 0.14 |
+    | v6 | **1.13 (1.95)** | 1.549 | 0.0058 | 0.965 | 0.84 | +0.11 / +0.22 / −0.15 | +0.025 (**0.56**), 0.25 |
+
+    v7 (2026-12-11): prior v2 (`run.PRIOR_V2`, `scripts/prior_table.py`): linear non-spherical fraction with fine 0 ± 0.15 and coarse 0.5 ± 0.5; mr channel-mean level 1.51 ± 0.05 (`POLNEPH_MR_LEVEL_SIGMA`); ln V mean a lognormal (r_v 0.18 µm, ln σ_g 0.7) scaled to the measured b_sca(532), σ 3 → 5 (coarse). The v1 fine-mode spheroids (SPHf 0.85) were a logit-prior artefact; under v2, fine SPH goes to 1 even with a near-flat shape prior. AMS closure: offset +0.018 (non-BB) / +0.040 (BB) at n_OA 1.50; closure needs n_OA 1.535. Coarse SPH: information fraction > 0.5 in only 8% of cycles (median coarse volume fraction 0.15 there). mr(532) information fraction (vs the level prior) p10/50/90 0.58/0.79/0.88.
 
     v6 (2026-12-11): polarized stray-light variance (`stray_pol_X`) and the sign fix of the unpolarized stray template (ERROR_MODEL 6.1b). mr investigation: ERROR_MODEL 6.1c. Draft product `output/POLNEPH_SEAC4RS_2013_cycles_draft_v6.nc`. Open decisions for Reed: fine-mode shape prior (−0.009 to −0.012 in mr) and the mr prior (mean 1.50 pulls mr down by about 0.01).
 
