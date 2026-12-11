@@ -183,7 +183,19 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
   - **Spectral level from the NOAA CRD** (`scripts/check_pineph_crd_seac4rs.py`, `data/level/seac4rs_crd_spectral.json`): PI-Neph β/(CRD extinction − PSAP absorption) relative to 532 is 1.064 (473) and 0.877 (671), median over 15 flights; 671/532 ranges 0.76-1.28. Red is about 12% low; coarse mode above the CRD cut would bias it the other way, so the deficit is robust. The retrieval had found the same offset independently (red residual about -0.15). Per-flight factors are applied, with green as the absolute anchor (persistent level σ 5% per channel after correction).
   - `run.py`: per-flight driver (multiprocess, two-pass physical S). About 1.4 s per cycle single-core and 40 s per flight on 8 workers. On 0819 and 0827, χ²/n is 1.5-1.8 at the median, mr(532) 1.54-1.58, mi 0.006-0.007, SSA 0.96-0.97, SPH fine ≈ 0.8 (wide scatter). Against the archived GRASP retrievals (0814/0819/0827, 354 matches): mr 532 +0.022 (r 0.50), mr 473 +0.005, mi 532 about 25% lower, SSA 532 +0.013. GRASP's 671 IRI is unconstrained (no PSAP at 660), so mi 671 / SSA 671 are not comparable.
   - Remaining systematics are group-specific persistent residual patterns, e.g. M1 red ln F11 -0.3 beyond about 140°, red DoLP +0.15-0.2 at 95-135°, blue DoLP -0.1 over the back beam. These go in as persistent covariance templates (`patterns.py`, median residual per group and channel, σ = 1), never as corrections.
-  - 0808 (first flight) has 532/473 files with 3-70° only and an erratic red channel: low quality, χ²/n ≈ 13.
+  - 0808 (first flight) has 532/473 files with 3-70° only and an erratic red channel: low quality, χ²/n ≈ 13. 0921 is clean air (median β532 ≈ 0), so no cycles pass.
+  - **Campaign runs** (19 flights, 1566 cycles excluding 0808; outputs in `output/run_v1`, `run_v2`, `output/`):
+
+    | Run | χ²/n median (p90) | mr 532 | mi 532 | SSA 532 | SPH fine | σ(mr) | σ(SSA) |
+    |---|---|---|---|---|---|---|---|
+    | v1: empirical noise, 16 bins, CRD factors | 1.62 (3.14) | 1.543 | 0.0062 | 0.965 | 0.81 | 0.027 | 0.017 |
+    | v2: + group residual patterns | 1.53 (2.92) | 1.540 | 0.0060 | 0.965 | 0.82 | 0.027 | 0.017 |
+    | v3: + additive σ 3/2/0.7 Mm⁻¹ | **1.30 (2.30)** | 1.540 | 0.0062 | 0.964 | 0.81 | 0.031 | 0.017 |
+
+    The products are stable across the error-model changes. Against GRASP (1407 matches, v3): mr 532 +0.015 (r 0.42), mr 473 −0.006, SSA 532 +0.028, mi 532 Δln −0.63. Our fits reproduce the PSAP (model/measured 1.04), while GRASP's archived SSA implies 1.9× the R3 PSAP absorption (flight medians 0.4-14×). The archived GRASP IRI is not tied to this PSAP, so the IRI difference is not an error here.
+  - Error-model findings from these runs: `ERROR_MODEL.md` Sect. 6.1b (χ not real in the DoLP; back-beam additive term is an over-subtraction of about −2 Mm⁻¹ at 473/532).
+  - Worst remaining systematic: M3 red back beam about 0.4-0.5 low in ln F11, with a step at the stitch (M3 red uses the pre-opening A3 Rayleigh calibration). It is carried by the M3 red pattern template. Consider masking the M3 red back beam.
+  - Next: per-flight additive b(θ) in a pre-pass; reduce the `chi_dolp` σ; window mapping to the ASCENT 60 s grid and a product file; DAQ-CA (rev-49 re-reduction); forward-model-error truths (other shapes) in the synthetic loop.
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
 - M6: DAQ-CA; then LiNeph/FIREX-AQ; alternative shape tables.

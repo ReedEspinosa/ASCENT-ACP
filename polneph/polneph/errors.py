@@ -93,9 +93,14 @@ class AnalyticTerms:
     resid_ell: float = 8.0
 
 
-ANALYTIC_SEAC4RS = {"b473": AnalyticTerms(stray_X=1.5, shot_k=0.13),
-                    "g532": AnalyticTerms(stray_X=0.5, shot_k=0.09),
-                    "r671": AnalyticTerms(stray_X=0.5, shot_k=0.06)}
+# Additive term in X units (Mm^-1). Raised 2026-12-10 from 1.5 / 0.5 / 0.5: the back-beam DoLP
+# residuals of the campaign run are best explained by an unpolarized additive offset of about
+# -2.5 (473) and -1.9 (532) Mm^-1 (scripts/dolp_loading_templates.py), consistent with the
+# Part B clean-air reading (-5.7 / -1.7 / -0.2 at 473 / 532 / 671) and the negative back-angle
+# ln F11 residuals at low loading.
+ANALYTIC_SEAC4RS = {"b473": AnalyticTerms(stray_X=3.0, shot_k=0.13),
+                    "g532": AnalyticTerms(stray_X=2.0, shot_k=0.09),
+                    "r671": AnalyticTerms(stray_X=0.7, shot_k=0.06)}
 
 
 @dataclass

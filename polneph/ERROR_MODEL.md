@@ -268,6 +268,21 @@ The cost is a smaller bias the other way: relative errors evaluated on a noisy m
 
   With the true S the biases vanish, so the cause is the measurement-based S, not the solver. Starting LM at the truth converges to the same minima.
 
+### 6.1b Findings from the SEAC4RS campaign runs (2026-12-10)
+
+- **Per-cycle noise is empirical** (`noise.py`; PLAN M3). The physical per-cycle terms underpredicted real noise by about 10×, especially at forward angles.
+- **B1' resolved: χ is not real in the DoLP.** `scripts/chi_dolp_test.py` regresses back-beam DoLP residuals on the χ-off template (per-angle fixed effects).
+  - Red, where the Level-1B χ (1.17-1.33) predicts a = +0.14 to +0.25, gives a = −0.01 to −0.02 on 0814, 0819 and 0830.
+  - The archived χ-off DoLP was the right choice. The solved χ mostly absorbs something other than a back-beam power change (overlap-region slope or vignetting errors are candidates).
+  - The `chi_dolp` template should be reduced to a small σ (pending; currently 0.30 / 0.15 / 0.05).
+- **B2 has the opposite sign to stray light at back angles.** `scripts/dolp_loading_templates.py` regresses back-beam (≥ 100°) DoLP residuals jointly on the χ, unpolarized-additive and Rayleigh-polarization templates.
+  - The additive template explains most of the variance (R² 0.36 at 473, 0.27 at 532, 0.04 at 671); the Rayleigh-polarization template explains nothing.
+  - The fitted offset is −2.5 (473) and −1.9 (532) Mm⁻¹ in X units: **over-subtraction** (background or Rayleigh), not stray light.
+  - It is consistent with the negative back-angle ln F11 residuals at low loading and with the Part B clean-air reading of −5.7 / −1.7 / −0.2 Mm⁻¹ (B / G / R).
+  - The additive σ was raised to 3.0 / 2.0 / 0.7 Mm⁻¹. Indicative only: the residuals come from fits whose state adapts, and aerosol type can covary with loading. The forward-angle (20-80°) regressions are collinear and are not interpreted.
+  - Next: estimate b(θ) per flight in the pre-pass (Sect. 4) rather than carrying it only as variance.
+- **Level:** red reads 12% low against green relative to the CRD (PLAN M3); per-flight spectral factors are applied. The green drift vs additive test against raw TSI over 7-170° (`scripts/tsi_level_drift.py`) is inconclusive: per-slot scatter is 15-40%, and the fitted offset changes sign with the flexibility of g(t).
+
 ### 6.2 Calibrating the magnitudes from the archive
 
 1. **Successive-cycle differences** in stable periods give A2, A3, A4, D and B (the B terms from lag-dependent differences, which also give τ_d).
