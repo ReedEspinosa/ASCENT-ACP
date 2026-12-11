@@ -131,3 +131,14 @@ converts nothing on DISCOVER-AQ (other than PI-Neph, which is STP).
   DISCOVER-AQ 2013CA unchanged except the PI-Neph columns.
 - Re-run the discrepancy register's amplitude numbers on V9 (the TX/2014
   amplitudes change if their optics are converted).
+
+## Addendum (2026-12-11): what else goes into the V9 rerun
+
+Already in code and configs, to be produced by the same rerun:
+nephelometer channel QC (K2), the anchored PSD correction (K3), the
+ACTIVATE 2021/22 effective cut and PM3 variant name (K1), and the
+header-derived measurement_conditions with the DAQ 2013TX/2014 optics
+override (K0). See `CAMPAIGN_INTAKE.md` Sect. 2. Validation after the
+rerun: closure flat across coarse terciles on ACTIVATE 2021/22, the K3
+factor table reproduced on full campaigns, and the two-sizer comparison on
+SEAC4RS.
