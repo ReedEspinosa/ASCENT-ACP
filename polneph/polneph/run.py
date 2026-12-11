@@ -16,6 +16,7 @@ OUT = Path(__file__).resolve().parents[1] / "output"
 BASIS = sizebasis.TriangleBinBasis.default
 PRIOR = retrieve.PriorConfig(lnV_d2_sigma=1.0)
 USE_PATTERNS = os.environ.get("POLNEPH_PATTERNS", "1") == "1"
+USE_POLARIZED = os.environ.get("POLNEPH_POLARIZED", "0") == "1"   # polarized additive offset c (additive.py)
 _STATE = {}
 
 
@@ -28,6 +29,8 @@ def _init(day):
     pats = patterns.load(group) if USE_PATTERNS else None
     import dataclasses
     analytic = dict(errors.ANALYTIC_SEAC4RS)
+    if os.environ.get("POLNEPH_STRAYPOL", "1") == "0":
+        analytic = {k: dataclasses.replace(v, stray_pol_X=0.0) for k, v in analytic.items()}
     for c in fm.instrument.phase:
         _, sig = additive.correction(day, c.name, c.angles_deg)
         if sig is not None:
@@ -66,7 +69,7 @@ def retrieve_cycle(cyc):
 
 def run_day(day, max_cycles=None, workers=1, all_cycles=False):
     _init(day)
-    cycles = sampling.build_cycles(day, _STATE["fm"])
+    cycles = sampling.build_cycles(day, _STATE["fm"], apply_polarized=USE_POLARIZED)
     todo = [c for c in cycles if all_cycles or c.passed]
     if max_cycles:
         todo = todo[:max_cycles]

@@ -110,7 +110,7 @@ def level_factors(day, path=None):
 
 
 def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_level=True,
-                 apply_additive=True):
+                 apply_additive=True, apply_polarized=False):
     pin = ingest.read_pineph_seac4rs(day, base)
     opt = ingest.read_large_optical(day, base)
     t = opt["UTC_mid"]
@@ -125,6 +125,8 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
     grid = {c.name: c.angles_deg for c in fm.instrument.phase}
     from . import additive as _add
     addb = {c.name: (_add.correction(day, c.name, grid[c.name])[0] if apply_additive
+                     else np.zeros(grid[c.name].size)) for c in fm.instrument.phase}
+    addc = {c.name: (_add.pol_correction(day, c.name, grid[c.name])[0] if apply_polarized
                      else np.zeros(grid[c.name].size)) for c in fm.instrument.phase}
 
     cycles = []
@@ -159,9 +161,12 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
             d = np.where(np.abs(ch.dolp[k]) <= 1.0, ch.dolp[k], np.nan)
             bb = np.zeros_like(x11)
             bb[inside] = addb[c.name][pos[inside]]
+            cc = np.zeros_like(x11)
+            cc[inside] = addc[c.name][pos[inside]]
             x11c = x11 - bb                                   # additive offset (X units)
             ok_c = x11c > 0.2 * np.abs(x11)
-            d = np.where(ok_c, d * x11 / np.where(ok_c, x11c, 1.0), np.nan)   # F12 unaffected
+            x12c = -d * x11 - cc                              # polarized offset c in X12
+            d = np.where(ok_c, -x12c / np.where(ok_c, x11c, 1.0), np.nan)
             x11 = np.where(ok_c, x11c, np.nan)
             lnf = np.where(x11 > 0, np.log(np.where(x11 > 0, x11, 1.0)), np.nan)
             y[off + pos[inside]] = lnf[inside]

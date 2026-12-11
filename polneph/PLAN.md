@@ -208,9 +208,13 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     |---|---|---|---|---|---|---|---|
     | v3 | 1.33 (2.33) | 1.540 | 0.0062 | 0.964 | 0.81 | +0.25 / +0.24 / −0.10 | +0.014 (0.42), 0.13 |
     | v4 | 1.36 (2.48) | 1.553 | 0.0057 | 0.967 | 0.83 | **+0.05** / +0.17 / −0.10 | +0.025 (**0.52**), **0.25** |
-    | v5 (current) | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
+    | v5 | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
 
-    v5 is the current reference: patterns rebuilt from v4 residuals (the v3-based set is kept as `data/patterns/seac4rs_from_v3.npz`). Draft product: `output/POLNEPH_SEAC4RS_2013_cycles_draft_v5.nc` (`python -m polneph.export output/run_v5 <out.nc>`).
+    | v6 (current) | **1.13 (1.95)** | 1.549 | 0.0058 | 0.965 | 0.84 | +0.11 / +0.22 / −0.15 | +0.025 (**0.56**), 0.25 |
+
+    v6 (2026-12-11): polarized stray-light variance (`stray_pol_X`) and the sign fix of the unpolarized stray template (ERROR_MODEL 6.1b). mr investigation: ERROR_MODEL 6.1c. Draft product `output/POLNEPH_SEAC4RS_2013_cycles_draft_v6.nc`. Open decisions for Reed: fine-mode shape prior (−0.009 to −0.012 in mr) and the mr prior (mean 1.50 pulls mr down by about 0.01).
+
+    v5 was the reference before v6: patterns rebuilt from v4 residuals (the v3-based set is kept as `data/patterns/seac4rs_from_v3.npz`). Draft product: `output/POLNEPH_SEAC4RS_2013_cycles_draft_v5.nc` (`python -m polneph.export output/run_v5 <out.nc>`).
 
     The b correction removes most of the campaign-wide mr-loading correlation and improves the time correlation with GRASP.
   - Next: forward-model-error truths (other shapes, coated spheres) in the synthetic loop; ASCENT integration (averaging cycles onto 60 s windows, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ.

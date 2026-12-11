@@ -23,7 +23,10 @@ CACHE = Path(__file__).resolve().parents[1] / "data" / "additive"
 ANG = np.arange(3, 177, dtype=float)
 
 
-def fit_flight(z, noise_models, channels=("b473", "g532", "r671"), bin_deg=5.0, min_cycles=30):
+def fit_flight(z, noise_models, channels=("b473", "g532", "r671"), bin_deg=5.0, min_cycles=30,
+               polarized=False):
+    """polarized=True also fits c(theta): an additive offset in X12 (unequal stray light /
+    background in the two images, c = (beta_1 - beta_2)/(q_1 - q_2)), entering DoLP as -c/F."""
     n = ANG.size
     out = {}
     if "yfit" not in z.files or z["yfit"].ndim < 2 or z["yfit"].shape[0] < min_cycles:
@@ -40,6 +43,8 @@ def fit_flight(z, noise_models, channels=("b473", "g532", "r671"), bin_deg=5.0, 
         sl, sd = sig[:, :n], sig[:, n:]
         b = np.full(n, np.nan)
         se = np.full(n, np.nan)
+        cpol = np.full(n, np.nan)
+        cse = np.full(n, np.nan)
         for lo in np.arange(ANG[0], ANG[-1] + 1e-9, bin_deg):
             cols = (ANG >= lo) & (ANG < lo + bin_deg)
             rows_l = np.isfinite(rl[:, cols]) & np.isfinite(F[:, cols])
@@ -50,38 +55,50 @@ def fit_flight(z, noise_models, channels=("b473", "g532", "r671"), bin_deg=5.0, 
             A, y, w = [], [], []
             for j, col in enumerate(np.flatnonzero(cols)):
                 m = rows_l[:, j]
-                A.append(np.c_[np.ones(m.sum()), np.zeros(m.sum()), 1.0 / F[m, col]])
+                cols_l = [np.ones(m.sum()), np.zeros(m.sum()), 1.0 / F[m, col]]
+                if polarized:
+                    cols_l.append(np.zeros(m.sum()))
+                A.append(np.column_stack(cols_l))
                 y.append(rl[m, col])
                 w.append(1.0 / sl[m, col])
                 m = rows_d[:, j]
-                A.append(np.c_[np.zeros(m.sum()), np.ones(m.sum()), -D[m, col] / F[m, col]])
+                cols_d = [np.zeros(m.sum()), np.ones(m.sum()), -D[m, col] / F[m, col]]
+                if polarized:
+                    cols_d.append(-1.0 / F[m, col])
+                A.append(np.column_stack(cols_d))
                 y.append(rd[m, col])
                 w.append(1.0 / sd[m, col])
             A, y, w = np.vstack(A), np.concatenate(y), np.concatenate(w)
             coef, *_ = np.linalg.lstsq(A * w[:, None], y * w, rcond=None)
             res = (y - A @ coef) * w
-            dof = max(y.size - 3, 1)
+            dof = max(y.size - A.shape[1], 1)
             cov = np.linalg.pinv((A * w[:, None]).T @ (A * w[:, None])) * max((res @ res) / dof, 1.0)
             # angular correlation of the noise: about 5 effective independent angles per 5 deg bin
             infl = np.sqrt(cols.sum() / max(cols.sum() / 5.0, 1.0))
             b[cols] = coef[2]
             se[cols] = np.sqrt(cov[2, 2]) * infl
+            if polarized:
+                cpol[cols] = coef[3]
+                cse[cols] = np.sqrt(cov[3, 3]) * infl
         if np.isfinite(b).sum() < 5:
             continue
         good = np.isfinite(b)
         out[c] = dict(b=np.interp(ANG, ANG[good], b[good]), se=np.interp(ANG, ANG[good], se[good]),
                       n_cycles=int(z["yfit"].shape[0]))
+        if polarized:
+            out[c]["c"] = np.interp(ANG, ANG[good], cpol[good])
+            out[c]["c_se"] = np.interp(ANG, ANG[good], cse[good])
     return out
 
 
-def build(run_dir, days, noise_models, tag="seac4rs"):
+def build(run_dir, days, noise_models, tag="seac4rs", polarized=True):
     CACHE.mkdir(parents=True, exist_ok=True)
     table = {}
     for day in days:
         f = Path(run_dir) / f"seac4rs_{day}.npz"
         if not f.exists():
             continue
-        res = fit_flight(np.load(f), noise_models)
+        res = fit_flight(np.load(f), noise_models, polarized=polarized)
         if res:
             table[day] = {c: {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in d.items()}
                           for c, d in res.items()}
@@ -100,7 +117,7 @@ def load(day, tag="seac4rs"):
     d = z["flights"].get(day)
     if d is None:
         return None
-    return {c: dict(b=np.array(v["b"]), se=np.array(v["se"])) for c, v in d.items()}
+    return {c: {k: np.array(v[k]) for k in v if k != "n_cycles"} for c, v in d.items()}
 
 
 def back_weight(angles, lo=90.0, hi=100.0):
@@ -109,6 +126,23 @@ def back_weight(angles, lo=90.0, hi=100.0):
     and the implied offsets (-15 to -50 Mm^-1 at 30 deg) are not supported by the residuals."""
     a = np.asarray(angles, float)
     return np.clip((a - lo) / (hi - lo), 0.0, 1.0)
+
+
+def pol_weight(angles, lo=35.0, hi=45.0):
+    """Weight for the polarized offset c: forward-angle estimates (< 35 deg) are not used."""
+    a = np.asarray(angles, float)
+    return np.clip((a - lo) / (hi - lo), 0.0, 1.0)
+
+
+def pol_correction(day, channel, angles, model_frac=0.3, floor=0.3):
+    """(c_applied, sigma_c) on angles [Mm^-1, X12 units]; zeros / None if no estimate."""
+    t = load(day)
+    if not t or channel not in t or "c" not in t[channel]:
+        return np.zeros(len(angles)), None
+    w = pol_weight(angles)
+    c = np.interp(angles, ANG, t[channel]["c"]) * w
+    se = np.interp(angles, ANG, t[channel]["c_se"])
+    return c, np.sqrt(se ** 2 + (model_frac * c) ** 2 + floor ** 2)
 
 
 def correction(day, channel, angles, model_frac=0.3, floor=0.5):

@@ -80,6 +80,9 @@ class AnalyticTerms:
     shot_k: white noise per 1 deg bin, sigma_X = shot_k * sqrt(X_total / kappa),
       X_total = F11 + R11 (STP), kappa = chamber density / STP density.
     resid_*: residual per-cycle pattern (AR1), placeholder until the archive fit.
+    stray_pol_X: polarized additive term in X12 units [Mm^-1] (unequal stray light /
+      background in the two images: c = (beta_1 - beta_2)/(q_1 - q_2)); enters
+      DoLP only, as -c/F11. AR1 in angle with stray_pol_ell; independent of stray_X.
     """
     stray_X: float = 0.5
     stray_ell: float = 5.0
@@ -92,6 +95,8 @@ class AnalyticTerms:
     resid_dolp: float = 0.01
     resid_ell: float = 8.0
     stray_env: np.ndarray = None      # optional per-angle sigma [Mm^-1] overriding the envelope
+    stray_pol_X: float = 0.0
+    stray_pol_ell: float = 10.0
 
 
 # Additive term in X units (Mm^-1). Raised 2026-12-10 from 1.5 / 0.5 / 0.5: the back-beam DoLP
@@ -99,9 +104,12 @@ class AnalyticTerms:
 # -2.5 (473) and -1.9 (532) Mm^-1 (scripts/dolp_loading_templates.py), consistent with the
 # Part B clean-air reading (-5.7 / -1.7 / -0.2 at 473 / 532 / 671) and the negative back-angle
 # ln F11 residuals at low loading.
-ANALYTIC_SEAC4RS = {"b473": AnalyticTerms(stray_X=3.0, shot_k=0.13),
-                    "g532": AnalyticTerms(stray_X=2.0, shot_k=0.09),
-                    "r671": AnalyticTerms(stray_X=0.7, shot_k=0.06)}
+# Polarized term (2026-12-11): per-flight fits of r_DoLP = p_d - D b/F - c/F give c of +2 to +8
+# (671) and mostly |c| < 2 (532) Mm^-1 at 45-90 deg, stable between runs, but partly confounded
+# with loading-correlated aerosol change, so it is carried as variance, not subtracted.
+ANALYTIC_SEAC4RS = {"b473": AnalyticTerms(stray_X=3.0, shot_k=0.13, stray_pol_X=1.5),
+                    "g532": AnalyticTerms(stray_X=2.0, shot_k=0.09, stray_pol_X=1.5),
+                    "r671": AnalyticTerms(stray_X=0.7, shot_k=0.06, stray_pol_X=2.0)}
 
 
 @dataclass
@@ -201,11 +209,15 @@ class PhysicalCovariance:
                 from .additive import back_weight
                 wb = back_weight(a)
                 env = (1 - wb) * env + wb * np.asarray(at.stray_env, float)
-            g = np.nan_to_num(np.concatenate([env / F11, dol * env / F11]))   # NaN rows are masked later
+            # unpolarized offset b: d lnF = b/F, d DoLP = -D b/F (opposite signs)
+            g = np.nan_to_num(np.concatenate([env / F11, -dol * env / F11]))   # NaN rows are masked later
             idx = np.r_[np.arange(il.start, il.stop), np.arange(idd.start, idd.stop)]
             rs = ar1_corr(a, at.stray_ell)
             Rb = np.block([[rs, rs], [rs, rs]])
             S_s[np.ix_(idx, idx)] += np.outer(g, g) * Rb
+            if at.stray_pol_X > 0:
+                gp = np.nan_to_num(at.stray_pol_X / F11)
+                S_s[idd, idd] += np.outer(gp, gp) * ar1_corr(a, at.stray_pol_ell)
             off += na
         for v, s in shared.values():
             cols_s.append((v, s))

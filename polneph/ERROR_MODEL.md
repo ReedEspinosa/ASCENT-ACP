@@ -296,6 +296,36 @@ The cost is a smaller bias the other way: relative errors evaluated on a noisy m
       - the blue back-angle ln F11 residual-vs-loading slope on 0819 changes −0.050 → +0.001;
       - products move little: mr +0.004 to +0.017, SSA +0.002 to +0.006, SPH fine up to +0.08 (0819).
     - Adopted, switchable via `sampling.build_cycles(apply_additive=...)`.
+  - **Polarized additive offset (unequal stray light in the two images; 2026-12-11).**
+    - With offset β_n in image n, the 2×2 solve gives δX ≈ (β₁+β₂)/2 and δY = c = (β₁−β₂)/(q₁−q₂), so δDoLP = −c/F with ln F11 unchanged.
+    - `additive.fit_flight(polarized=True)` adds −c/F to the DoLP equation. Red c is +2 to +8 Mm⁻¹ at 45-90° on 0819, 0827, 0906 and 0916 (|c/se| ≈ 2.5-4); green and blue are mostly within 2σ. The estimates are stable between the v3 and v5 residuals.
+    - **Not subtracted.** The same fit returns a loading-independent DoLP term p_d of the opposite effect. Subtracting c/F alone raised the red 40-90° DoLP residual (0906: +0.083 → +0.219, loading slope −0.036 → −0.169) and moved mr(532) erratically (0906 −0.054). c is not separable from aerosol type covarying with loading.
+    - **Carried as variance:** `AnalyticTerms.stray_pol_X` = 1.5 / 1.5 / 2.0 Mm⁻¹ (473 / 532 / 671), DoLP only, AR1 ℓ = 10°. On 4 flights χ²/n falls 1.51 → 1.32 (0819), 1.48 → 1.20 (0916), 0.92 → 0.86 (0906); mr moves by ≤ +0.007 and its σ grows by about 0.003.
+    - **Bug fixed at the same time:** the unpolarized stray template had the DoLP part with the same sign as ln F11 (it is δD = −D·b/F). The effect on mr was +0.002.
+
+### 6.1c What sets mr (2026-12-11; Reed: mr 1.55 is above expectation)
+
+Scripts: `scripts/mr_profile.py` (profile likelihood with S fixed), `mr_nuisance_scan.py` (data perturbed along error directions, S fixed), `mr_sensitivity.py` (configuration variants), `mr_vs_ams.py` (closure). All use 0819, 0827, 0906 and 0916, 16-40 cycles each.
+
+- **The profile likelihood is honest but asymmetric.**
+  - Minimum = retrieved mr; half-width at Δcost = 1 is 0.030 against a Laplace σ of 0.031.
+  - The median Δcost is 4.8 at 1.50 and 24 at 1.44, but only 1.2 at 1.60 and 4.3 at 1.64. The data exclude low mr much more firmly than high mr.
+  - Pinning mr by moving `xa` alone breaks the spectral smoothness prior, which is written on differences of x − xa. The pin has to be folded into a consistent prior mean.
+- **Instrument error directions barely move mr.** Perturbations along DoLP gain ±6%, θ offset ±0.5°, back-beam level ±5%, DoLP offset ±0.02 (all angles or > 90°) and forward level ±5% each move mr(532) by ≤ 0.007, and Σ Δcost over 64 cycles stays within ±60.
+  - Gains and angle shifts must perturb along the noise-free fit; scaling or interpolating the measurement also scales or smooths its noise. The first version of the scan got Δcost of −4800 for a DoLP gain of 0.94 that way.
+  - Channel removals (no blue, no red, green only, blue back masked) shift mr by ≤ 0.005, and all back angles > 92° by −0.007. Angle cuts, smoothness 0.5 or 3, the lower size edge, free spectral mr and the CRD level factors shift it by ≤ 0.005.
+- **Levers that move mr by more than 0.01:**
+  - b(θ) correction: +0.013.
+  - Fine-mode shape: spheres only −0.012 and soft prior zns ~ N(−3, 1) −0.009, both at unchanged χ²/n. Within flights mr anticorrelates with SPH(fine) at ρ = −0.44, so the data do not require the 15% fine-mode spheroids.
+  - The mr prior: three per-channel σ = 0.15 priors tied by the smoothness prior act as σ ≈ 0.087 on the common level, so the 1.50 prior mean pulls mr *down* by about 0.01. Moving it to 1.60 gives +0.017.
+  - F11-only (1.531) and DoLP-only (1.498) look lower than the joint fit, but both are prior-driven: with the prior mean at 1.60 they become 1.573 and 1.600. This is not an F11-DoLP inconsistency.
+- **AMS closure (`mr_vs_ams.py`, run v5, 1403 cycles with PM1 ≥ 1 µg m⁻³).**
+  - Volume mixing: AS / ABS / H₂SO₄ by the ammonium balance (median 0.74), AN, NH₄Cl, SP2 BC, and OA density from O:C and H:C.
+  - Mix n = 1.469 / 1.509 / 1.544 for n_OA = 1.45 / 1.50 / 1.55 (OA volume fraction 0.72, O:C 0.85). Retrieved mr(532) is 1.548, so closure needs n_OA ≈ 1.56 (p16-p84 1.52-1.61).
+  - By flight, the offset ranges +0.014 to +0.071; it is largest on the OA-rich flights 0826 and 0827 (OA fraction 0.9) and not organized by calibration group (M3 alone spans 0.014-0.071).
+  - BB-influenced cycles (f60 > 0.006, n = 505): mr 1.568, offset +0.059. Others: mr 1.537, offset +0.033.
+  - Within flights, mr follows f60 (ρ = +0.19) and OA fraction (+0.19).
+  - Reading: about half of the excess follows smoke and may be real (BBOA n of 1.55-1.60 is reported). A baseline of about +0.03 for non-smoke aerosol (n_OA ≈ 1.545 needed at O:C 0.85) is high for oxidized OA but within the literature range. No instrument direction tested explains it.
 - **Level:** red reads 12% low against green relative to the CRD (PLAN M3); per-flight spectral factors are applied. The green drift vs additive test against raw TSI over 7-170° (`scripts/tsi_level_drift.py`) is inconclusive: per-slot scatter is 15-40%, and the fitted offset changes sign with the flexibility of g(t).
 
 ### 6.2 Calibrating the magnitudes from the archive
