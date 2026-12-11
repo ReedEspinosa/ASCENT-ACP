@@ -24,6 +24,8 @@ def matched(day):
     if not f.exists():
         return None
     z = np.load(f)
+    if "t_start" not in z.files:
+        return None
     g = ingest.read_grasp_archive(day)
     names = list(z["names"])
     ok = np.isfinite(g["Real_532"])
