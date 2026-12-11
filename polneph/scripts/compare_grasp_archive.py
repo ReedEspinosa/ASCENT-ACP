@@ -19,8 +19,8 @@ OUT = Path(__file__).resolve().parents[1] / "output"
 CH = {473: "b473", 532: "g532", 671: "r671"}
 
 
-def matched(day):
-    f = OUT / f"seac4rs_{day}.npz"
+def matched(day, run_dir=None):
+    f = Path(run_dir or OUT) / f"seac4rs_{day}.npz"
     if not f.exists():
         return None
     z = np.load(f)
@@ -69,10 +69,10 @@ def summarize(rows, label):
     print(" | ".join(parts))
 
 
-def main(days):
+def main(days, run_dir=None):
     pooled = []
     for day in days:
-        rows = matched(day)
+        rows = matched(day, run_dir)
         if rows:
             summarize(rows, day)
             pooled += rows
@@ -80,4 +80,6 @@ def main(days):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ingest.seac4rs_days())
+    args = [a for a in sys.argv[1:] if not a.startswith("--run=")]
+    rd = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--run=")), None)
+    main(args or ingest.seac4rs_days(), rd)

@@ -195,7 +195,25 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     The products are stable across the error-model changes. Against GRASP (1407 matches, v3): mr 532 +0.015 (r 0.42), mr 473 −0.006, SSA 532 +0.028, mi 532 Δln −0.63. Our fits reproduce the PSAP (model/measured 1.04), while GRASP's archived SSA implies 1.9× the R3 PSAP absorption (flight medians 0.4-14×). The archived GRASP IRI is not tied to this PSAP, so the IRI difference is not an error here.
   - Error-model findings from these runs: `ERROR_MODEL.md` Sect. 6.1b (χ not real in the DoLP; back-beam additive term is an over-subtraction of about −2 Mm⁻¹ at 473/532).
   - Worst remaining systematic: M3 red back beam about 0.4-0.5 low in ln F11, with a step at the stitch (M3 red uses the pre-opening A3 Rayleigh calibration). It is carried by the M3 red pattern template. Consider masking the M3 red back beam.
-  - Next: per-flight additive b(θ) in a pre-pass; reduce the `chi_dolp` σ; window mapping to the ASCENT 60 s grid and a product file; DAQ-CA (rev-49 re-reduction); forward-model-error truths (other shapes) in the synthetic loop.
+  - **2026-12-10 night (Reed: do items 1-4 and mask the red back beam):**
+    - Masks: `sampling.ANGLE_MASKS` (M2/M3 red ≥ 92°; 0911 blue ≥ 90°). The M3 red pattern rms falls from 0.195 to 0.031.
+    - `chi_dolp` σ reduced to 0.02.
+    - Random/systematic split of the posterior (`retrieve.split_covariance`) for all products. The SSA(532) σ is mostly systematic (0.015 vs 0.005 random).
+    - Per-flight additive b(θ) on the back beam (`additive.py`; ERROR_MODEL 6.1b).
+    - Draft product `polneph/export.py`: one record per cycle with the ASCENT flight and window_index at the midpoint. 1489 of 1589 cycles map (the rest fall after UTC midnight, past the ASCENT time axis); 1-2 cycles per window.
+    - DAQ-CA re-reduction test: not possible without per-record pair indices; DoLP envelope stored (ERROR_MODEL 1b).
+  - Campaign runs v4 (masks + b + small `chi_dolp`, patterns off) and v5 (+ patterns rebuilt from v4). See `scripts/campaign_summary.py`:
+
+    | Run | χ²/n median (p90) | mr 532 | mi 532 | SSA 532 | SPH fine | ρ(loading) mr / SSA / SPHf | vs GRASP: mr 532 d (r), mr 671 r |
+    |---|---|---|---|---|---|---|---|
+    | v3 | 1.33 (2.33) | 1.540 | 0.0062 | 0.964 | 0.81 | +0.25 / +0.24 / −0.10 | +0.014 (0.42), 0.13 |
+    | v4 | 1.36 (2.48) | 1.553 | 0.0057 | 0.967 | 0.83 | **+0.05** / +0.17 / −0.10 | +0.025 (**0.52**), **0.25** |
+    | v5 (current) | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
+
+    v5 is the current reference: patterns rebuilt from v4 residuals (the v3-based set is kept as `data/patterns/seac4rs_from_v3.npz`). Draft product: `output/POLNEPH_SEAC4RS_2013_cycles_draft_v5.nc` (`python -m polneph.export output/run_v5 <out.nc>`).
+
+    The b correction removes most of the campaign-wide mr-loading correlation and improves the time correlation with GRASP.
+  - Next: forward-model-error truths (other shapes, coated spheres) in the synthetic loop; ASCENT integration (averaging cycles onto 60 s windows, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ.
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
 - M6: DAQ-CA; then LiNeph/FIREX-AQ; alternative shape tables.

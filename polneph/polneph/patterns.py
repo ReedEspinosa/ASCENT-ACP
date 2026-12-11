@@ -17,10 +17,10 @@ CACHE = Path(__file__).resolve().parents[1] / "data" / "patterns"
 OUT = Path(__file__).resolve().parents[1] / "output"
 
 
-def build(days, n_angles=174, channels=("b473", "g532", "r671"), min_cycles=30, tag="seac4rs"):
+def build(days, n_angles=174, channels=("b473", "g532", "r671"), min_cycles=30, tag="seac4rs", run_dir=OUT):
     by_group = {}
     for day in days:
-        f = OUT / f"seac4rs_{day}.npz"
+        f = Path(run_dir) / f"seac4rs_{day}.npz"
         if not f.exists():
             continue
         z = np.load(f)
