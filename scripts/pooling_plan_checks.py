@@ -39,9 +39,16 @@ A = lambda v: np.ma.filled(np.asarray(v, dtype=float) if not hasattr(v, 'filled'
 print('=============================== Part A: published V6 variables ===============================')
 
 
+def _ret_group(d, parent="windowed"):
+    """ISARA retrieval group: <parent>/retrievals/isara (V9 on), else the
+    flat <parent>/retrievals of V8 and earlier files."""
+    g = d[parent + "/retrievals"]
+    return g["isara"] if "isara" in g.groups else g
+
+
 def frame(path):
     d = nc.Dataset(path)
-    wo, wr, wu = d['windowed/observations'], d['windowed/retrievals'], d['windowed_uncertainty/retrievals']
+    wo, wr, wu = d['windowed/observations'], _ret_group(d), _ret_group(d, 'windowed_uncertainty')
     wi = AA(wo['window_index'])
     wl = list(AA(d['wavelength']))
     i550, i450, i700 = wl.index(550.), wl.index(450.), wl.index(700.)

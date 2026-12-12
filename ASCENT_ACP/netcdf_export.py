@@ -7,7 +7,8 @@ NETCDF_OUTPUT_SPEC.md):
                            split into instrument families, + row_qc_flag
   /windowed                shared window coordinates (wavelengths, PSD bins)
   /windowed/observations   60 s QC flag/counts and QC-valid measured means
-  /windowed/retrievals     ISARA retrieval outputs
+  /windowed/retrievals     one subgroup per retrieval algorithm (V9)
+  /windowed/retrievals/isara   ISARA retrieval outputs
   /clock_alignment         per (flight_date x shift_group) applied clock shifts
 
 Raw variables are carried only in /observations (native cadence). We do NOT
@@ -53,7 +54,8 @@ v4 layout changes vs v3:
   every (flight, time) data variable references them via a CF ``coordinates``
   attribute so generic tools can georeference variables in any group.
 * /windowed is split into /windowed/observations (window QC + QC-valid
-  measured means) and /windowed/retrievals (ISARA outputs).
+  measured means) and /windowed/retrievals (ISARA outputs; since V9 in
+  the subgroup /windowed/retrievals/isara, see G_ISARA).
 * All optical coefficients in Mm-1.
 
 v3 layout changes vs v2:
@@ -883,6 +885,7 @@ def _write_root(w, df, cfg, fgrid, meta, basis_state=None):
                     "(native-cadence raw passthrough by instrument family), "
                     "/windowed (60 s statistics repeated at native cadence; "
                     "/observations = window QC + QC-valid means, /retrievals = "
+                    "one subgroup per retrieval algorithm, /retrievals/isara = "
                     "ISARA outputs), /clock_alignment (time-base provenance). "
                     "All optical coefficients in Mm-1. "
                     + (_BASIS_NOTE_AMBIENT if basis_state is not None and basis_state.converted
@@ -1314,6 +1317,15 @@ def _factor_attrs(cfg, window=False):
     return out
 
 
+# Retrieval groups (V9): one subgroup per algorithm under /windowed/retrievals,
+# mirrored under /windowed_uncertainty/retrievals.
+G_RETRIEVALS = "/windowed/retrievals"
+G_RETRIEVALS_UNC = "/windowed_uncertainty/retrievals"
+G_ISARA = G_RETRIEVALS + "/isara"
+G_ISARA_UNC = G_RETRIEVALS_UNC + "/isara"
+G_POLARA = G_RETRIEVALS + "/polara"
+G_POLARA_UNC = G_RETRIEVALS_UNC + "/polara"
+
 def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
     cm = _WINDOW_CM.format(w=cfg.window.window_s)
     w.group_attrs("/windowed", {
@@ -1321,11 +1333,19 @@ def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
         "comment": ("Each native-cadence sample carries the value of the 60 s "
                     "window containing it; seconds with no window are filled. "
                     "/observations = window QC and QC-valid measured means; "
-                    "/retrievals = the per-window optical fit state and its modeled products.")})
+                    "/retrievals = one subgroup per retrieval algorithm; /retrievals/isara = "
+                    "the per-window optical fit state and its modeled products.")})
     gp = "/windowed/observations"
     w.group_attrs(gp, {
         "long_name": "window QC and QC-valid-only measured window means"})
-    w.group_attrs("/windowed/retrievals", {
+    w.group_attrs(G_RETRIEVALS, {
+        "long_name": "retrieval products, one subgroup per algorithm",
+        "comment": ("isara: optical fit of dry scattering, absorption and the wet "
+                    "enhancement to the sizer PSD (ISARA). polara, where a polar "
+                    "nephelometer flew: phase-matrix retrieval (POLARA), independent "
+                    "of ISARA. Variables of the same name in two subgroups are the "
+                    "same quantity from different measurements.")})
+    w.group_attrs(G_ISARA, {
         "long_name": "per-window optical fit state and modeled products (ISARA CRI grid search + V8 PSD fit state)"})
 
     # shared retrieval coordinates (wavelength dim lives at root). The size
@@ -1429,7 +1449,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
     b_abs = basis.get("absorption", "unspecified")
     b_psd = basis.get("psd", "unspecified")
     go = "/windowed/observations"
-    gp = "/windowed/retrievals"
+    gp = G_ISARA
 
     wvls = wavelength_union(ch)
 
@@ -1479,7 +1499,7 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
                     "gamma is the LARGE-derived hygroscopic growth exponent. This "
                     "variable is the fitting target of the kappa retrieval (not an "
                     "independent validation). Under kappa_objective='ratio' (see "
-                    "/windowed/retrievals) the fitted quantity is the enhancement: "
+                    "/windowed/retrievals/isara) the fitted quantity is the enhancement: "
                     "scattering_wet_modeled/scattering_dry_modeled matches this "
                     "variable divided by scattering_dry_measured.")})
 
@@ -1817,7 +1837,7 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
     ch = cfg.channels
     cm = _WINDOW_CM.format(w=cfg.window.window_s)
     go = "/windowed_uncertainty/observations"
-    gp = "/windowed_uncertainty/retrievals"
+    gp = G_ISARA_UNC
     wvls = wavelength_union(ch)
     um_doc = "ACMAP_Meloe/ISARA/aerosol_insitu_uncertainty_models.md"
     ae_lo, ae_hi = min(ch.dry_wvl_sca), max(ch.dry_wvl_sca)
@@ -1836,7 +1856,7 @@ def _write_uncertainty(w, unc_df, grid, cfg, win_idx):
             "on RRI (one-sided near zero). Scattering and extinction at "
             "wavelengths without a scattering measurement also carry the "
             "per-sizer curvature term (group attributes of /windowed/"
-            "retrievals). Conditional on the PSD error model: PSD shape errors "
+            "retrievals/isara). Conditional on the PSD error model: PSD shape errors "
             "outside the fitted modes are not included, so sigmas of "
             "shape-sensitive products can be optimistic, especially for sizers "
             "with a known size-dependent loss (see psd_optical_sizer). Sigmas "

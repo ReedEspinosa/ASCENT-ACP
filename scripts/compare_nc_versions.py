@@ -37,7 +37,9 @@ import numpy as np
 
 def _walk(group, path=""):
     for name, var in group.variables.items():
-        yield f"{path}/{name}", var
+        # V9 nests ISARA under retrievals/isara: key it by the V8 path so
+        # that files of both layouts line up
+        yield f"{path}/{name}".replace("/retrievals/isara/", "/retrievals/"), var
     for gname, sub in group.groups.items():
         yield from _walk(sub, f"{path}/{gname}")
 

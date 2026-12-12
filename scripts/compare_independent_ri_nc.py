@@ -27,10 +27,17 @@ def _filled(var):
     return np.ma.filled(var[:].astype(float), np.nan)
 
 
+def _ret_group(d, parent="windowed"):
+    """ISARA retrieval group: <parent>/retrievals/isara (V9 on), else the
+    flat <parent>/retrievals of V8 and earlier files."""
+    g = d[parent + "/retrievals"]
+    return g["isara"] if "isara" in g.groups else g
+
+
 def window_pairs(ds):
     """Return per-window arrays: ISARA rri/iri/kappa (window value) and
     window-mean PI-Neph Real/Imag 532 and DASH-SP kappa."""
-    ret = ds["windowed/retrievals"]
+    ret = _ret_group(ds)
     rri = _filled(ret["refractive_index_real"])
     iri = _filled(ret["refractive_index_imag"])
     kap = _filled(ret["kappa"])

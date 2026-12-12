@@ -27,6 +27,13 @@ import netCDF4
 import numpy as np
 
 
+def _ret_group(d, parent="windowed"):
+    """ISARA retrieval group: <parent>/retrievals/isara (V9 on), else the
+    flat <parent>/retrievals of V8 and earlier files."""
+    g = d[parent + "/retrievals"]
+    return g["isara"] if "isara" in g.groups else g
+
+
 def _fl(var):
     return np.ma.filled(var[:].astype(float), np.nan)
 
@@ -78,7 +85,7 @@ def main(argv=None):
     i550, i532 = wl.index(550.0), wl.index(532.0)
     opt = ds["observations/optical"]
     wo = ds["windowed/observations"]
-    wr = ds["windowed/retrievals"]
+    wr = _ret_group(ds)
 
     # window id per second: derive from the time axis (60 s blocks per flight)
     t = ds["time"][:]

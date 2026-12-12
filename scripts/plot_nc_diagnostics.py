@@ -87,13 +87,20 @@ class NCBundle:
 
     def var(self, path):
         """Variable at group path like 'windowed/retrievals/kappa', or None."""
-        node = self.ds
         parts = path.split("/")
-        for g in parts[:-1]:
-            if g not in node.groups:
-                return None
-            node = node.groups[g]
-        return node.variables.get(parts[-1])
+        # V9 nests ISARA under retrievals/isara; older files are flat
+        tries = [parts]
+        if len(parts) > 2 and parts[1] == "retrievals" and parts[2] != "isara":
+            tries.insert(0, parts[:2] + ["isara"] + parts[2:])
+        for p in tries:
+            node = self.ds
+            for g in p[:-1]:
+                node = node.groups.get(g)
+                if node is None:
+                    break
+            if node is not None and p[-1] in node.variables:
+                return node.variables[p[-1]]
+        return None
 
     def get(self, path, flight=None):
         v = self.var(path)

@@ -49,9 +49,16 @@ A = lambda v: np.ma.filled(np.asarray(v[:], dtype=float), np.nan)
 np.set_printoptions(precision=3, suppress=True, linewidth=170)
 
 
+def _ret_group(d, parent="windowed"):
+    """ISARA retrieval group: <parent>/retrievals/isara (V9 on), else the
+    flat <parent>/retrievals of V8 and earlier files."""
+    g = d[parent + "/retrievals"]
+    return g["isara"] if "isara" in g.groups else g
+
+
 def retrieved_windows(d):
     """One row per retrieved primary-sizer window: flight, sec, alt."""
-    wo, wr = d['windowed/observations'], d['windowed/retrievals']
+    wo, wr = d['windowed/observations'], _ret_group(d)
     wi, alt, rri = A(wo['window_index']), A(wo['altitude']), A(wr['refractive_index_real'])
     fb = (A(wo['psd_optical_fallback_fraction'])
           if 'psd_optical_fallback_fraction' in wo.variables else None)

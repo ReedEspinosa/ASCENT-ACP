@@ -37,7 +37,8 @@ def test_group_tree_present(exported):
     o, df, res, grid, cfg = exported
     groups = set(o.groups)
     for g in ["/observations", "/windowed", "/windowed/observations",
-              "/windowed/retrievals", "/observations/optical"]:
+              "/windowed/retrievals", "/windowed/retrievals/isara",
+              "/observations/optical"]:
         assert g in groups
     # raw variables live only in /observations; no 60 s repeat of them
     assert "/windowed/raw" not in groups
@@ -130,7 +131,7 @@ def test_fill_where_qa_fails(tmp_path):
     path = netcdf_export.export(df, masks, res, grid, cfg, meta=None,
                                 path=tmp_path / "v3.nc")
     o = xr.open_datatree(path)
-    r = o["/windowed/retrievals"].to_dataset()
+    r = o["/windowed/retrievals/isara"].to_dataset()
     w = o["/windowed/observations"].to_dataset()
     covered = ~np.isnan(w.window_qc_flag.values)
     bad = covered & (w.window_qc_flag.values != 0)

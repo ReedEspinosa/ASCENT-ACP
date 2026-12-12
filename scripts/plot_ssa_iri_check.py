@@ -24,13 +24,20 @@ def _filled(var):
     return np.ma.filled(var[:].astype(float), np.nan)
 
 
+def _ret_group(d, parent="windowed"):
+    """ISARA retrieval group: <parent>/retrievals/isara (V9 on), else the
+    flat <parent>/retrievals of V8 and earlier files."""
+    g = d[parent + "/retrievals"]
+    return g["isara"] if "isara" in g.groups else g
+
+
 def per_window(ds):
     """Collapse repeat-at-cadence windowed arrays to one row per window.
 
     Returns dict with per-window ssa_meas/ssa_calc (n_win, n_wvl), iri, and
     the wavelength axis. Windows limited to attempted CRI retrievals.
     """
-    ret = ds["windowed/retrievals"]
+    ret = _ret_group(ds)
     obs = ds["windowed/observations"]
     wvl = np.asarray(ds["wavelength"][:], float)
     rri = _filled(ret["refractive_index_real"])

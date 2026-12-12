@@ -16,6 +16,22 @@ the STP-archived ICARTT files by that factor (medians 0.6-0.9; 0.25-0.3 at
 DC-8 cruise), and from LARGE's `_amb` optical columns, which are at ambient
 RH on the STP basis. Intensive products do not change.
 
+Retrieval groups. `/windowed/retrievals` now holds one subgroup per
+algorithm, mirrored under `/windowed_uncertainty/retrievals`:
+
+- `/windowed/retrievals/isara`: everything that was in `/windowed/retrievals`
+  through V8, unchanged in name and dimension. Readers of V8 files change
+  the group path only (`scripts/*` accept both layouts).
+- `/windowed/retrievals/polara`: POLARA, the polar-nephelometer phase-matrix
+  retrieval (`polneph/`), where a PI-Neph flew (SEAC4RS in V9). It is
+  independent of ISARA and sits on its own `cycle` dimension (one record
+  per PI-Neph cycle, 44-47 s) with `flight_index`, `time_start`, `time_end`
+  and `window_index` pointing at the 60 s window that contains the cycle
+  midpoint. No window averaging in V9. The retrieval runs at the PI-Neph
+  standard state (273.15 K, 1000 hPa); extensive outputs and their absolute
+  uncertainties are converted to ambient T, P at export with the
+  cycle-mean factor from the aircraft static state.
+
 - Root: `measurement_basis` ("ambient temperature and pressure"); the root
   `comment` states the conversion.
 - Per variable: `measurement_conditions` = `ambient` for every per-volume
