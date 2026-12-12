@@ -1,0 +1,155 @@
+{
+ "campaign": "SEAC4RS",
+ "year": "2013",
+ "paths": {
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V4.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/merged1sec_SEAC4RS_2013_V4_meta.pickle",
+  "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output",
+  "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
+  "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
+  "optical_dataset_dir": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/optical_dataset/",
+  "scratch_dir": "/tmp/ascent_acp_scratch"
+ },
+ "channels": {
+  "sca_suffixes": {
+   "450": "Sc450_sub",
+   "550": "Sc550_sub",
+   "700": "Sc700_sub"
+  },
+  "abs_suffixes": {
+   "470": "Abs470_total",
+   "532": "Abs532_total"
+  },
+  "ssa_suffixes": {
+   "450": "SSA_dry_450nm",
+   "550": "SSA_dry_550nm",
+   "700": "SSA_dry_700nm"
+  },
+  "rh_sc_suffix": "",
+  "rh_sc_assumed_percent": 30.0,
+  "rh_ambient_suffix": "Relative_Humidity_H2O",
+  "gamma_suffix": "gamma550",
+  "frh_suffix": "fRH550_RH20to80",
+  "ae_suffix": "AE_Scattering_450to550nm",
+  "inlet_flag_suffix": "optical_aerosol_measurements_from_the_NASA_DC-8_Inlet",
+  "n_fcdp_suffix": "conc",
+  "lwc_fcdp_suffix": "lwc",
+  "lat_suffix": "Latitude",
+  "lon_suffix": "Longitude",
+  "alt_suffix": "GPS_Altitude",
+  "dry_wvl_abs": [
+   470,
+   532
+  ]
+ },
+ "filters": {
+  "use_fcdp": true,
+  "fcdp_n_scale_to_cm3": 0.001,
+  "fcdp_lwc_scale_to_gm3": 1.0
+ },
+ "psd": {
+  "variant_name": "submicron",
+  "smps_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/SEAC4RS_SMPS_bins.csv",
+  "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/SEAC4RS_LAS_bins.csv",
+  "stitch_dp_um": 0.095,
+  "psd_max_um": 2.0,
+  "impactor_d50_aero_um": 1.0,
+  "impactor_gsd": 1.15,
+  "impactor_rho_gcm3": 1.77,
+  "optical_cal_ri": 1.58,
+  "optical_caveat": "LAS dN/dlogDp falls 3-10x below the UHSAS and APS above ~0.3-0.45 um (non-physical step between the 398 and 447 nm bins); V7 dry-scattering closure (archived PSD, 550 nm) was ~0.6 on every flight. The V8 fit state absorbs it with the concentration scale and counting-efficiency slope, a power-law stand-in for a step loss, so shape-sensitive products (wavelengths away from the measured channels) carry an error the uncertainties do not include (2026-12-02 analysis).",
+  "coarse_instrument_tag": "APS",
+  "coarse_diameter": "aerodynamic"
+ },
+ "output": {
+  "version": "V9"
+ },
+ "merge": {
+  "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",
+  "instruments": [
+   "LARGE-OPTICAL",
+   "LARGE-LAS-PSL",
+   "LARGE-SMPS-PSL",
+   "LARGE-UHSAS-AMMSO4",
+   "LARGE-APS-PSL",
+   "LARGE-CNC",
+   "PINEPH-SSA-PSD-RI",
+   "DASH-SP",
+   "DLH",
+   "DC8HSKPING",
+   "FCDP",
+   "AMS-60S",
+   "HDSP2-BC",
+   "NOAA-AEROEXT",
+   "CCN",
+   "SAGA-AERO",
+   "DACOM"
+  ],
+  "filename_regex": "^S[Ee][Aa][Cc]4[Rr][Ss]-(?P<instr>[A-Za-z0-9\\-]+)_DC8_(?P<date>\\d{8})_R\\d+(_L\\d)?\\.ict$",
+  "flight_marker_instrument": "DC8HSKPING",
+  "n_workers": 6,
+  "basis_overrides": [
+   {
+    "instrument_regex": "^FCDP$",
+    "basis": "ambient",
+    "reason": "the SPEC FCDP header states no basis; an optical cloud probe counts particles in the volume swept at flight speed (its header: sample volume computed from the aircraft true air speed), i.e. per volume of ambient air"
+   },
+   {
+    "instrument_regex": "^PINEPH-SSA-PSD-RI$",
+    "column_regex": "^PSD-dNdlogr",
+    "basis": "STP",
+    "reason": "the GRASP-retrieved PSD of the PI-Neph file carries no basis statement; it is retrieved from the PI-Neph phase matrix and scattering coefficients, whose headers (PINEPH-SCAT, PINEPH-P11) read 'Aerosol measurements reported at STP', so it is on the same basis (Reed Espinosa, 2026-12-11); independent retrieval kept under /observations, not used by the fit"
+   }
+  ],
+  "valid_ranges": [
+   {
+    "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
+    "min": 0.0,
+    "reason": "the merge engine does not remove this file's declared missing value (-999 / -999.9 / -9999) or its LLOD/ULOD flags (-8888 / -7777); mole fractions cannot be negative (ISSUES.md)"
+   }
+  ],
+  "flag_masks": [
+   {
+    "value_regex": "_CO_ppbv_DACOM$",
+    "flag_regex": "_CO_Flag_DACOM$",
+    "keep": [
+     0
+    ],
+    "reason": "CO_Flag_DACOM = 1 marks gaps in the DACOM record filled from the LGR analyzer (10% uncertainty instead of 5% or 5 ppbv); only DACOM data are kept (V9_AMBIENT_BASIS_PLAN.md Sect. 6b)"
+   }
+  ]
+ },
+ "isara": {
+  "sizing_correction": true,
+  "sizing_residual_lnd": 0.1,
+  "n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored",
+  "kappa_dry_reference": "zero"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Static_Pressure",
+  "temp_c_suffix": "Static_Air_Temp",
+  "max_gap_s": 10,
+  "stp_references": [
+   {
+    "instrument_regex": "^PINEPH-SSA-PSD-RI$",
+    "T_ref_K": 273.15,
+    "P_ref_hPa": 1000.0,
+    "note": "the PI-Neph headers say STP without numbers; the instrument's reduction code defines it as 273.15 K and 100000 Pa (inephConstants.m: Pstp, Tstp), not 1013.25 hPa"
+   }
+  ],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient); equals (1013.25/P)(T/273.15) from the static state to within 0.5% where both exist (scripts/check_basis.py). Used only where the housekeeping P or T is missing"
+   }
+  ]
+ },
+ "polara": {
+  "cycles_nc": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/POLARA_SEAC4RS_2013_cycles_v9.nc",
+  "run_name": "run_v9"
+ }
+}

@@ -81,13 +81,14 @@ def test_t0_v7_mode_set_reproduces_v7_state_map_and_fit():
     assert np.allclose(t7, t8, atol=1e-10) and np.allclose(s7, s8, atol=1e-10)
 
 
-def _item(raw_true_state, rri=1.52, iri=0.008, w=1.0, kappa=0.3):
-    """Synthetic window whose 'measurements' come from a distorted PSD."""
+def _item(raw_true_state, rri=1.52, iri=0.008, w=1.0, kappa=0.3, rh_dry=0.0, rh_amb=60.0):
+    """Synthetic window whose 'measurements' come from a distorted PSD. The
+    measured dry state sits at ``rh_dry`` (0: it holds no water)."""
     base_true = _base()
     d, n = fs.psd_state(raw_true_state, base_true)
     wvls = sorted({*SCA, *ABS, 550})
     c = fs.coeffs(d, n, rri, iri, w, wvls, 532)
-    gf3 = 1 + kappa * 80 / 20
+    gf3 = fs.growth3(kappa, 80.0, rh_dry)
     k = fs.spectral_k(iri, [550], w, 532)
     wet = up._coeffs(d * gf3 ** (1 / 3), n, (rri + (gf3 - 1) * 1.33) / gf3, k / gf3, [550])[550][0]
     cri = isara_bridge.import_isara(str(_ISARA_DIR)).default_CRI_grid(1.47, 1.56, 0.01)
@@ -98,7 +99,7 @@ def _item(raw_true_state, rri=1.52, iri=0.008, w=1.0, kappa=0.3):
         "ae_pair": (450, 700),
         "sca_meas": {x: c[x][0] for x in SCA}, "abs_meas": {x: c[x][1] for x in ABS},
         "wet_meas": wet, "wet_wvl": 550, "wet_sigma": 0.01 * wet,
-        "rh_wet": 80.0, "rh_amb": 60.0, "n_valid": 60.0, "window_s": 60.0, "regime": "pm1",
+        "rh_wet": 80.0, "rh_amb": rh_amb, "rh_dry": rh_dry, "n_valid": 60.0, "window_s": 60.0, "regime": "pm1",
         "cri_grid": cri, "kappa_p": np.arange(-0.1, 1.4, 0.001),
         "rri_min": 1.47, "rri_max": 1.56, "iri_ref_nm": 532.0, "max_iter": 8,
         "prior_m0": 2.0, "prior_slope": 5.0, "prior_w": 1.0,
@@ -165,3 +166,31 @@ def test_t2_spectral_iri_recovered_at_high_snr_and_shrunk_at_low_snr(monkeypatch
     out, _ = fs.fit_window(it)
     assert out["iri_slope_unitless"] == pytest.approx(1.5, abs=0.1)
     assert out["dry_IRI_unitless"] == pytest.approx(0.01, rel=0.05)
+
+
+def test_kappa_dry_reference_recovers_kappa_and_anchors_the_ambient_state():
+    """The measured dry state holds water at the nephelometer RH (40% here).
+    Counting growth from it recovers the true kappa and leaves an ambient
+    state at that RH equal to the dry state; the V9 convention (dry = 0% RH)
+    fits the same wet/dry ratio with a smaller kappa and grows the ambient
+    state."""
+    k_true = 0.20
+    it = _item(TRUTH, kappa=k_true, rh_dry=40.0, rh_amb=40.0)
+    out, unc = fs.fit_window(it)
+    assert out["kappa_unitless"] == pytest.approx(k_true, abs=0.01)
+    assert out["amb_gf_unitless"] == pytest.approx(1.0, abs=1e-9)
+    assert out["amb_cal_sca_coef_550_m-1"] == pytest.approx(out["dry_cal_sca_coef_550_m-1"], rel=1e-9)
+    assert unc["kappa_unitless"] > 0
+    old, _ = fs.fit_window(dict(it, rh_dry=0.0))
+    a80, a40 = 4.0, 40.0 / 60.0
+    k_old = ((1 + k_true * a80) / (1 + k_true * a40) - 1) / a80
+    assert old["kappa_unitless"] == pytest.approx(k_old, abs=0.01)
+    assert old["amb_gf_unitless"] > 1.01
+    # the wet state reproduces the target under either convention
+    for o in (out, old):
+        assert (o["wet_cal_sca_coef_550_m-1"] / o["dry_cal_sca_coef_550_m-1"]
+                == pytest.approx(it["wet_meas"] / it["sca_meas"][550], rel=0.005))
+    # ambient drier than the measured dry state: smaller than measured
+    dry, _ = fs.fit_window(_item(TRUTH, kappa=k_true, rh_dry=40.0, rh_amb=15.0))
+    assert dry["amb_gf_unitless"] < 1.0
+    assert dry["amb_cal_sca_coef_550_m-1"] < dry["dry_cal_sca_coef_550_m-1"]

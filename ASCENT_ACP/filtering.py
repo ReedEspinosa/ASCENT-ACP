@@ -40,6 +40,11 @@ def derive_optical_columns(df, cfg):
     gamma = df[varmap.resolve(df, ch.gamma_suffix)]
     out["RH_Sc"] = rh
     out["gamma"] = gamma
+    # RH the "dry" scattering refers to: the sample RH, or dry_ref_rh where
+    # the scattering is gamma-adjusted down to it (below). The kappa fit and
+    # the wet / ambient states count their growth from this state
+    # (isara.kappa_dry_reference).
+    out["RH_dry_ref"] = rh.clip(upper=flt.dry_ref_rh)
 
     for wvl, suffix in ch.sca_suffixes.items():
         sc = df[varmap.resolve(df, suffix)]

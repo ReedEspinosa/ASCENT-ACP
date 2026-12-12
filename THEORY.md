@@ -209,6 +209,31 @@ loss: humidified-state products are computed only for kappa >= 0, and
 candidates with kappa-Kohler gf^3 < 0.3 at the fit RH are excluded
 (complex/divergent growth).
 
+Dry reference of the growth (`isara.kappa_dry_reference`, default
+`nephelometer`, V10, 2026-12-12). The dry scattering is the nephelometer
+value at its sample RH (adjusted down to `filters.dry_ref_rh` = 40% where
+measured above it), and the humidified target is the enhancement from that
+RH to 80%. The measured dry state (sizer PSD, dry scattering, retrieved
+CRI) is therefore taken at RH_d, the window mean of that RH
+(`rh_dry_reference`; the configured constant for campaigns that archive no
+nephelometer RH), and the kappa fit, the wet state and the ambient state
+count their growth from it:
+
+    gf^3 = (1 + kappa a(RH)) / (1 + kappa a(RH_d)),   a(RH) = RH/(100 - RH).
+
+Kappa is then referenced to 0% RH, as kappa-Kohler defines it. Through V9
+(`zero`) the measured dry state was treated as free of water, gf^3 = 1 +
+kappa a(RH). The fit reproduces the same wet/dry size ratio either way, so
+the V9 kappa is smaller by a known factor, kappa/kappa_V9 = a_w / (a_w -
+(1 + kappa_V9 a_w) a_d): 7 to 28% in the campaign medians. The wet (80%)
+products do not change. The ambient products do: an ambient state at the
+nephelometer RH is now the measured dry state itself (growth factor 1,
+where V9 grew it), and below that RH the growth factor is below 1. The
+"dry" products stay what they were, the state as measured. The uncertainty
+of RH_d is not propagated. ISARA_code `THEORY.md` Sect. 4 has the
+derivation; a sizer that samples drier than the nephelometer is not
+modeled.
+
 ## 5. The chi^2: instrument sigmas + marginalized model uncertainty (V7-V9)
 
 Per-window 1-sigma instrument models (port of

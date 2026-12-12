@@ -476,8 +476,9 @@ their bundles: `refractive_index_imag_dry`, `_wet`, `_ambient` in
 chamber 0.0052) with `sigma_scale` logarithmic. Nothing of ISARA changed in
 those files. The comparison pages use the dry value from the file.
 
-The dry reference of the ISARA kappa (ISARA_code issue 15; open, a decision
-for Reed). V9 treats the measured dry state as 0% RH when it fits kappa. If
+The dry reference of the ISARA kappa (ISARA_code issue 15; fixed for V10,
+see the end of this section). V9 treats the measured dry state as 0% RH
+when it fits kappa. If
 that state sits at the nephelometer RH, the fitted size ratio corresponds
 to a larger kappa: k' = k a_w / (a_w - (1 + k a_w) a_d), a = RH/(100 - RH).
 From the V9 files alone, nothing refitted
@@ -503,6 +504,39 @@ The dry RH is the window mean of the nephelometer RH capped at
 1). The wet (80%) products do not change, because they reproduce the target
 either way. For SEAC4RS the factor of 1.18 would bring the POLARA ratio
 from 1.26 to about 1.07.
+
+Implemented for V10 (Reed, 2026-12-12: implement, default for all future
+runs). ISARA_code `adf5677`: `Retr_kappa`, `humidified_optics` and
+`Retr_PSD` take `RH_dry` and count the growth from the measured dry state
+(library default 0, since the library cannot know the caller's RH).
+ASCENT-ACP: `isara.kappa_dry_reference`, default `nephelometer`, passes the
+window-mean nephelometer RH capped at `filters.dry_ref_rh` (new windowed
+variable `rh_dry_reference`); `zero` is the V9 convention. The nine product
+configs are at V10, and the V9 configs are kept in `configs/v9/` with
+`zero` explicit, so a V9 bundle is re-exported with those (a bundle is
+refused under the other convention). Method: `THEORY.md` Sect. 4; file
+changes: `NETCDF_OUTPUT_SPEC.md`, v10 addendum. V10 has not been run.
+
+Validation on four SEAC4RS flights (2013-08-19, 09-06, 09-09, 09-16; the
+real retrieve stage into a scratch folder,
+`processing_logs/v9_checks_20261212/kappa_dry_reference_validate.py`; 905
+windows with kappa in both):
+
+- RRI, IRI and the dry and wet (80%) products are those of V9 (IRI ratio
+  1.0000, wet scattering ratio 1.0001).
+- Kappa is 1.18 times V9 (p10-p90 1.15-1.21) and equals the analytic
+  prediction from the V9 value to 0.0001.
+- Ambient scattering at 550 nm changes by -1.7% in the median (p1-p99 -4.6
+  to +2.9%; up where the ambient RH is above 80%), the ambient growth factor
+  by -0.007, ambient SSA by -0.0005.
+- POLARA over ISARA kappa on the 789 pairs of these flights: 1.25 with V9,
+  1.06 with the dry reference (Theil-Sen slope 1.26 to 1.05).
+
+Open on the same issue: four campaigns archive no nephelometer RH and use
+the configured 30% (SEAC4RS among them; with 20%, the dry end of the LARGE
+f(RH), the factor would be 1.10 and the POLARA ratio 1.15); the sizers may
+sample drier than the nephelometer, which is not modeled; the uncertainty
+of the dry RH is not propagated.
 
 POLARA in the driver. The package is `polara/` (renamed from `polneph/`),
 and `ASCENT_ACP.run` has a `polara` stage between `retrieve` and `export`

@@ -274,6 +274,19 @@ def _check_bundle_basis(bundle, cfg, path):
             f"says {cfg.basis.target!r}; rerun from the retrieve stage")
 
 
+def _check_bundle_kappa(bundle, cfg, path):
+    """A bundle's kappa and humidified products carry the dry reference of
+    the run that fitted them (bundles before V10: "zero"); refuse to label
+    them with the other convention at export."""
+    import json
+    made = json.loads(bundle.get("config_json") or "{}").get("isara", {}).get("kappa_dry_reference", "zero")
+    if made != cfg.isara.kappa_dry_reference:
+        raise ValueError(
+            f"{path} was retrieved with isara.kappa_dry_reference = {made!r} but the config "
+            f"now says {cfg.isara.kappa_dry_reference!r}; set it to {made!r} to export this "
+            "bundle as it is, or rerun from the retrieve stage")
+
+
 def stage_polara(cfg, force=False):
     """Build the POLARA per-cycle file (``polara.cycles_nc``) of the campaign.
 
@@ -307,6 +320,7 @@ def stage_export(cfg, state=None):
         res, grid = b["results"], b["grid"]
         unc = b.get("uncertainty")
         _check_bundle_basis(b, cfg, bundle)
+        _check_bundle_kappa(b, cfg, bundle)
         df, meta = pipeline.load_inputs(cfg)
         # same preparation as the retrieve stage, so the exported 1 Hz frame
         # is on the basis the bundle's windows were computed on

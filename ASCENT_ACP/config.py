@@ -326,6 +326,19 @@ class IsaraConfig:
     # fall below 0.3 at the fit RH (complex/divergent growth). At the 80%
     # fit RH, kappa = -0.1 gives gf^3 = 0.6 -- safely real.
     kappa_min: float = -0.10
+    # RH of the measured dry state in the kappa-Kohler growth (V10).
+    # "nephelometer": the dry state (sizer PSD, dry scattering, retrieved
+    # CRI) sits at the window-mean nephelometer RH capped at
+    # filters.dry_ref_rh (windowed rh_dry_reference; the assumed constant
+    # where the campaign archives no nephelometer RH). The kappa fit and
+    # the wet and ambient states count their growth from that state,
+    # gf^3 = (1 + kappa a(RH)) / (1 + kappa a(RH_dry)), a = RH/(100-RH), so
+    # kappa is referenced to 0% RH as kappa-Kohler defines it.
+    # "zero": the measured dry state is taken as free of water (V9 and
+    # earlier). The same wet/dry target then gives a smaller kappa (7-28%
+    # by campaign in V9) and an ambient state that is grown even where the
+    # ambient RH is at or below the nephelometer RH.
+    kappa_dry_reference: str = "nephelometer"
 
 
 @dataclass

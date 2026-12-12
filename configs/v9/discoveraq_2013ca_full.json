@@ -1,0 +1,137 @@
+{
+ "campaign": "DISCOVERAQ",
+ "year": "2013CA",
+ "paths": {
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2013CA/merged1sec_DISCOVERAQ_2013CA_V3.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2013CA/merged1sec_DISCOVERAQ_2013CA_V3_meta.pickle",
+  "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2013CA/isara_output",
+  "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
+  "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
+  "optical_dataset_dir": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/optical_dataset/",
+  "scratch_dir": "/tmp/ascent_acp_scratch"
+ },
+ "channels": {
+  "sca_suffixes": {
+   "450": "Scat450sub",
+   "550": "Scat550sub",
+   "700": "Scat700sub"
+  },
+  "abs_suffixes": {
+   "470": "Abs470tot",
+   "532": "Abs532tot",
+   "660": "Abs660tot"
+  },
+  "ssa_suffixes": {
+   "450": "SSA_dry_450nm",
+   "550": "SSA_dry_550nm",
+   "700": "SSA_dry_700nm"
+  },
+  "rh_sc_suffix": "RHdry",
+  "rh_sc_assumed_percent": 30.0,
+  "rh_ambient_suffix": "C_RelHumidity",
+  "rh_ambient_h2o_ppmv_suffix": "H2O_ppmv",
+  "rh_ambient_temp_c_suffix": "C_StatTempDegC",
+  "rh_ambient_press_hpa_suffix": "C_StaticPressure",
+  "gamma_suffix": "gamma_550nm_LARGE",
+  "frh_suffix": "fRH_550nm_RH20to80_LARGE",
+  "ae_suffix": "AE_Scattering_450to700nm",
+  "inlet_flag_suffix": "",
+  "lat_suffix": "FMS_LAT",
+  "lon_suffix": "FMS_LON",
+  "alt_suffix": "GPS_ALT",
+  "dry_wvl_sca": [
+   450,
+   550,
+   700
+  ],
+  "dry_wvl_abs": [
+   470,
+   532,
+   660
+  ],
+  "wet_wvl_sca": [
+   550
+  ],
+  "val_wvl": [
+   532
+  ],
+  "alt_scale_to_m": 0.3048
+ },
+ "filters": {
+  "use_fcdp": false,
+  "require_inlet_flag_zero": false
+ },
+ "psd": {
+  "variant_name": "submicron",
+  "smps_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/DISCOVERAQ_SMPS30_11to316_bins.csv",
+  "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/DISCOVERAQ_UHSAS25_bins.csv",
+  "stitch_dp_um": 0.095,
+  "psd_max_um": 2.0,
+  "inlet_cutoff_um": 5.0,
+  "impactor_d50_aero_um": 1.0,
+  "optical_cal_ri": 1.58,
+  "optical_instrument_tag": "UHSAS",
+  "optical_lambda_nm": 1054.0,
+  "impactor_gsd": 1.15,
+  "impactor_rho_gcm3": 1.77,
+  "fallback_instrument_tag": "LAS",
+  "fallback_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/DISCOVERAQ_LAS29_bins.csv",
+  "fallback_cal_ri": 1.58,
+  "fallback_lambda_nm": 633.0,
+  "coarse_instrument_tag": "APS",
+  "coarse_diameter": "aerodynamic",
+  "common_factor": 1.55,
+  "common_factor_note": "References outside the sizers put SMPS, UHSAS and LAS at 0.6-0.7 of truth: sizer N(>Dcrit)/CCN 0.61 at kappa 0.3 (0.58-0.69 per flight with PILS kappa), PILS volume with the pipeline's RI remap 0.69. The nephelometers agree (TSI 0.59, PI-Neph 0.54) but are not used to set C. C = 1/0.645 = 1.55. INSTRUMENT_DISCREPANCIES.md D1, Sect. 8 (C2, C5) and 14; CAMPAIGN_INTAKE.md K3."
+ },
+ "isara": {
+  "sizing_correction": true,
+  "fallback_sizing_residual_lnd": 0.1,
+  "fallback_n_scale_sigma": 0.2,
+  "psd_correction_form": "anchored",
+  "kappa_dry_reference": "zero"
+ },
+ "merge": {
+  "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/DISCOVER-AQ_2013CA",
+  "instruments": [
+   "LARGE-OPT",
+   "LARGE-SCAT",
+   "LARGE-ABS",
+   "LARGE-EXT",
+   "LARGE-FRH",
+   "LARGE-SMPS",
+   "LARGE-UHSAS",
+   "LARGE-LAS",
+   "LARGE-APS",
+   "LARGE-CNC",
+   "LARGE-PILSIC",
+   "LARGE-PILSTOC",
+   "LARGE-SP2",
+   "DLH",
+   "PDS",
+   "DACOM"
+  ],
+  "filename_regex": "^DISCOVERAQ-(?P<instr>[A-Za-z0-9\\-]+)_P3B_(?P<date>\\d{8})_R\\d+(_L\\d+)?\\.ict$",
+  "flight_marker_instrument": "PDS",
+  "n_workers": 6,
+  "basis_overrides": [],
+  "valid_ranges": [
+   {
+    "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
+    "min": 0.0,
+    "reason": "the merge engine does not remove this file's declared missing value (-999 / -999.9 / -9999) or its LLOD/ULOD flags (-8888 / -7777); mole fractions cannot be negative (ISSUES.md)"
+   }
+  ]
+ },
+ "output": {
+  "version": "V9"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "C_StaticPressure",
+  "temp_c_suffix": "C_StatTempDegC",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": []
+ }
+}

@@ -78,6 +78,15 @@ def test_derive_optical_dries_when_humid():
     assert np.allclose(opt["Sc450_dry"], expected)
 
 
+def test_dry_reference_rh_is_the_rh_of_the_dry_scattering():
+    cfg = make_cfg()
+    # below dry_ref_rh the dry scattering is as measured: its RH is the sample RH
+    assert np.allclose(filtering.derive_optical_columns(make_df(), cfg)["RH_dry_ref"], 30.0)
+    # above it the scattering is adjusted down to dry_ref_rh
+    humid = make_df(**{P_OPT + "RH_Sc_submicron": 60.0})
+    assert np.allclose(filtering.derive_optical_columns(humid, cfg)["RH_dry_ref"], 40.0)
+
+
 def test_cloud_mask_padding():
     cfg = make_cfg()
     n_cdp = np.zeros(30)

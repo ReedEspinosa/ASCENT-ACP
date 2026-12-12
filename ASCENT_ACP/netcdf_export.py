@@ -914,6 +914,10 @@ def _write_root(w, df, cfg, fgrid, meta, basis_state=None):
         "impactor_d50_aero_um": float(cfg.psd.impactor_d50_aero_um),
         "impactor_gsd": float(cfg.psd.impactor_gsd),
         "psd_correction_form": cfg.isara.psd_correction_form,
+        "kappa_dry_reference": (
+            "nephelometer RH per window (rh_dry_reference); kappa referenced to 0% RH"
+            if cfg.isara.kappa_dry_reference == "nephelometer"
+            else "0% RH (measured dry state taken as free of water; V9 and earlier)"),
         "measurement_basis": ("ambient temperature and pressure"
                               if basis_state is not None and basis_state.converted
                               else "as archived (per-variable measurement_conditions)"),
@@ -1521,6 +1525,11 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
     rh_src = "; ".join(ambient_rh_sources(cfg.channels))
     for name, col, units, long_name in [
         ("rh_scattering", "RH_Sc_mean", "percent", "window-mean nephelometer sample RH"),
+        *([("rh_dry_reference", "RH_dry_ref_mean", "percent",
+            "window-mean RH of the measured dry state: the nephelometer sample RH, capped at "
+            f"{cfg.filters.dry_ref_rh:.0f}% where the dry scattering is adjusted down to it. "
+            "The kappa-Kohler growth of the wet and ambient states is counted from this state")]
+          if cfg.isara.kappa_dry_reference == "nephelometer" else []),
         ("rh_ambient", "RH_amb_mean", "percent",
          "window-mean ambient RH over liquid water used for the ambient "
          f"state (sources in priority order: {rh_src})"),
@@ -1569,6 +1578,19 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
     mix_note = ("volume-weighted mix of the retrieved dry CRI with water "
                 "(1.33+0i) at the kappa-Kohler growth factor; the imaginary "
                 f"part is reported at {iri_ref} nm")
+    if cfg.isara.kappa_dry_reference == "nephelometer":
+        ref_note = ("Dry reference: the measured dry state (PSD, dry scattering, dry CRI) is at "
+                    "rh_dry_reference, and growth is counted from it, gf^3 = (1 + kappa a(RH)) / "
+                    "(1 + kappa a(rh_dry_reference)), a(RH) = RH/(100 - RH); kappa is therefore "
+                    "referenced to 0% RH")
+        gf_note = ("diameter ratio to the measured dry state (at rh_dry_reference), below 1 "
+                   "where the state is drier than that; humidified PSDs can be rebuilt by "
+                   "growing dndlogdp by this factor")
+    else:
+        ref_note = ("Dry reference: the measured dry state is taken as free of water, gf^3 = 1 + "
+                    "kappa RH/(100 - RH) (V9 and earlier); kappa is then low by the water the "
+                    "dry state holds at the nephelometer RH (7-28% by campaign)")
+        gf_note = "humidified PSDs can be rebuilt by growing dndlogdp by this factor"
     for var, col, units, long_name, comment in [
         ("refractive_index_real", "dry_RRI_unitless", "1",
          "dry real refractive index of the fit state (spectrally flat)",
@@ -1597,21 +1619,21 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
          "target (ratio objective). The search grid extends slightly "
          "negative (isara.kappa_min): negative values are effective "
          "(enhancement target below 1) and humidified products are only "
-         "computed for kappa >= 0. " + state_note),
+         "computed for kappa >= 0. " + ref_note + ". " + state_note),
         ("refractive_index_real_wet", "wet_RRI_unitless", "1",
          "real refractive index of the wet state", mix_note),
         ("refractive_index_imag_wet", "wet_IRI_unitless", "1",
          f"imaginary refractive index of the wet state at {iri_ref} nm", mix_note),
         ("growth_factor_wet", "wet_gf_unitless", "1",
          "kappa-Kohler diameter growth factor of the wet state",
-         "humidified PSDs can be rebuilt by growing dndlogdp by this factor"),
+         gf_note),
         ("refractive_index_real_ambient", "amb_RRI_unitless", "1",
          "real refractive index of the ambient state", mix_note),
         ("refractive_index_imag_ambient", "amb_IRI_unitless", "1",
          f"imaginary refractive index of the ambient state at {iri_ref} nm", mix_note),
         ("growth_factor_ambient", "amb_gf_unitless", "1",
          "kappa-Kohler diameter growth factor of the ambient state (at rh_ambient)",
-         "humidified PSDs can be rebuilt by growing dndlogdp by this factor"),
+         gf_note),
         *(_psd_correction_vars(cfg)),
         ("psd_correction_amplitude", "psd_correction_amplitude", "1",
          "amplitude of the PSD correction: modeled dry 550 nm scattering of "

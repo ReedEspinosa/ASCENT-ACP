@@ -1,6 +1,30 @@
-# ASCENT-ACP netCDF Output v2–v9 + Single-Pass Driver — Design Spec
+# ASCENT-ACP netCDF Output v2–v10 + Single-Pass Driver — Design Spec
 
-Status: **implemented; v9 files produced 2026-12-12**.
+Status: **implemented; v9 files produced 2026-12-12. v10 is in the code and
+configs (below) and has not been run.**
+
+## v10 addendum (2026-12-12): dry reference of the kappa-Kohler growth
+
+No change of layout. One convention changes (`THEORY.md` Sect. 4, "Dry
+reference"; `isara.kappa_dry_reference`, default `nephelometer`):
+
+- `kappa` (ISARA) is referenced to 0% RH: the measured dry state is taken
+  at the nephelometer RH and the growth is counted from it. V9 values are
+  smaller by 7-28% in the campaign medians.
+- `growth_factor_wet`, `growth_factor_ambient`: diameter ratio to the
+  measured dry state, below 1 where the ambient RH is below the
+  nephelometer RH. Ambient `*_modeled` products, `refractive_index_*_ambient`
+  and their uncertainties follow. The wet (80% RH) and dry products are
+  unchanged by the convention.
+- New `/windowed/observations/rh_dry_reference` (percent): window-mean RH
+  of the measured dry state, the nephelometer sample RH capped at
+  `filters.dry_ref_rh`.
+- New root attribute `kappa_dry_reference`; the `kappa` and growth-factor
+  comments state the convention.
+- A bundle is exported only under the convention it was fitted with
+  (`run._check_bundle_kappa`). The V9 files are re-exported with the
+  configs in `configs/v9/` (`isara.kappa_dry_reference = "zero"`); the
+  configs in `configs/` are at V10.
 
 ## v9 addendum (2026-12-11): ambient T, P basis; DACOM CO; anchored PSD correction
 

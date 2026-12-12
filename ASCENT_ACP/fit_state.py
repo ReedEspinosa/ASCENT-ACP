@@ -370,7 +370,7 @@ def fit_window(it):
             model=sphere_optics.Model, estimator="chi2-wmean",
             wet_sigma=np.array([it["wet_sigma"] * 1e-6]),
             dry_closure=None if closure is None else np.array([closure]),
-            iri_slope=w, iri_ref_nm=ref, gate=False)
+            iri_slope=w, iri_ref_nm=ref, gate=False, RH_dry=it.get("rh_dry", 0.0))
         if kr.get("kappa_unitless") is not None and np.isfinite(kr["kappa_unitless"]):
             kappa = float(kr["kappa_unitless"])
             kstd = float(kr.get("kappa_std_unitless", np.nan))
@@ -403,6 +403,26 @@ def fit_window(it):
 # --------------------------------------------------------------------------- #
 # products
 # --------------------------------------------------------------------------- #
+def growth3(kappa, rh, rh_dry=0.0):
+    """Volume growth gf^3 from the measured dry state (at rh_dry) to rh:
+    (1 + kappa a(rh)) / (1 + kappa a(rh_dry)), a = RH/(100-RH). Same as
+    ISARA.growth_factor_cubed; rh_dry = 0 is the V9 convention."""
+    return (1.0 + kappa * rh / (100.0 - rh)) / (1.0 + kappa * rh_dry / (100.0 - rh_dry))
+
+
+def dry_reference_rh(row, cfg):
+    """RH [%] of the window's measured dry state for the kappa-Kohler growth."""
+    mode = cfg.isara.kappa_dry_reference
+    if mode == "zero":
+        return 0.0
+    if mode != "nephelometer":
+        raise ValueError(f"isara.kappa_dry_reference must be 'nephelometer' or 'zero', got {mode!r}")
+    rh = float(row.get("RH_dry_ref_mean", np.nan))
+    # no nephelometer RH in the window: there is no humidified target either,
+    # so the value is not used
+    return rh if np.isfinite(rh) and 0.0 <= rh < 100.0 else 0.0
+
+
 def products(dpg, dnd, rri, iri_ref, w, kappa, it):
     """Flat dict of modeled products (coefficients Mm^-1, keys like Retr_PSD)."""
     wvls = it["wvls"]
@@ -419,7 +439,7 @@ def products(dpg, dnd, rri, iri_ref, w, kappa, it):
         if st == "dry":
             d, rr, kk = dpg, rri, k_dry
         else:
-            gf3 = 1.0 + kappa * rh / (100.0 - rh)
+            gf3 = growth3(kappa, rh, it.get("rh_dry", 0.0))
             gf = gf3 ** (1.0 / 3.0)
             d = dpg * gf
             rr = (rri + (gf3 - 1.0) * 1.33) / gf3
@@ -626,6 +646,7 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
         "wet_meas": float(row.get(f"Sc{wet_w}_wet_mean", np.nan)), "wet_wvl": wet_w,
         "wet_sigma": float(sig["wet_sigma"][0] * 1e6),
         "rh_wet": float(cfg.filters.wet_rh), "rh_amb": float(row.get("RH_amb_mean", np.nan)),
+        "rh_dry": dry_reference_rh(row, cfg),
         "n_valid": float(row.get("n_valid", np.nan)), "window_s": float(cfg.window.window_s),
         "floor_scale": basis.floor_scale(row, cfg),
         "psd_density_ratio": basis.psd_density_ratio(row, cfg),

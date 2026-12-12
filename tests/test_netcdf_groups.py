@@ -139,6 +139,21 @@ def test_fill_where_qa_fails(tmp_path):
     assert np.array_equal(r.retrieval_qc_flag.values[covered] == 1, bad[covered])
 
 
+def test_dry_reference_of_kappa_is_exported(exported, tmp_path):
+    o, *_ = exported
+    wo = o["/windowed/observations"].to_dataset()
+    assert "kappa_dry_reference" in o.attrs and "nephelometer" in o.attrs["kappa_dry_reference"]
+    assert float(np.nanmax(wo.rh_dry_reference.values)) == pytest.approx(30.0)
+    assert "dry state" in wo.rh_dry_reference.attrs["long_name"]
+    # the V9 convention: no dry-reference variable, and the attribute says so
+    cfg = PipelineConfig()
+    cfg.isara.kappa_dry_reference = "zero"
+    df, masks, res, grid, cfg = build_results(cfg=cfg)
+    z = xr.open_datatree(netcdf_export.export(df, masks, res, grid, cfg, meta=None, path=tmp_path / "z.nc"))
+    assert "rh_dry_reference" not in z["/windowed/observations"].to_dataset()
+    assert z.attrs["kappa_dry_reference"].startswith("0% RH")
+
+
 def test_roundtrip_and_units(exported):
     o, *_ = exported
     assert o.attrs["Conventions"] == "CF-1.8"
