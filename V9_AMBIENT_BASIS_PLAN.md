@@ -194,7 +194,8 @@ Tests: `tests/test_basis.py`, `tests/test_merge_tools.py`.
   that weights absorption less aloft. Measured on SEAC4RS 2013-08-12 (F
   0.67-0.87, 129 windows): PSAP sigma x1.17 (x1.33 in the lowest-F third),
   IRI +3.9% median, modeled absorption +3.8%, kappa and scattering
-  unchanged. **Open: Reed to choose**; the plan text can be read either way.
+  unchanged. **Decided 2026-12-11 (Reed): V9 uses `"scaled"`**, so the
+  basis change stays separate from any change in the fit weights.
   Counting noise of the sizers uses `density_ratio = 1/F` in both modes
   (their sample flow is mass-flow controlled: the counting-noise test of
   INSTRUMENT_DISCREPANCIES.md Sect. 2).
