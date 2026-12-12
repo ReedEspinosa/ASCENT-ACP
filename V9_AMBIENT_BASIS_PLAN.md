@@ -255,14 +255,66 @@ unchanged to 1e-4, kappa to 0.004; sigmas scale by F within 1%.
   breaks the merge engine (it reads the date from the path); the default
   `/tmp/<campaign>_merge_staging` is fine.
 
-### 8.4 Running V9
+### 8.4 The V9 run (2026-12-11/12)
 
-Nothing has been run. When ready (after the PI-Neph decision):
+All nine configs were run from `--from-stage retrieve` and exported from
+main at `e4fd922` (SEAC4RS at `e050cc6`); every stage exited 0. Outputs:
+`<campaign dir>/isara_output/ISARA_<CAMPAIGN>_<year>_<variant>_60s_V9.nc`
+and `.pkl`. Logs, lane scripts and the full comparison with V8
+(`V9_vs_V8_summary.md`, from `scripts/version_summary.py`) are in
+`processing_logs/v9_run_20261211/`.
 
-    for c in activate_2020 activate_2021 activate_2022 korusaq_2016 seac4rs_2013 \
-             seac4rs_2013_uhsas discoveraq_2013ca discoveraq_2013tx discoveraq_2014; do
-      python -m ASCENT_ACP.run --config configs/${c}_full.json --from-stage retrieve
-    done
+How it was run. Four lanes in parallel on eight cores, about 2 h 50 min in
+all. BLAS must be pinned to one thread per process
+(`OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1`): the
+first, unpinned start was three times slower. To rebuild one file:
 
-then `scripts/compare_nc_versions.py` against V8 (Sect. 7) and
-`scripts/campaign_intake.py` per file.
+    python -m ASCENT_ACP.run --config configs/<c>_full.json --from-stage retrieve
+
+and `--from-stage export` to rewrite the netCDF from the bundle alone.
+
+What changed in the inputs on the way. The merge dropped everything after
+UTC midnight of the takeoff day (`ISSUES.md` Sect. 3). `merge.py` now follows
+a flight past midnight, and KORUS-AQ, SEAC4RS and DISCOVER-AQ 2013CA were
+re-merged (`merged1sec_KORUSAQ_2016_V3`, `SEAC4RS_2013_V4`,
+`DISCOVERAQ_2013CA_V3`; the older frames are kept). ASIA-AQ 2024 and
+DISCOVER-AQ 2011 have no V9 product and their frames were not redone.
+
+Results against V8 (new, with V8 in parentheses where it differs; the last
+four columns are on the windows retrieved in both versions):
+
+| file | hours | windows passing QC | retrieved | RRI diff. | IRI ratio | kappa diff. | dry scattering ratio |
+|---|---|---|---|---|---|---|---|
+| ACTIVATE 2020 total | 144.6 | 1999 | 1956 (1977) | +0.0005 | 1.08 | +0.0005 | 0.90 |
+| ACTIVATE 2021 PM3 | 189.4 | 4518 | 4356 (4435) | -0.0005 | 0.80 | -0.0009 | 0.88 |
+| ACTIVATE 2022 PM3 | 257.9 | 6256 | 6056 (6169) | -0.0006 | 0.84 | -0.0010 | 0.89 |
+| KORUS-AQ 2016 total | 200.9 (64.0) | 5610 (697) | 5366 (695) | +0.0002 | 1.09 | +0.0058 | 0.81 |
+| SEAC4RS 2013 submicron | 180.0 (164.7) | 3417 (3118) | 3395 (3115) | +0.0012 | 1.03 | +0.0023 | 0.80 |
+| SEAC4RS 2013 submicronUHSAS | 180.0 (164.7) | 3417 (3118) | 3394 (3115) | +0.0005 | 1.07 | +0.0027 | 0.80 |
+| DISCOVER-AQ 2013CA submicron | 91.5 (90.6) | 2296 (2279) | 2292 (2275) | -0.0001 | 1.03 | +0.0050 | 1.00 |
+| DISCOVER-AQ 2013TX total | 78.4 | 2829 | 2785 (2802) | +0.0001 | 1.03 | +0.0011 | 1.00 |
+| DISCOVER-AQ 2014 submicron | 98.3 | 3659 | 3633 (3517) | -0.0002 | 1.02 | -0.0003 | 0.99 |
+
+Reading the table.
+
+- Basis. Extensive products fall by the median basis factor where the
+  retrieval inputs were archived at STP (ACTIVATE, KORUS-AQ, SEAC4RS) and
+  do not move for DISCOVER-AQ, whose retrieval inputs are archived at
+  ambient T, P. RRI and kappa move by less than their uncertainties.
+- KORUS-AQ. 20 of 28 flights land after UTC midnight; V8 held 64 of 201
+  hours. The campaign medians change because the sample did (kappa 0.19 to
+  0.26), not the retrieval: on shared windows kappa moves by +0.006.
+- ACTIVATE 2021/22. First run with the effective nephelometer cut (K1,
+  variant PM3) and the anchored PSD correction (K3): IRI is 16-20% lower on
+  matched windows, with a long lower tail (p10 of the ratio 0.45). This is a
+  retrieval change, not a basis effect, and is the K1 check still owed in
+  `CAMPAIGN_INTAKE.md`.
+- Retrieved counts. A few windows per file that V8 retrieved are now
+  "attempted but failed" (ACTIVATE 2020: 23, fit_quality_flag bit 32, the
+  CRI/state alternation did not converge). DISCOVER-AQ 2014 gains 116
+  retrievals with the 700 nm channel dropped (K2).
+- SEAC4RS carries POLARA under `/windowed/retrievals/polara` (2567 cycles,
+  all on a flight and in a window; `NETCDF_OUTPUT_SPEC.md`).
+
+Not done: `scripts/compare_nc_versions.py` variable by variable,
+`scripts/campaign_intake.py` on the V9 files, and the diagnostic plots.

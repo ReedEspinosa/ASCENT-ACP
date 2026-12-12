@@ -1,6 +1,6 @@
 # ASCENT-ACP netCDF Output v2–v9 + Single-Pass Driver — Design Spec
 
-Status: **implemented (v9 code 2026-12-11; v9 files not yet produced)**.
+Status: **implemented; v9 files produced 2026-12-12**.
 
 ## v9 addendum (2026-12-11): ambient T, P basis; DACOM CO; anchored PSD correction
 
@@ -23,14 +23,69 @@ algorithm, mirrored under `/windowed_uncertainty/retrievals`:
   through V8, unchanged in name and dimension. Readers of V8 files change
   the group path only (`scripts/*` accept both layouts).
 - `/windowed/retrievals/polara`: POLARA, the polar-nephelometer phase-matrix
-  retrieval (`polneph/`), where a PI-Neph flew (SEAC4RS in V9). It is
-  independent of ISARA and sits on its own `cycle` dimension (one record
-  per PI-Neph cycle, 44-47 s) with `flight_index`, `time_start`, `time_end`
-  and `window_index` pointing at the 60 s window that contains the cycle
-  midpoint. No window averaging in V9. The retrieval runs at the PI-Neph
-  standard state (273.15 K, 1000 hPa); extensive outputs and their absolute
-  uncertainties are converted to ambient T, P at export with the
-  cycle-mean factor from the aircraft static state.
+  retrieval (`polneph/`, product polara-0.3), where a PI-Neph flew (SEAC4RS
+  in V9; set with `polara.cycles_nc` in the config, written by
+  `ASCENT_ACP/polara.py`). It is independent of ISARA: no sizer PSD and no
+  ISARA output is used.
+
+POLARA group as delivered (2026-12-12).
+
+- Dimensions, local to the group: `cycle` (one record per PI-Neph cycle,
+  44-47 s; 2567 in SEAC4RS), `wavelength_polara` (473, 532, 671 nm),
+  `radius` (16 nodes of dV/dln r, um).
+- Placement: `flight_number`, `time_start`, `time_end`, `time_mid` (s since
+  UTC midnight of the takeoff day, the root time convention),
+  `window_index` (the 60 s window that contains the cycle midpoint; matches
+  `/windowed/observations/window_index`), `latitude`, `longitude`,
+  `altitude` (cycle means), `pineph_file_date`. Nothing is averaged onto
+  the windows; a window holds one or two cycles.
+- Retrieved state at the chamber RH (no suffix): `refractive_index_real`,
+  `refractive_index_imag`, `ssa`, `scattering`, `absorption` (cycle,
+  wavelength); `dvdlnr` (cycle, radius); `volume_fine`, `volume_coarse`,
+  `spherical_fraction_coarse` (cycle). Each has `<name>_info` (share of the
+  product that comes from the data) and `<name>_prior_dominated`.
+- Humidified states from one kappa per cycle (LARGE f(RH), TSI 550 nm, 20
+  to 80% RH, fitted with the retrieved state behind the nephelometer size
+  cut): `<name>_dry` (20% RH), `<name>_wet` (80% RH), `<name>_ambient`
+  (`relative_humidity_ambient`) for `scattering`, `ssa`,
+  `refractive_index_real`, `volume_fine`, `volume_coarse`, plus
+  `growth_factor_<state>`, `kappa`, `kappa_nocut`, `kappa_source`,
+  `frh550_meas`. Growth is applied to the spherical fraction only;
+  absorption is assumed unchanged by water uptake, so there is one
+  `absorption` for all states. Every state variable carries a `state`
+  attribute.
+- Diagnostics: `chi2_per_observation`, `n_observations`, `dfs`,
+  `quality_flag` (1 where chi2/n > 5; the cycle is kept), `rh_water_flag`
+  (1 where the chamber-to-dry correction exceeds the retrieval
+  uncertainty), `refractive_index_imag_averaging_kernel`,
+  `refractive_index_real_level_response`, `scattering_532_measured`,
+  `temperature_chamber`, `pressure_chamber`, `relative_humidity_chamber`
+  (PI-Neph chamber, not aircraft, values), `bc_volume_fraction`,
+  `bc_source`, `level_source`, `calibration_group`.
+- `/windowed_uncertainty/retrievals/polara`: `<name>` is the total 1-sigma
+  uncertainty, `<name>_random` and `<name>_systematic` its two parts. The
+  attribute `sigma_scale` says whether a sigma is absolute or logarithmic
+  (sigma of ln x: `refractive_index_imag` and `dvdlnr`).
+- Basis: the retrieval runs at the PI-Neph standard state (273.15 K,
+  1000 hPa). Extensive values (`scattering*`, `absorption`, `volume_*`,
+  `dvdlnr`, `scattering_532_measured`) and their absolute uncertainties are
+  converted to ambient T, P at export with the cycle-mean factor
+  (P/1000 hPa)(273.15 K/T) of the aircraft static state, and are fill where
+  that state is missing over the whole cycle. `ambient_to_stp_factor`
+  (cycle) returns them to 273.15 K, 1013.25 hPa like the rest of the file.
+- Names: a variable of the cycles file is `<base>[_<state>][_<kind>]`;
+  bases that are the same quantity as an ISARA product take its name
+  (table `BASE` in `ASCENT_ACP/polara.py`), every other variable keeps the
+  name `polneph.export` gave it, so new fields come through without a code
+  change. The global attributes of the cycles file are kept as `source_*`
+  attributes of the group.
+- Use: screen with `quality_flag == 0`; treat values with
+  `<name>_prior_dominated == 1` as the prior (imaginary index, SSA and
+  absorption at 671 nm in 99% of cycles, since there is no 660 nm PSAP);
+  cycles with `relative_humidity_chamber` < 40 are the set comparable to
+  the earlier drafts (fit quality is somewhat worse in the 978 cycles
+  between 40 and 60%). Method and error model: `polneph/PLAN.md` Sect. 11,
+  `polneph/ERROR_MODEL.md` Sects. 6.1f and 6.1g.
 
 - Root: `measurement_basis` ("ambient temperature and pressure"); the root
   `comment` states the conversion.
