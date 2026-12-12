@@ -92,6 +92,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from . import polara
 from . import basis as basis_mod
 from . import families, fit_state, flights, icartt_headers, sizebins, varmap
 from . import results as results_mod, uncertainty_models as um
@@ -2081,6 +2082,11 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
                           basis=_retrieval_input_basis(df, grid, cfg, colmeta))
         if uncertainty is not None and len(uncertainty):
             _write_uncertainty(w, uncertainty, grid, cfg, win_idx)
+        pol = polara.export_groups(w, df, fgrid, win_idx, cfg, basis_state)
+        if pol is not None:
+            print(f"  POLARA: {pol['n_cycles']} cycles, {pol['n_on_flight']} on a flight, "
+                  f"{pol['n_in_window']} in a window, {pol['n_no_factor']} without a "
+                  "basis factor", flush=True)
     finally:
         w.close()
 

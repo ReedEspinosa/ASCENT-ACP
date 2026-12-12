@@ -419,6 +419,21 @@ class OutputConfig:
 
 
 @dataclass
+class PolaraConfig:
+    """POLARA, the polar-nephelometer phase-matrix retrieval (polneph/),
+    exported as /windowed/retrievals/polara (ASCENT_ACP.polara)."""
+
+    # Per-cycle result file written by ``python -m polneph.export``; "" = the
+    # campaign has no POLARA product and the group is not written.
+    cycles_nc: str = ""
+    # Standard state of the extensive values in that file (PI-Neph reduction,
+    # inephConstants.m). They are converted to ambient T, P at export when
+    # basis.target = "ambient".
+    T_ref_K: float = 273.15
+    P_ref_hPa: float = 1000.0
+
+
+@dataclass
 class PipelineConfig:
     campaign: str = "ACTIVATE"
     year: str = ""
@@ -430,6 +445,7 @@ class PipelineConfig:
     isara: IsaraConfig = field(default_factory=IsaraConfig)
     merge: MergeConfig = field(default_factory=MergeConfig)
     basis: BasisConfig = field(default_factory=BasisConfig)
+    polara: PolaraConfig = field(default_factory=PolaraConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
 
     def to_json(self, path=None):
@@ -459,6 +475,7 @@ class PipelineConfig:
                 "isara": IsaraConfig,
                 "merge": MergeConfig,
                 "basis": BasisConfig,
+                "polara": PolaraConfig,
                 "output": OutputConfig,
             }.get(f.name)
             kwargs[f.name] = sub(**val) if sub else val
