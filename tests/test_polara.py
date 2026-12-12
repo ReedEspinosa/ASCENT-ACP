@@ -15,10 +15,10 @@ from test_netcdf_groups import build_results
 
 
 def _cycles(path, t_start, date="20210513", humid=False):
-    """A small polneph-style per-cycle file. ``t_start`` in s since UTC midnight."""
+    """A small polara-style per-cycle file. ``t_start`` in s since UTC midnight."""
     n = len(t_start)
     with netCDF4.Dataset(path, "w") as d:
-        d.product_version = "polneph-test"
+        d.product_version = "polara-test"
         d.comment = "synthetic"
         d.createDimension("cycle", n)
         d.createDimension("wavelength", 3)

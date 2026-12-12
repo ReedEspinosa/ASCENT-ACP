@@ -24,6 +24,8 @@ def record(monkeypatch):
     monkeypatch.setattr(driver, "stage_align", lambda cfg, plots: calls.append("align"))
     monkeypatch.setattr(driver, "stage_retrieve",
                         lambda cfg, dates, mw: calls.append("retrieve") or {})
+    monkeypatch.setattr(driver, "stage_polara",
+                        lambda cfg, force=False: calls.append("polara-forced" if force else "polara"))
     monkeypatch.setattr(driver, "stage_export", lambda cfg, state=None: calls.append("export"))
     return calls
 
@@ -73,3 +75,44 @@ def test_upstream_rerun_cascades(cfg, record):
     _touch(cfg, "merge", "align", "retrieve")
     driver.run(cfg, from_stage="merge")
     assert record == ["merge", "align", "retrieve", "export"]
+
+
+# ---- polara: a stage of its own, independent of the ones before it ----
+@pytest.fixture
+def pcfg(cfg, tmp_path):
+    cfg.polara.run_name = "run_x"
+    cfg.polara.cycles_nc = str(tmp_path / "out" / "POLARA_cycles.nc")
+    return cfg
+
+
+def test_config_without_polara_run_has_no_polara_stage(cfg, record):
+    _touch(cfg, "merge", "align", "retrieve", "export")
+    driver.run(cfg, from_stage="polara")
+    assert record == ["export"]
+
+
+def test_missing_cycles_file_is_built_then_exported(pcfg, record):
+    _touch(pcfg, "merge", "align", "retrieve", "export")
+    driver.run(pcfg)
+    assert record == ["polara", "export"]
+
+
+def test_isara_rerun_does_not_rebuild_polara(pcfg, record):
+    _touch(pcfg, "merge", "align", "retrieve", "export")
+    driver._paths(pcfg)["polara"].write_text("x")
+    driver.run(pcfg, from_stage="retrieve")
+    assert record == ["retrieve", "export"]
+
+
+def test_from_stage_polara_rebuilds_it_and_exports(pcfg, record):
+    _touch(pcfg, "merge", "align", "retrieve", "export")
+    driver._paths(pcfg)["polara"].write_text("x")
+    driver.run(pcfg, from_stage="polara")
+    assert record == ["polara-forced", "export"]
+
+
+def test_force_includes_polara(pcfg, record):
+    _touch(pcfg, "merge", "align", "retrieve", "export")
+    driver._paths(pcfg)["polara"].write_text("x")
+    driver.run(pcfg, force=True)
+    assert record == ["merge", "align", "retrieve", "polara-forced", "export"]

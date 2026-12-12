@@ -1,9 +1,9 @@
 """POLARA cycles -> /windowed/retrievals/polara (V9).
 
-POLARA (POLar nephelometer Aerosol Retrieval Algorithm, package ``polneph/``)
+POLARA (POLar nephelometer Aerosol Retrieval Algorithm, package ``polara/``)
 retrieves size distribution, spectral complex refractive index and coarse-mode
 shape from the PI-Neph phase matrix plus PSAP absorption, once per PI-Neph
-cycle (44-47 s). It is independent of ISARA. ``python -m polneph.export``
+cycle (44-47 s). It is independent of ISARA. ``python -m polara.export``
 writes one record per cycle; this module puts that file into the campaign
 netCDF:
 
@@ -24,11 +24,11 @@ uncertainty is multiplied by the cycle-mean factor (P/P_ref)(T_ref/T) of the
 aircraft static state, the same rule as for every STP-archived column of the
 file (ASCENT_ACP.basis). Uncertainties therefore scale with their values.
 
-Names. A polneph variable is ``<base>[_<state>][_<kind>]``: state in (dry,
+Names. A polara variable is ``<base>[_<state>][_<kind>]``: state in (dry,
 wet, ambient; none = the state retrieved at the chamber RH), kind in (unc,
 unc_random, unc_systematic, unc_ln, info, prior_dominated). Bases that are
 the same quantity as an ISARA product take its name (BASE); everything else
-keeps the name polneph gave it, so fields added there come through without a
+keeps the name polara gave it, so fields added there come through without a
 change here.
 """
 from datetime import datetime, timezone
@@ -43,7 +43,7 @@ from . import varmap
 G_VAL = "/windowed/retrievals/polara"
 G_UNC = "/windowed_uncertainty/retrievals/polara"
 
-# polneph base name -> product name
+# polara base name -> product name
 BASE = {
     "mr": "refractive_index_real",
     "mi": "refractive_index_imag",
@@ -87,7 +87,7 @@ SKIP = {"flight_index", "window_index", "wavelength", "radius", "t_start", "t_en
 
 
 def parse(name):
-    """polneph variable name -> (base, state, kind)."""
+    """polara variable name -> (base, state, kind)."""
     kind = "value"
     for sfx, k, _, _ in KINDS:
         if name.endswith(sfx) and len(name) > len(sfx):
@@ -102,7 +102,7 @@ def parse(name):
 
 
 def target(name):
-    """(group, output name, extensive, kind) of a polneph variable."""
+    """(group, output name, extensive, kind) of a polara variable."""
     base, state, kind = parse(name)
     out = BASE.get(base, base) + ("_" + state if state else "")
     group, sfx = G_VAL, ""
@@ -125,8 +125,8 @@ def load_cycles(path):
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(
-            f"polara.cycles_nc = {path} does not exist (run polneph.run and "
-            "polneph.export first, or clear the setting)")
+            f"polara.cycles_nc = {path} does not exist (run polara.run and "
+            "polara.export first, or clear the setting)")
     out = {}
     with netCDF4.Dataset(path) as d:
         d.set_auto_mask(False)
@@ -292,7 +292,7 @@ def write(w, cyc, m, cfg):
             "product that comes from the data (1 - posterior variance / prior variance); "
             "<name>_prior_dominated = 1 marks values to treat as the prior. "
             "Uncertainties: " + G_UNC + ". " + basis_txt),
-        "algorithm": "POLARA (package polneph)",
+        "algorithm": "POLARA (package polara)",
         "algorithm_version": str(src.get("product_version", "")),
         "source_file": Path(cyc["path"]).name,
         "source_history": str(src.get("history", "")),

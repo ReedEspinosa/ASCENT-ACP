@@ -1,11 +1,12 @@
 """Single-pass, campaign-agnostic driver: ICARTT -> grouped netCDF.
 
-Chains the four stages and checkpoints to pickle between each, so a crash
-resumes without redoing finished work::
+Chains the stages and checkpoints between each, so a crash resumes without
+redoing finished work::
 
     merge     ICARTT files          -> <merged>.pkl + <meta>.pickle
     align     <merged>.pkl          -> <merged>_timeShifted.pkl + shift_diagnostics.csv
     retrieve  <timeShifted>.pkl     -> <stem>.pkl   (windows + QC + ISARA bundle)
+    polara    PI-Neph ICARTT files  -> polara.cycles_nc (POLARA per-cycle file)
     export    bundle + df + meta    -> <stem>.nc    (grouped CF-1.8 netCDF)
 
 Each stage skips when its checkpoint already exists, unless ``--force`` or
@@ -13,10 +14,16 @@ Each stage skips when its checkpoint already exists, unless ``--force`` or
 ``apply_clock_alignment.py`` are invoked unchanged; only orchestration lives
 here.
 
+``polara`` exists only for a config that names a POLARA run
+(``polara.run_name``). It reads the PI-Neph archive itself and uses nothing
+from the stages before it, so a rerun of those does not rebuild it: it runs
+when its file is missing, when ``--from-stage polara`` names it, or with
+``--force``. The export that follows always runs when it did.
+
 CLI::
 
     python -m ASCENT_ACP.run --config configs/activate_2021_full.json
-        [--dates YYYY-MM-DD ...] [--from-stage merge|align|retrieve|export]
+        [--dates YYYY-MM-DD ...] [--from-stage merge|align|retrieve|polara|export]
         [--force] [--max-windows N] [--no-plots]
 """
 
@@ -30,7 +37,7 @@ from . import (basis, filtering, fit_state, flights, merge, netcdf_export, pipel
                results, sizebins, varmap, windows)
 from .config import PipelineConfig
 
-STAGES = ["merge", "align", "retrieve", "export"]
+STAGES = ["merge", "align", "retrieve", "polara", "export"]
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -46,6 +53,7 @@ def _paths(cfg):
         "shifted": Path(cfg.paths.input_pkl),
         "bundle": out_dir / f"{_stem(cfg)}.pkl",
         "netcdf": out_dir / f"{_stem(cfg)}.nc",
+        "polara": Path(cfg.polara.cycles_nc) if cfg.polara.cycles_nc else None,
     }
 
 
@@ -266,6 +274,28 @@ def _check_bundle_basis(bundle, cfg, path):
             f"says {cfg.basis.target!r}; rerun from the retrieve stage")
 
 
+def stage_polara(cfg, force=False):
+    """Build the POLARA per-cycle file (``polara.cycles_nc``) of the campaign.
+
+    Runs ``python -m polara.campaign`` in the POLARA project directory
+    (``polara/``): the retrieval of every PI-Neph flight day into
+    ``polara/output/<polara.run_name>/``, the humidified states, and the
+    per-cycle netCDF. Days that are retrieved already are kept unless
+    ``force``. The export stage reads the file and places the cycles on the
+    flights and windows (``ASCENT_ACP.polara``).
+    """
+    print(f"\n===== STAGE polara ({cfg.campaign} {cfg.year}) =====", flush=True)
+    pc = cfg.polara
+    if not pc.cycles_nc:
+        raise ValueError("polara.run_name is set but polara.cycles_nc (the file to write) is empty")
+    cmd = [sys.executable, "-m", "polara.campaign", pc.run_name, pc.cycles_nc,
+           "--workers", str(pc.workers)]
+    if force:
+        cmd.append("--force")
+    print("  $", " ".join(cmd), flush=True)
+    subprocess.run(cmd, cwd=_REPO_ROOT / "polara", check=True)
+
+
 def stage_export(cfg, state=None):
     """Build and write the grouped netCDF, reloading from disk if needed."""
     print(f"\n===== STAGE export ({cfg.campaign} {cfg.year}) =====", flush=True)
@@ -304,6 +334,7 @@ def run(cfg, dates=None, from_stage=None, force=False, max_windows=None, make_pl
         "merge": p["merged"].exists() and p["meta"].exists(),
         "align": p["shifted"].exists(),
         "retrieve": p["bundle"].exists(),
+        "polara": p["polara"] is not None and p["polara"].exists(),
         "export": p["netcdf"].exists(),
     }
     from_idx = STAGES.index(from_stage) if from_stage else None
@@ -311,6 +342,20 @@ def run(cfg, dates=None, from_stage=None, force=False, max_windows=None, make_pl
     state = None
 
     for idx, stage in enumerate(STAGES):
+        if stage == "polara":
+            # independent of the stages before it (module docstring)
+            named = from_stage == "polara"
+            if not cfg.polara.run_name:
+                if named:
+                    print("----- polara: no POLARA run in this config (polara.run_name) -----",
+                          flush=True)
+                continue
+            if not (force or named or not exists[stage]):
+                print(f"----- skip {stage} (checkpoint exists: {p[_ck(stage)]}) -----", flush=True)
+                continue
+            ran_earlier = True
+            stage_polara(cfg, force=force or named)
+            continue
         should = force or ran_earlier or (from_idx is not None and idx >= from_idx) or not exists[stage]
         if not should:
             print(f"----- skip {stage} (checkpoint exists: {p[_ck(stage)]}) -----", flush=True)
@@ -329,7 +374,8 @@ def run(cfg, dates=None, from_stage=None, force=False, max_windows=None, make_pl
 
 
 def _ck(stage):
-    return {"merge": "merged", "align": "shifted", "retrieve": "bundle", "export": "netcdf"}[stage]
+    return {"merge": "merged", "align": "shifted", "retrieve": "bundle", "polara": "polara",
+            "export": "netcdf"}[stage]
 
 
 def main(argv=None):

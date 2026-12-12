@@ -420,12 +420,17 @@ class OutputConfig:
 
 @dataclass
 class PolaraConfig:
-    """POLARA, the polar-nephelometer phase-matrix retrieval (polneph/),
+    """POLARA, the polar-nephelometer phase-matrix retrieval (polara/),
     exported as /windowed/retrievals/polara (ASCENT_ACP.polara)."""
 
-    # Per-cycle result file written by ``python -m polneph.export``; "" = the
+    # Per-cycle result file written by ``python -m polara.export``; "" = the
     # campaign has no POLARA product and the group is not written.
     cycles_nc: str = ""
+    # Name of the POLARA run (its directory under polara/output/) that the
+    # ``polara`` stage of ASCENT_ACP.run builds cycles_nc from; "" = no such
+    # stage, cycles_nc is used as it is.
+    run_name: str = ""
+    workers: int = 7                # processes of that build
     # Standard state of the extensive values in that file (PI-Neph reduction,
     # inephConstants.m). They are converted to ambient T, P at export when
     # basis.target = "ambient".
