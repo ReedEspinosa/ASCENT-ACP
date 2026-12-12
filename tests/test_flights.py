@@ -85,3 +85,29 @@ def test_icartt_span_source(tmp_path):
     assert g.flight_id == ["20210513_L1", "20210513_L2"]
     # rows between the padded envelopes are dropped
     assert g.n_dropped > 0
+
+
+def test_rows_trailing_a_landing_after_midnight_are_not_a_flight(tmp_path):
+    # the marker file of 2021-05-13 runs to 00:10 UTC of the 14th; another
+    # instrument has rows for five more minutes. Those rows are dropped: the
+    # 14th has no marker file, but the flight of the 13th reaches into it.
+    cfg = PipelineConfig()
+    cfg.merge.icartt_dir = str(tmp_path)
+    cfg.merge.flight_marker_instrument = "TEST-SUMMARY"
+    lines = ["14, 1001", "PI", "ORG", "Test state instrument", "MISSION",
+             "1, 1", "2021, 05, 13, 2023, 01, 01", "1",
+             "Time_Start, sec", "1", "1", "-9999", "X, unit, STD, desc",
+             "DATA_INFO: none"]
+    lines += [f"{t}.0, 1.0" for t in range(82800, 87000)]      # 23:00 -> 00:10
+    (tmp_path / "TEST-SUMMARY_HU25_20210513_R0.ict").write_text("\n".join(lines))
+
+    idx = pd.date_range("2021-05-13 23:00", periods=4500, freq="1s", tz="UTC")  # -> 00:15
+    g = flights.build(pd.DataFrame({"v": 1.0}, index=idx), cfg)
+    assert g.n_flights == 1 and g.date == ["2021-05-13"]
+    assert g.landing_sod[0] > 86400
+    assert g.n_dropped == 4500 - (4200 + 120)       # all but the envelope and its pad
+
+    # a day no envelope touches still gets its own (synthetic) flight
+    idx2 = idx.append(pd.date_range("2021-05-16 12:00", periods=600, freq="1s", tz="UTC"))
+    g2 = flights.build(pd.DataFrame({"v": 1.0}, index=idx2), cfg)
+    assert g2.date == ["2021-05-13", "2021-05-16"]

@@ -132,8 +132,13 @@ def build(df, cfg):
         for day in np.unique(day_key[left]):
             rows = left & (day_key == day)
             date = datetime.fromtimestamp(day * 86400, tz=timezone.utc).strftime("%Y-%m-%d")
-            if any(s.date == date for s in spans):
-                continue  # envelope exists; leftover rows here are real drops
+            lo_d, hi_d = day * 86400, (day + 1) * 86400
+            if any(s.date == date or (s.start_epoch_s < hi_d and s.end_epoch_s >= lo_d)
+                   for s in spans):
+                # an envelope exists on this day, or one reaches into it (a
+                # flight that lands after UTC midnight): leftover rows here
+                # are real drops, not a flight of their own
+                continue
             spans.append(icartt_headers.FlightSpan(
                 date=date, leg=0, start_epoch_s=epoch[rows].min(),
                 end_epoch_s=epoch[rows].max()))
