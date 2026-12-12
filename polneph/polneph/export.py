@@ -1,11 +1,14 @@
-"""Draft netCDF product: one record per PI-Neph cycle, mapped to ASCENT 60 s windows.
+"""POLARA per-cycle netCDF product: one record per PI-Neph cycle.
 
-python -m polneph.export <run_dir> <out.nc> [--ascent <ASCENT V8 nc>]
+python -m polneph.export <run_dir> <out.nc> [--ascent <ASCENT nc>]
 
-Each cycle carries the ASCENT flight index and window_index at its midpoint
-(windowed/observations/window_index of the ASCENT file, UTC seconds of the
-takeoff day). 60 s windows hold 1-2 cycles; averaging onto the ASCENT grid is
-left to the integration step. Uncertainties: total (Laplace), and the parts
+Time is flight_date (UTC date of the PI-Neph file) plus t_start / t_end in seconds
+since UTC midnight of that date (beyond 86400 after midnight). The mapping to
+ASCENT-ACP windows is done by the ASCENT exporter since V9; with --ascent <file>
+each cycle also carries the flight index and window_index at its midpoint, as the
+earlier drafts did. Humidified states (dry 20% RH, wet 80% RH, ambient) are added
+when <run_dir> holds the hum_seac4rs_<day>.npz files of polneph.humidify; the
+un-suffixed variables are always the retrieved chamber-RH state. Uncertainties: total (Laplace), and the parts
 from the per-cycle random and the persistent (systematic) error covariance;
 the remainder of the total is the prior's contribution.
 
@@ -31,12 +34,15 @@ from . import calib
 CH = (("b473", 473.0), ("g532", 532.0), ("r671", 671.0))
 ASCENT_V8 = Path("/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/"
                  "ISARA_SEAC4RS_2013_submicron_60s_V8.nc")
-VERSION = "polneph-0.2-draft"
+VERSION = "polara-0.3"
 INFO_MIN = 0.5
+CHI2N_MAX = 5.0          # quality_flag = 1 above this chi-square per observation
+STATES = (("dry", "at 20% RH (dry reference of the f(RH) measurement)"), ("wet", "at 80% RH"),
+          ("ambient", "at the ambient RH (ambient_rh)"))
 
 
 def _ascent_lookup(path):
-    if not Path(path).exists():
+    if path is None or str(path).lower() == "none" or not Path(path).exists():
         return None
     d = netCDF4.Dataset(path)
     fv = d["flight_id"]
@@ -50,7 +56,7 @@ def _ascent_lookup(path):
 
 
 def collect(run_dir):
-    files = sorted(Path(run_dir).glob("seac4rs_2013*.npz"))
+    files = sorted(Path(run_dir).glob("seac4rs_2013????.npz"))
     recs = []
     for f in files:
         z = np.load(f)
@@ -60,7 +66,7 @@ def collect(run_dir):
     return recs
 
 
-def build(run_dir, out_path, ascent=ASCENT_V8):
+def build(run_dir, out_path, ascent=None):
     recs = collect(run_dir)
     if not recs:
         raise SystemExit(f"no runs in {run_dir}")
@@ -72,6 +78,9 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
     rows = {k: [] for k in ("day", "t_start", "t_end", "chi2n", "n_obs", "T", "P", "RH", "bsca532_meas",
                             "flight_index", "window_index", "level_source", "bc_source")}
     has_info = all("sigma_prior" in z.files for _, z in recs)
+    hums = {day: Path(run_dir) / f"hum_seac4rs_{day}.npz" for day, _ in recs}
+    has_hum = all(f.exists() for f in hums.values())
+    hstack = {}
     stack = {}
 
     def add(key, val):
@@ -101,6 +110,13 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
         rows["level_source"] += list(z["level_source"]) if "level_source" in z.files else ["none"] * n
         rows["bc_source"] += list(z["bc_source"]) if "bc_source" in z.files else ["off"] * n
         add("bc_frac", z["bc_frac"] if "bc_frac" in z.files else np.full(n, np.nan))
+        if has_hum:
+            h = np.load(hums[day], allow_pickle=True)
+            if not np.array_equal(h["t_start"], z["t_start"]):
+                raise SystemExit(f"{hums[day]} does not match the retrieval file: rerun polneph.humidify")
+            for k in h.files:
+                if k not in ("t_start", "channels", "dry_rh", "wet_rh"):
+                    hstack.setdefault(k, []).append(h[k])
         if has_info:
             add("dfs", z["dfs"])
         for c, _ in CH:
@@ -144,16 +160,20 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     with netCDF4.Dataset(out_path, "w") as ds:
         ds.Conventions = "CF-1.8"
-        ds.title = "PI-Neph polar nephelometer + PSAP retrievals per instrument cycle, SEAC4RS 2013 (draft)"
+        ds.title = "POLARA: PI-Neph polar nephelometer + PSAP retrievals per instrument cycle, SEAC4RS 2013"
         ds.institution = "NASA GSFC"
         ds.source = ("UMBC PI-Neph2 R1 archive (P11, -P12/P11, SCAT), LARGE PSAP (Virkkula 2010), "
-                     "single-scattering retrieval with GRASP V5 kernels (polneph)")
+                     "single-scattering retrieval with GRASP V5 kernels (POLARA, package polneph)")
         ds.history = f"{dt.datetime.now(dt.timezone.utc).isoformat()}: created by polneph.export from {run_dir}"
         ds.product_version = VERSION
-        ds.comment = ("Draft. One record per PI-Neph G-R-B cycle (44-47 s). Mapped to ASCENT-ACP 60 s windows by the "
-                      "cycle midpoint. Extensive quantities at the PI-Neph STP (273.15 K, 1000 hPa). See "
-                      "polneph/PLAN.md and ERROR_MODEL.md.")
-        ds.ascent_reference = str(ascent)
+        ds.comment = ("One record per PI-Neph G-R-B cycle (44-47 s). Un-suffixed variables are the retrieved state "
+                      "at the chamber RH (variable RH). Extensive quantities (b_sca, b_abs, V_fine, V_coarse, dVdlnr, "
+                      "bsca532_meas and their absolute uncertainties) are at the PI-Neph STP (273.15 K, 1000 hPa). "
+                      "T, P, RH are PI-Neph chamber values, not aircraft values. See polneph/PLAN.md and "
+                      "ERROR_MODEL.md.")
+        ds.quality_flag_threshold = CHI2N_MAX
+        if lk is not None:
+            ds.ascent_reference = str(ascent)
         if has_info:
             ds.prior_dominated_threshold = INFO_MIN
             ds.comment += (" <name>_info is the share of a product that comes from the data (1 - posterior/prior "
@@ -179,6 +199,7 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
             if also is not None:
                 bad = bad | also
             fl[:] = bad.astype("i1")
+            fl.units = "1"
             fl.long_name = f"1 where {name} is prior-dominated (see global attribute comment)"
             return inf
         ds.createDimension("cycle", N)
@@ -187,6 +208,7 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
         v = ds.createVariable("wavelength", "f4", ("wavelength",))
         v[:] = [w for _, w in CH]
         v.units = "nm"
+        v.long_name = "PI-Neph laser wavelength"
         if nodes is not None:
             v = ds.createVariable("radius", "f4", ("size_bin",))
             v[:] = nodes
@@ -207,14 +229,21 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
             vv.units, vv.long_name = units, ln
         for k, ln in (("flight_index", "ASCENT-ACP flight index (-1: no match)"),
                       ("window_index", "ASCENT-ACP 60 s window_index at the cycle midpoint (-1: none)")):
+            if lk is None:
+                continue
             vv = ds.createVariable(k, "i4", ("cycle",))
             vv[:] = np.asarray(rows[k], int)
-            vv.long_name = ln
+            vv.units, vv.long_name = "1", ln
+        vv = ds.createVariable("quality_flag", "i1", ("cycle",))
+        vv[:] = (~(np.asarray(rows["chi2n"], float) <= CHI2N_MAX)).astype("i1")
+        vv.units = "1"
+        vv.long_name = f"1 where the fit is poor (chi2n > {CHI2N_MAX:g}); the cycle is kept in the file"
         sv = ds.createVariable("level_source", str, ("cycle",))
         sv[:] = np.array(rows["level_source"], dtype=object)
         sv.long_name = "source of the 473/671 spectral level factors (crd, campaign_median, none)"
         grp = ds.createVariable("calibration_group", str, ("cycle",))
         grp[:] = np.array([calib.SEAC4RS_FLIGHT_GROUP.get(d, "") for d in rows["day"]], dtype=object)
+        grp.long_name = "PI-Neph calibration and mechanical period of the flight (M1-M4, ERROR_MODEL.md Sect. 1a)"
 
         mi_ak = np.stack([cat[f"lnmi_{c}_ak"] for c, _ in CH], 1) if has_info else None
 
@@ -279,6 +308,10 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
                     if f"{q}_{g}_{suf}" in cat:
                         u = ds.createVariable(f"{q}_{g}_unc{lab}", "f4", ("cycle",))
                         u[:] = cat[f"{q}_{g}_{suf}"]
+                        u.units = unit
+                        u.long_name = (f"1-sigma uncertainty of {ln}: "
+                                       + {"": "total", "_random": "random (per-cycle) part",
+                                          "_systematic": "systematic part"}[lab])
                 if has_info:
                     write_info(f"{q}_{g}", ("cycle",), cat[f"{q}_{g}_sig"], cat[f"{q}_{g}_sigp"])
         if area is not None:
@@ -288,17 +321,63 @@ def build(run_dir, out_path, ascent=ASCENT_V8):
             vv.long_name = "volume size distribution dV/dln r at the basis nodes"
             u = ds.createVariable("dVdlnr_unc_ln", "f4", ("cycle", "size_bin"))
             u[:] = cat["lnV_sig"]
+            u.units = "1"
             u.long_name = "1-sigma uncertainty of ln(dV/dln r) (total)"
             if has_info:
                 write_info("dVdlnr", ("cycle", "size_bin"), cat["lnV_sig"], cat["lnV_sigp"])
+        if has_hum:
+            _write_humidified(ds, {k: np.concatenate(v) for k, v in hstack.items()})
     return N
+
+
+def _write_humidified(ds, h):
+    """kappa and the dry / wet / ambient states of polneph.humidify (ERROR_MODEL.md Sect. 6.1g)."""
+    ds.comment += (" Humidified states: one kappa per cycle from the LARGE f(RH) product (TSI 550 nm, 20 to 80% RH), "
+                   "fitted with the retrieved chamber-RH state behind the nephelometer size cut; growth applied to the "
+                   "spherical volume fraction only; refractive index by volume mixing with water; b_abs is assumed "
+                   "unchanged by water uptake and is the same in every state. <name>_dry is at 20% RH, <name>_wet at "
+                   "80% RH, <name>_ambient at ambient_rh (fill where there is no valid ambient RH or no f(RH)). "
+                   "The <name>_prior_dominated flags of the chamber state apply to the humidified states too.")
+    ds.dry_rh, ds.wet_rh = 20.0, 80.0
+
+    def var(name, data, dims, units, ln, dtype="f4"):
+        v = ds.createVariable(name, dtype, dims, **({"fill_value": np.float32(np.nan)} if dtype == "f4" else {}))
+        v[:] = data
+        v.units, v.long_name = units, ln
+    c, cw = ("cycle",), ("cycle", "wavelength")
+    var("kappa", h["kappa"], c, "1", "hygroscopicity parameter kappa from the LARGE f(RH) at 550 nm (20 to 80% RH) and "
+        "the retrieved state behind the nephelometer size cut (1.0 um aerodynamic)")
+    var("kappa_unc", h["sig_kappa"], c, "1", "1-sigma uncertainty of kappa (f(RH) measurement and chamber RH)")
+    var("kappa_nocut", h["kappa_nocut"], c, "1", "kappa fitted without the nephelometer size cut (sensitivity)")
+    sv = ds.createVariable("kappa_source", str, c)
+    sv[:] = np.array([str(s) for s in h["kappa_source"]], dtype=object)
+    sv.long_name = ("frh: fitted to f(RH); frh_low / frh_high: f(RH) outside the model range, kappa at the bound "
+                    "(-0.10 or 1.5); default: no valid f(RH) in the cycle, median fitted kappa of the flight (campaign "
+                    "value 0.10 if the flight has fewer than 10 fitted cycles) with its spread as uncertainty; "
+                    "none: humidified states are fill")
+    var("frh550_meas", h["f_meas"], c, "1", "LARGE fRH550_RH20to80 averaged over the air in the chamber during the cycle")
+    var("frh550_meas_unc", h["sig_f_meas"], c, "1", "1-sigma uncertainty assumed for frh550_meas (5% and its scatter)")
+    var("ambient_rh", h["rh_ambient"], c, "%", "ambient relative humidity over liquid water (DC-8 housekeeping, values "
+        "in (0, 96] only) averaged over the air in the chamber during the cycle")
+    var("rh_water_flag", h["water_flag"], c, "1", "1 where the chamber-to-dry correction of b_sca or mr at 532 nm exceeds "
+        "the retrieval uncertainty (-1: no humidified state)", dtype="i1")
+    for s, where in STATES:
+        var(f"growth_factor_{s}", h[f"gf_{s}"], c, "1", f"radius ratio of the spherical particles {where} to the chamber state")
+        for q, units, ln in (("b_sca", "Mm-1", "scattering coefficient"), ("ssa", "1", "single-scattering albedo"),
+                             ("mr", "1", "real refractive index of the hygroscopic (spherical) particles")):
+            var(f"{q}_{s}", h[f"{q}_{s}"], cw, units, f"{ln} {where}")
+            var(f"{q}_{s}_unc", h[f"sig_{q}_{s}"], cw, units, f"1-sigma uncertainty of {ln} {where}: retrieval, "
+                "kappa and chamber RH")
+        for g in ("fine", "coarse"):
+            var(f"V_{g}_{s}", h[f"V_{g}_{s}"], c, "um3 cm-3", f"{g}-mode volume concentration {where} (modes by chamber-state size)")
+            var(f"V_{g}_{s}_unc", h[f"sig_V_{g}_{s}"], c, "um3 cm-3", f"1-sigma uncertainty of the {g}-mode volume {where}")
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run_dir")
     ap.add_argument("out")
-    ap.add_argument("--ascent", default=str(ASCENT_V8))
+    ap.add_argument("--ascent", default=None, help="ASCENT nc for flight_index / window_index (default: none)")
     a = ap.parse_args()
     n = build(a.run_dir, a.out, a.ascent)
     print(f"wrote {a.out}: {n} cycles")

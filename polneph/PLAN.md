@@ -1,6 +1,8 @@
-# Polar nephelometer retrieval: design plan
+# POLARA (POLar nephelometer Aerosol Retrieval Algorithm): design plan
 
-*Started 2026-12-09 on branch `polneph-retrieval` (worktree `../ASCENT-ACP-polneph`). Status 2026-12-11: SEAC4RS runs end to end (reference run v8, Sect. 11 M3); Sects. 1-10 are the original design, and Sect. 11 records what was built and found.*
+*Name chosen by Reed 2026-12-11. The package and branch keep the working name `polneph`.*
+
+*Started 2026-12-09 on branch `polneph-retrieval` (worktree `../ASCENT-ACP-polneph`). Status 2026-12-12: SEAC4RS runs end to end (reference run v9, Sect. 11 M3; product file `output/POLARA_SEAC4RS_2013_cycles_v9.nc` for ASCENT-ACP V9); Sects. 1-10 are the original design, and Sect. 11 records what was built and found.*
 
 ## 1. Goal and scope
 
@@ -210,9 +212,19 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     | v4 | 1.36 (2.48) | 1.553 | 0.0057 | 0.967 | 0.83 | **+0.05** / +0.17 / −0.10 | +0.025 (**0.52**), **0.25** |
     | v5 | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
 
-    | v8 (current) | 1.13 (1.94) | 1.528 | 0.0059 | 0.965 | 1.00 (not reported) | +0.11 / +0.16 / −0.26 | +0.004 (**0.59**), 0.13 |
+    | v9 (current; 2525 cycles, chamber RH < 60%) | 1.21 (2.48) | 1.507 (dry state 1.516) | 0.0052 | 0.969 | 1.00 (not reported) | +0.13 / +0.20 / −0.11 | −0.002 (0.52), 0.22 |
+    | v9 on the v8 cycles (RH < 40%) | 1.12 (1.92) | 1.516 | 0.0064 | 0.963 | 1.00 | +0.25 / +0.22 / −0.18 | −0.006 (0.57), 0.11 |
+    | v8 | 1.13 (1.94) | 1.528 | 0.0059 | 0.965 | 1.00 (not reported) | +0.11 / +0.16 / −0.26 | +0.004 (**0.59**), 0.13 |
     | v7 | 1.13 (1.94) | 1.532 | 0.0060 | 0.964 | 1.00 | +0.15 / +0.16 / −0.33 | +0.008 (**0.59**), 0.14 |
     | v6 | **1.13 (1.95)** | 1.549 | 0.0058 | 0.965 | 0.84 | +0.11 / +0.22 / −0.15 | +0.025 (**0.56**), 0.25 |
+
+    v9 (2026-12-12, for ASCENT-ACP V9; coordinated with the session that owns `main`): three changes from v8.
+    - **b(θ) is no longer subtracted** (ERROR_MODEL 6.1f). Hold-out tests: the group residual patterns are safe (left out by flight, mr moves by 0.0006), but the residual-fitted back-beam offset is not confirmed by a retrieval-free estimate from low-loading rows and the fit does not need it (χ²/n 1.12 without, 1.13 with). It is carried as variance. On the v8 cycles mr(532) falls by 0.010 (M4 flights 0.019), SSA by 0.001, σ(mr) rises from 0.0230 to 0.0237. `POLNEPH_ADDITIVE=1` restores v8.
+    - **Chamber RH cap 60%** (`POLNEPH_RH_MAX`; 40% until v8): 2567 cycles instead of 1589. The retrieved state is the chamber-RH state.
+    - **Humidified states** (`humidify.py`, ERROR_MODEL 6.1g): κ per cycle from the LARGE f(RH), then dry (20% RH), wet (80%) and ambient b_sca, SSA, mr and volumes with uncertainties. κ p10 / p50 / p90 = −0.001 / 0.124 / 0.193; the nephelometer size-cut assumption changes it by 0.002. The dry-state mr is constant across chamber RH from 20 to 60% (1.513 / 1.505 / 1.510) while the chamber-state mr falls (1.507 / 1.493 / 1.489).
+    - Product: `python -m polneph.humidify output/run_v9 --workers 7`, then `python -m polneph.export output/run_v9 output/POLARA_SEAC4RS_2013_cycles_v9.nc` (`polara-0.3`). New: `quality_flag` (χ²/n > 5; 97 cycles), `rh_water_flag` (545), `kappa*`, `<name>_dry|_wet|_ambient`, units and long_name on every variable. The ASCENT window mapping and the conversion to the ambient basis are done by the ASCENT exporter on `main`, not here; export no longer reads an ASCENT file unless `--ascent` is given.
+    - Fit quality of the cycles above 40% RH and the limits of the humidification checks: ERROR_MODEL 6.1g. The run is identical to the b-off hold-out run on the 1566 shared cycles.
+    - 33 tests.
 
     v8 (2026-12-11): v7 plus the SP2-scaled coated-BC forward-model error term (`coatedbc.py`, ERROR_MODEL 6.1d; mean amplitude 0.5 ± 0.5) and the information diagnostics (`retrieve.information`, ERROR_MODEL 6.1e). Same 1566 cycles as v7.
     - Coated-BC term: BC volume fraction of the fine mode p10 / p50 / p90 = 0.4 / 0.7 / 1.1% (max 2.7%; 4 cycles without SP2 use the 0.9% default). mr(532) moves by −0.003 (p10-p90 −0.006 to −0.001); σ(mr) 0.0228 → 0.0230; SSA, mi and χ²/n unchanged. The mr-loading correlation falls from +0.15 to +0.11.
@@ -236,7 +248,7 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     v5 was the reference before v6: patterns rebuilt from v4 residuals (the v3-based set is kept as `data/patterns/seac4rs_from_v3.npz`). Draft product: `output/POLNEPH_SEAC4RS_2013_cycles_draft_v5.nc` (`python -m polneph.export output/run_v5 <out.nc>`).
 
     The b correction removes most of the campaign-wide mr-loading correlation and improves the time correlation with GRASP.
-  - Next: ask Schwarz / Perring for the SEAC4RS SP2 mass distributions and coating (LEO) data, to replace the mixing-state bracket of ERROR_MODEL 6.1d; ASCENT integration (averaging cycles onto 60 s windows using `mr_level_ak`, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ; coated truths with noise in the synthetic closed loop (pull distributions).
+  - Next: a direct per-group additive offset from clean-air and low-loading data with its own uncertainty (ERROR_MODEL 6.1f), to replace the dropped b(θ); confirm with LARGE which inlet the f(RH) nephelometers used and the f(RH) and chamber-RH uncertainties (placeholders 5% and 3% RH); patterns and noise for the humid cycles; ask Schwarz / Perring for the SEAC4RS SP2 mass distributions and coating (LEO) data, to replace the mixing-state bracket of ERROR_MODEL 6.1d; ASCENT integration (averaging cycles onto 60 s windows using `mr_level_ak`, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ; coated truths with noise in the synthetic closed loop (pull distributions).
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
 - M6: DAQ-CA; then LiNeph/FIREX-AQ; alternative shape tables.

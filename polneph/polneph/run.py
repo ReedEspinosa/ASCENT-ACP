@@ -36,6 +36,15 @@ PRIOR_VERSION = os.environ.get("POLNEPH_PRIOR", "v2")
 PRIOR = PRIOR_V2 if PRIOR_VERSION == "v2" else PRIOR_V1
 SHAPE = "linear" if PRIOR_VERSION == "v2" else "logit"
 USE_PATTERNS = os.environ.get("POLNEPH_PATTERNS", "1") == "1"
+# Hold-out switches (ERROR_MODEL 6.1f). POLNEPH_PATTERN_TAG names the pattern file; "{day}" in it is
+# replaced by the flight, e.g. "loo_{day}" for the leave-one-flight-out sets of scripts/holdout_patterns.py.
+# POLNEPH_ADDITIVE=1 subtracts the residual-fitted b(theta) of additive.py from the back beam (v4-v8).
+# The default leaves the data alone and carries the additive offset as variance (ERROR_MODEL 6.1f).
+PATTERN_TAG = os.environ.get("POLNEPH_PATTERN_TAG", "seac4rs")
+USE_ADDITIVE = os.environ.get("POLNEPH_ADDITIVE", "0") == "1"     # off since v9 (variance only)
+# Chamber-RH screen [%]. 40 until v8; v9 retrieves the chamber-RH state up to 60 and derives the dry
+# state afterwards (humidify.py).
+RH_MAX = float(os.environ.get("POLNEPH_RH_MAX", "60"))
 USE_POLARIZED = os.environ.get("POLNEPH_POLARIZED", "0") == "1"   # polarized additive offset c (additive.py)
 # Coated-BC forward-model error (coatedbc.py), scaled by the SP2 BC volume of the cycle.
 # POLNEPH_COATED=0 switches it off; POLNEPH_COATED_MEAN sets the mean amplitude a0 (0: variance only).
@@ -75,12 +84,12 @@ def _init(day):
     group = calib.SEAC4RS_FLIGHT_GROUP[day]
     cals = {"b473": calib.load(group, 473), "g532": calib.load(group, 532), "r671": calib.load(group, 671)}
     nm = noise.load(fm) if (noise.CACHE / "seac4rs.npz").exists() else None
-    pats = patterns.load(group) if USE_PATTERNS else None
+    pats = patterns.load(group, tag=PATTERN_TAG.format(day=day)) if USE_PATTERNS else None
     import dataclasses
     analytic = dict(errors.ANALYTIC_SEAC4RS)
     if os.environ.get("POLNEPH_STRAYPOL", "1") == "0":
         analytic = {k: dataclasses.replace(v, stray_pol_X=0.0) for k, v in analytic.items()}
-    for c in fm.instrument.phase:
+    for c in fm.instrument.phase if USE_ADDITIVE else ():
         _, sig = additive.correction(day, c.name, c.angles_deg)
         if sig is not None:
             analytic[c.name] = dataclasses.replace(analytic[c.name], stray_env=sig)
@@ -128,7 +137,7 @@ def retrieve_cycle(cyc):
                x=res.x, sigma=res.sigma, resid=np.where(cyc.mask, cyc.y - shift - yf, np.nan), yfit=yf,
                sigma_rand=np.sqrt(np.maximum(np.diag(parts["rand"]), 0)),
                sigma_sys=np.sqrt(np.maximum(np.diag(parts["sys"]), 0)),
-               level_source=cyc.metrics.get("level_source", "none"),
+               level_source=cyc.metrics.get("level_source", "none"), lag=cyc.metrics.get("lag", np.nan),
                sigma_prior=info["sigma_prior"], ak_diag=info["ak_diag"], mr_level_ak=info["mr_level_ak"],
                dfs=info["dfs"], bc_vol=cyc.metrics.get("bc_vol", np.nan), bc_frac=cinfo["bc_frac"],
                bc_source=cinfo["bc_source"])
@@ -143,7 +152,8 @@ def retrieve_cycle(cyc):
 
 def run_day(day, max_cycles=None, workers=1, all_cycles=False):
     _init(day)
-    cycles = sampling.build_cycles(day, _STATE["fm"], apply_polarized=USE_POLARIZED)
+    cycles = sampling.build_cycles(day, _STATE["fm"], screens=sampling.Screens(rh_max=RH_MAX),
+                                   apply_additive=USE_ADDITIVE, apply_polarized=USE_POLARIZED)
     todo = [c for c in cycles if all_cycles or c.passed]
     if max_cycles:
         todo = todo[:max_cycles]

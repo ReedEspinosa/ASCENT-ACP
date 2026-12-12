@@ -380,6 +380,76 @@ Code: `polneph/coatedbc.py`, entering through `retrieve.solve_two_pass(model_err
 - **mr level:** the response to a uniform change of the true mr is 0.72-0.86 on 0827. The level prior (1.51 ± 0.05) therefore pulls a cycle 14-28% of the way toward 1.51, and averaging cycles does not remove that pull; `mr_level_ak` is stored to undo or weight it.
 - **Size distribution:** the bins from 0.086 to about 1 µm are data-determined (0.8-0.99); the 0.05 µm bin (0.25-0.33) and the bins above about 1.7 µm (< 0.4) are prior-dominated and flagged.
 
+### 6.1f Are the residual-derived terms circular? (2026-12-11; hold-out tests)
+
+Three parts of the error model were derived from the residuals of earlier fits of the same data: the group residual patterns (covariance columns), the per-flight additive offset b(θ) (subtracted from the back beam, v4-v8), and the magnitudes of some variance terms. The per-cycle noise (successive-cycle differences) and the CRD level factors use data only and are not affected.
+
+Scripts: `scripts/holdout_patterns.py`, `scripts/holdout_compare.py`, `scripts/b_direct_lowloading.py`. Runs: `output/hold_loo`, `hold_boff`, `hold_boff_loo`, `hold_none` (all the v8 configuration except as stated; same 1566 cycles as v8).
+
+| Run | χ²/n | mr(532) − v8, median (p10 / p90) | SSA − v8 | σ(mr) | ρ(mr, loading) pooled / within flights |
+|---|---|---|---|---|---|
+| v8 (patterns in sample, b subtracted) | 1.13 | 0 | 0 | 0.0230 | +0.11 / −0.11 |
+| patterns left out by flight | 1.17 | +0.0006 (−0.002 / +0.004) | +0.0001 | 0.0230 | +0.11 / −0.14 |
+| b not subtracted | 1.12 | −0.010 (−0.021 / 0.000) | −0.0008 | 0.0237 | +0.25 / +0.03 |
+| b not subtracted, patterns left out | 1.14 | −0.010 (−0.022 / 0.000) | −0.0009 | 0.0237 | +0.24 / +0.01 |
+| no patterns, b not subtracted | 1.16 | −0.008 (−0.021 / +0.002) | −0.0007 | 0.0237 | +0.22 / −0.01 |
+
+- **Patterns: not a circularity problem.**
+  - With each flight's pattern rebuilt from the other flights of its group, mr moves by 0.0006 (rms 0.003) and χ²/n rises by 0.04. The rise is in M2 and M4 (1.14 → 1.23 and 1.18 → 1.28), which are one flight each for this purpose (0823; 0916 holds 188 of the 197 M4 cycles) and so get no pattern at all when held out.
+  - The patterns follow the calibration, not the aerosol: M1 and M2 share the red and green Rayleigh and polarization calibrations but no flights, and their green patterns correlate at +0.86 (ln F11) and +0.80 (DoLP), red ln F11 at +0.69. Pairs with different calibrations are mostly between −0.5 and +0.5.
+  - They stay, as covariance columns only.
+- **b(θ): not confirmed, no longer subtracted (v9).**
+  - Fit quality does not need it: χ²/n is 1.12 without the subtraction against 1.13 with it. It is the only residual-derived term that moves the products: mr(532) −0.010 without it (M4 −0.019), ln mi +0.03, SSA −0.001.
+  - Retrieval-free estimate (`b_direct_lowloading.py`): at low loading the archived X11 is a(θ)·L + b(θ), with L a loading proxy without an offset (chamber-filtered TSI 550, or the PI-Neph's own 10-30° signal). Rows with TSI 8-30 Mm⁻¹; below about 8 the archive only keeps rows whose own PI-Neph scattering exceeds 5 Mm⁻¹, a selected sample that reads high. Mean over 100-160°, median over flights, in Mm⁻¹:
+
+    | Group | 473: TSI proxy / own forward / table | 532: TSI / forward / table | 671: TSI / forward / table |
+    |---|---|---|---|
+    | M1 | +1.7 / +2.9 / −1.9 | +1.3 / +1.9 / −1.7 | −0.6 / +0.8 / −1.7 |
+    | M3 | +9.5 / +13 / −3.8 (0830 and 0902 only) | −1.0 / −0.3 / −2.1 | −2.5 / −0.7 / −1.4 |
+    | M4 | −1.0 / −0.7 / −1.1 | −1.1 / −0.5 / −1.5 | +1.4 / +2.3 / −1.4 |
+
+  - The table subtracts a negative offset everywhere. The direct estimate agrees in sign for green in M3 and M4 and for blue in M4 (where the Part B clean-air reading of −5.7 / −1.7 / −0.2 Mm⁻¹ also applies), and has the opposite sign in M1 at 473 and 532 nm and for blue on 0830 and 0902. Adding the TSI Ångström exponent as a size control (slope a + a′·AE) does not change this (M1: +2.5 / +2.1 at 473 / 532).
+  - The direct estimate has its own limit: the two proxies differ by 1-3 Mm⁻¹, because the phase function is not constant over the low-loading rows. It is good to about ±1.5 Mm⁻¹, enough to say that the table is not an instrument offset in M1, not enough to replace it.
+  - Across flights the table and the direct estimates are uncorrelated at 532 and 671 nm (r between −0.3 and +0.3) and anticorrelated at 473 nm (−0.8 to −0.9, 6 flights).
+  - Reading: the residual-fitted b mixes a real offset (M4, part of M3) with loading-correlated aerosol or model error. Subtracting it breaks the rule that fitted patterns are never subtracted from data, and its support is partial. Since v9 the data are left alone and the offset is carried as variance (`stray_X` 3.0 / 2.0 / 0.7 Mm⁻¹, AR1 in angle); `POLNEPH_ADDITIVE=1` restores the v8 behaviour.
+  - Cost: the pooled mr-loading correlation returns to +0.25 (the within-flight one goes to +0.03, closer to zero than with b), and the M4 flights may read low in mr by up to 0.02 if the offset there is real. A direct, per-group offset from clean-air and low-loading data, with its own uncertainty, is the way to bring a correction back.
+
+### 6.1g Humidified states: dry, wet and ambient from the chamber-RH state (2026-12-11, for V9)
+
+Requested through the V9 session (Reed's decisions there: retrieve the chamber-RH state in every cycle; derive dry, wet and ambient from it with one kappa growth step; dry is 20% RH; kappa from the LARGE f(RH); growth for the spherical fraction only; absorption unchanged by water). Code: `polneph/humidify.py`, a post-processing step on the per-flight retrieval files (`python -m polneph.humidify <run_dir>`), so the retrieval does not depend on it. Tests: `tests/test_humidify.py`.
+
+- **What is retrieved.** The PI-Neph chamber is not dry (RH up to 60% is now admitted; the screen was 40% until v8), so the retrieved size distribution and refractive index describe the aerosol with whatever water it holds at the chamber RH. That is the un-suffixed product.
+- **Growth model.** One kappa per cycle, no Kelvin term, metastable branch (no efflorescence): volume growth from RH = 0 is G = 1 + κ·a/(1 − a), a = RH/100, and the radius ratio between two states is g = [G(RH₂)/G(RH₁)]^(1/3).
+  - Only the spherical volume fraction takes up water. The non-spherical fraction of each size group (in practice coarse-mode dust) keeps its size and index.
+  - Particles keep their identity: every size bin moves by g and its volume grows by g³. Nothing is re-binned. A kernel at radius r·g and wavelength λ equals the kernel at radius r and wavelength λ/g, so the grown state is evaluated on the retrieval's own size basis; against a forward model rebuilt on the grown nodes the scattering agrees to better than 0.1%.
+  - Refractive index by volume mixing with water: m = m_w + (m_chamber − m_w)/g³ (Hale and Querry water index). The imaginary part is diluted the same way and is used only in the scattering calculation.
+  - **Assumption: absorption is unchanged by water uptake.** b_abs of every state is the retrieved one (the PSAP samples dry and the retrieval ties the chamber-state absorption to it), and SSA of a state is b_sca(state)/(b_sca(state) + b_abs).
+- **kappa.** The LARGE archive gives `fRH550_RH20to80` (TSI 550 nm scattering at 80% over 20% RH, from the fitted gamma), not the raw wet and dry scattering. The model ratio is the TSI scattering (7-170°, 550 nm, refractive index interpolated between the 532 and 671 nm channels) of the retrieved state grown from the chamber RH to 80% and to 20%, behind the nephelometer size cut, and κ is the root of model = measured (the objective of ISARA's `kappa_fit='ratio'`; no ISARA output is used).
+  - κ is allowed from −0.10 to 1.5. It is not truncated at zero, because truncation biases near-zero κ high; a negative κ represents scattering that falls on humidification (seen in smoke).
+  - f(RH) and the ambient RH are averaged over the air that is in the chamber during the cycle: the cycle span in LARGE time, extended back by the chamber exchange time (30 s).
+  - **Assumption: the f(RH) nephelometers sit behind the submicron cut** (1.0 µm aerodynamic D50, gsd 1.15, density 1.77 g cm⁻³, as ISARA V9 models it). The LARGE header does not say which inlet the f(RH) pair used. `kappa_nocut` is the fit without the cut.
+  - **Assumption: σ(f)/f = 5%**, plus the scatter of f within the cycle. Chamber RH σ = 3% RH. Both are placeholders until the instrument values are confirmed.
+- **States.** dry = 20% RH (the f(RH) reference, not RH = 0), wet = 80% RH, ambient = the DC-8 housekeeping `Relative_Humidity_H2O` (over liquid water; 1 Hz values outside (0, 96] are dropped, never capped; fill when none is valid). For each state: b_sca and SSA at the three wavelengths, the real index of the hygroscopic particles, fine and coarse volume (modes defined by chamber-state size), and the growth factor.
+- **Uncertainty of a state** = the retrieval uncertainty carried through the transformation (same relative uncertainty for b_sca and volume, SSA through b_abs/b_sca, mr divided by g³), plus in quadrature the effect of σ(f) through κ and of the chamber-RH uncertainty (directly and through κ). The state covariance of the retrieval is not propagated through the κ fit; its effect on κ is second order next to σ(f).
+- **Flags.** `rh_water_flag` = 1 where the chamber-to-dry change of b_sca(532) or mr(532) exceeds the retrieval σ. `kappa_source`: `frh`, `frh_low` / `frh_high` (measured f outside the model range, κ at the bound), `none` (no valid f(RH); humidified states are fill).
+- **Results on SEAC4RS (run v9, `scripts/humidify_checks.py`, `output/humidify_checks_v9.txt`).**
+  - 2567 cycles are retrieved with the chamber RH cap at 60% (1589 below 40%, as in v8, plus 978 between 40 and 60%); 97 carry `quality_flag` (χ²/n > 5; 42 of them are flight 0808).
+  - κ from f(RH) in 2490 cycles (plus one at the lower bound); 76 cycles without f(RH) use the flight median with its spread (`kappa_source = default`). κ p10 / p50 / p90 = −0.001 / 0.124 / 0.193, σ(κ) 0.025. The smoke flights (0816, 0819, 0826, 0827) have κ of 0.00-0.02 (f(RH) 0.99-1.05); the others 0.12-0.19.
+  - **The size-cut assumption barely matters:** κ minus `kappa_nocut` is −0.002 (p10-p90 −0.007 to 0.000).
+  - Size of the water correction (dry over chamber state, 532 nm, good cycles):
+
+    | Chamber RH | cycles | b_sca dry / chamber (p10) | mr dry − chamber (p90) | σ(mr) chamber → dry | `rh_water_flag` |
+    |---|---|---|---|---|---|
+    | < 40% | 1558 | 0.991 (0.960) | +0.002 (+0.009) | 0.0237 → 0.0241 | 0% |
+    | 40-50% | 605 | 0.947 (0.924) | +0.012 (+0.018) | 0.0227 → 0.0247 | 35% |
+    | 50-60% | 307 | 0.905 (0.858) | +0.020 (+0.036) | 0.0261 → 0.0301 | 94% |
+
+  - **Consistency of the dry state across chamber RH:** the chamber-state mr(532) falls with chamber RH (1.507 at 20-40%, 1.493 at 40-50%, 1.489 at 50-60%), while the dry-state mr does not (1.513, 1.505, 1.510). The cycles below 20% are the smoke flights (1.541) and are a different aerosol.
+  - **Pipeline check against LARGE:** ambient over dry scattering, POLARA (532 nm) over the LARGE ambient product (550 nm, same gamma): median 0.974 (p10-p90 0.949-1.039), rank correlation 1.00; 0.972 for ambient RH above 60%. The two use the same f(RH), so this checks the ambient RH handling and the growth step, not κ itself.
+  - **Trend tests are confounded.** The ratio of PI-Neph scattering to the LARGE dry TSI scattering rises with chamber RH by 9% per 10% RH within flights, and the water correction removes only a fifth of that (a third for κ > 0.1). Humid cycles are also the low-altitude, moderate-loading cycles, where the PI-Neph / TSI ratio is higher for other reasons (Sect. 1a), so this neither confirms nor refutes the correction.
+  - **Fit quality of the newly admitted cycles.** χ²/n depends mainly on loading (2.0-2.6 for b_sca(532) of 20-40 Mm⁻¹ in every RH class). At fixed loading the 50-60% class is slightly worse than 20-40% and like the dry class: 1.43 against 1.00 and 1.39 at 40-80 Mm⁻¹; 1.11 against 0.90 and 1.18 above 80 Mm⁻¹. By group, M1 and M4 degrade most above 40% (1.74-1.92 and 1.50-2.23); their patterns come from drier cycles. 10% of the cycles above 50% RH fail the quality flag, against 2% overall.
+- **Not covered:** size-dependent κ (one value for fine and coarse), the Kelvin effect (matters below about 0.05 µm), hysteresis, water on non-spherical particles, any change of absorption with water (lensing), and the mr level prior (1.51 ± 0.05), which was set for dry aerosol and so pulls humid cycles slightly high.
+
 ### 6.2 Calibrating the magnitudes from the archive
 
 1. **Successive-cycle differences** in stable periods give A2, A3, A4, D and B (the B terms from lag-dependent differences, which also give τ_d).

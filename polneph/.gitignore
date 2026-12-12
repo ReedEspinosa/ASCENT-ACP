@@ -1,3 +1,4 @@
 __pycache__/
 output/
 data/coated/
+data/patterns/loo_*.npz
