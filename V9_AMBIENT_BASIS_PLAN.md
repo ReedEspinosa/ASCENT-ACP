@@ -418,10 +418,22 @@ differs):
 - SSA agrees to 0.008 and absorption carries the same 6% as POLARA has
   against the window-mean PSAP. Both retrievals fit that PSAP, so this is
   not an independent test of absorption.
-- Kappa. POLARA is higher by 0.022 (about a fifth), tightly correlated
-  because both use the LARGE f(RH). The difference is zero below 12% chamber
-  RH and 0.03 above 35%. Chamber RH follows the ambient humidity, so this
-  does not show which of the two carries it.
+- Kappa. POLARA is higher by a constant factor: POLARA kappa = 1.26 x ISARA
+  kappa - 0.002 (Theil-Sen, 2078 pairs; UHSAS variant 1.25), tightly
+  correlated because both use the LARGE f(RH). The ratio is 1.25-1.27 in
+  every chamber-RH class from 12 to 60%. The difference in absolute terms
+  grows with chamber RH only because kappa itself rises with humidity
+  (rank correlation of ISARA kappa with chamber RH 0.69). The POLARA session
+  traced about 1.10 of the factor to ISARA's dry reference: `Retr_kappa`
+  grows the PSD from 0% RH and divides by the dry model, while the target is
+  the 20 to 80% f(RH), so ISARA kappa reads about 10% low as a kappa
+  referenced to 0% RH (checked here in `ISARA.py`: gf^3 = 1 + kappa
+  RH/(100 - RH) on the measured PSD, ratio against the model at gf = 1).
+  It attributes another 1.05 to POLARA's larger fine radius and leaves 1.06
+  unexplained; those two numbers are its refits of 425 cycles and were not
+  repeated here. Logged as issue 15 in ISARA_code
+  `reedAndClaudesNotes/CODE_REVIEW_ISSUES.md`; a change to ISARA is not
+  made.
 - Real RI. No correlation. ISARA stays within 1.516-1.522 (its RRI is
   bounded by the search grid and close to its prior), while POLARA spans
   1.47-1.57.

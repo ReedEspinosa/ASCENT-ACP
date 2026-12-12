@@ -38,6 +38,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
+from scipy.stats import theilslopes  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nc_windows as nw  # noqa: E402
@@ -45,6 +46,7 @@ from plot_version_comparison import binned, density, finish, hists, page  # noqa
 
 C_I, C_P, C_M = nw.C_BLUE, nw.C_ORANGE, nw.C_AQUA      # ISARA, POLARA, measured / archived
 R_FINE = 0.5                                           # um, POLARA's fine / coarse split
+KAPPA_MIN = 0.03                                       # kappa ratios only above this ISARA kappa
 
 
 def polara_fine_moments(p):
@@ -352,7 +354,15 @@ def run(path, out, label=None):
         with np.errstate(invalid="ignore", divide="ignore"):
             r_iri = mi_g * dry3 / k532
             r_iri_raw = mi_g / k532
-        d_k = kap_ok - I("kappa")
+        # kappa as a ratio: the difference grows with kappa itself, and kappa
+        # rises with humidity, so a difference against chamber RH misleads
+        with np.errstate(invalid="ignore", divide="ignore"):
+            r_k = np.where(I("kappa") > KAPPA_MIN, kap_ok / I("kappa"), np.nan)
+        okk = np.isfinite(kap_ok) & np.isfinite(I("kappa"))
+        slope, icpt = theilslopes(kap_ok[okk], I("kappa")[okk])[:2]
+        q = nw.qstats(r_k)
+        S["kappa_ratio"] = {"p10": q[0], "p50": q[1], "p90": q[2], "n": q[3], "theil_sen_slope": float(slope),
+                            "theil_sen_intercept": float(icpt)}
         xs = ((p["relative_humidity_chamber"][c], "PI-Neph chamber RH (%)", False, "Against chamber RH"),
               (load, "measured dry scattering, 550 nm (Mm$^{-1}$)", True, "Against loading"),
               (cf, "ISARA coarse share of scattering", True, "Against coarse share"),
@@ -360,14 +370,17 @@ def run(path, out, label=None):
         for j, (x, xl, lg, title) in enumerate(xs):
             binned(ax[0, j], x, r_iri, xl, "imaginary RI 532 nm, POLARA / ISARA", log=lg, ref=1.0, color=C_P,
                    label="water removed")
-            binned(ax[1, j], x, d_k, xl, "kappa, POLARA minus ISARA", log=lg, ref=0.0, color=C_P)
+            binned(ax[1, j], x, r_k, xl, "kappa, POLARA / ISARA", log=lg, ref=1.0, color=C_P)
+            ax[1, j].set_ylim(0.9, 1.6)
             ax[0, j].set_title(title, loc="left")
         binned(ax[0, 0], xs[0][0], r_iri_raw, xs[0][1], "imaginary RI 532 nm, POLARA / ISARA", log=False, ref=None,
                color=C_M, label="as retrieved (chamber RH)")
         ax[0, 0].legend(fontsize=7.5, loc="upper right")
         finish(fig, pdf, out, "07_difference_vs_conditions",
                "Median and interquartile band in ten quantile bins of the x variable. The POLARA imaginary RI is "
-               "scaled to 20% RH by the water volume, except the second line of the first panel.")
+               "scaled to 20% RH by the water volume, except the second line of the first panel. Kappa ratio for "
+               f"ISARA kappa above {KAPPA_MIN}; over all pairs POLARA kappa = {slope:.2f} x ISARA kappa "
+               f"{icpt:+.3f} (Theil-Sen).")
 
         # ---- 08+ time series
         counts = sorted(((int((fnum == fn).sum()), int(fn)) for fn in flights), reverse=True)[:4]
@@ -428,6 +441,9 @@ def run(path, out, label=None):
           line("imaginary RI 532 nm, water removed, ratio", "iri_532", ".2f", ""),
           line("imaginary RI 473 nm, water removed, ratio", "iri_473", ".2f", ""),
           line("real RI (dry), difference", "rri", "+.3f", ""), line("kappa, difference", "kappa", "+.3f", ""),
+          f"| kappa, ratio (ISARA kappa above {KAPPA_MIN}); Theil-Sen slope {S['kappa_ratio']['theil_sen_slope']:.2f} | "
+          f"{S['kappa_ratio']['p50']:.2f} | {S['kappa_ratio']['p10']:.2f} to {S['kappa_ratio']['p90']:.2f} | | "
+          f"{S['kappa_ratio']['n']} |",
           line("dry SSA 532 nm, difference", "ssa_dry", "+.3f", ""),
           line("ambient SSA 532 nm, difference", "ssa_amb", "+.3f", ""),
           line("dry scattering 532 nm, ratio", "sca_dry", ".2f", ""), line("absorption 532 nm, ratio", "abs", ".2f", ""),
