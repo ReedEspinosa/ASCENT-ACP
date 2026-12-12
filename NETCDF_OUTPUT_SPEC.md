@@ -23,10 +23,12 @@ algorithm, mirrored under `/windowed_uncertainty/retrievals`:
   through V8, unchanged in name and dimension. Readers of V8 files change
   the group path only (`scripts/*` accept both layouts).
 - `/windowed/retrievals/polara`: POLARA, the polar-nephelometer phase-matrix
-  retrieval (`polneph/`, product polara-0.3), where a PI-Neph flew (SEAC4RS
+  retrieval (`polara/`, product polara-0.3), where a PI-Neph flew (SEAC4RS
   in V9; set with `polara.cycles_nc` in the config, written by
   `ASCENT_ACP/polara.py`). It is independent of ISARA: no sizer PSD and no
-  ISARA output is used.
+  ISARA output is used. The per-cycle file is built by the `polara` stage of
+  `ASCENT_ACP.run` when the config names a run (`polara.run_name`);
+  without one the file is used as it is.
 
 POLARA group as delivered (2026-12-12).
 
@@ -76,7 +78,7 @@ POLARA group as delivered (2026-12-12).
 - Names: a variable of the cycles file is `<base>[_<state>][_<kind>]`;
   bases that are the same quantity as an ISARA product take its name
   (table `BASE` in `ASCENT_ACP/polara.py`), every other variable keeps the
-  name `polneph.export` gave it, so new fields come through without a code
+  name `polara.export` gave it, so new fields come through without a code
   change. The global attributes of the cycles file are kept as `source_*`
   attributes of the group.
 - Use: screen with `quality_flag == 0`; treat values with
@@ -84,8 +86,8 @@ POLARA group as delivered (2026-12-12).
   absorption at 671 nm in 99% of cycles, since there is no 660 nm PSAP);
   cycles with `relative_humidity_chamber` < 40 are the set comparable to
   the earlier drafts (fit quality is somewhat worse in the 978 cycles
-  between 40 and 60%). Method and error model: `polneph/PLAN.md` Sect. 11,
-  `polneph/ERROR_MODEL.md` Sects. 6.1f and 6.1g.
+  between 40 and 60%). Method and error model: `polara/PLAN.md` Sect. 11,
+  `polara/ERROR_MODEL.md` Sects. 6.1f and 6.1g.
 
 - Root: `measurement_basis` ("ambient temperature and pressure"); the root
   `comment` states the conversion.

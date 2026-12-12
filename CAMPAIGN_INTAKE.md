@@ -89,7 +89,7 @@ full rerun.
 | K5 | residual spectral curvature after K1 | ACTIVATE 2021/22 | none (2-3 points beyond controls, channel not identifiable) | none | re-measure after rerun |
 | K6 | LAS mis-sizing 0.29-0.75 um (D3) | all LAS | none in the retrieval; PSD-shape caveat attribute on the exported PSD | proposed (attribute only) | with K8 |
 | K7 | UHSAS gain-stage drift (D4) | SEAC4RS | none (slope handles scattering; UHSAS and LAS products agree to 0.1-0.3%) | none | - |
-| K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` (Sect. 8 as built) | done; V9 run 2026-12-12 (`V9_AMBIENT_BASIS_PLAN.md` Sect. 8.4) | noise floors scaled, PI-Neph PSD STP at 1000 hPa; POLARA in the SEAC4RS files; intake script and K1/K3 checks on the V9 files still to run |
+| K8 | ambient basis everywhere + DACOM CO | all | `V9_AMBIENT_BASIS_PLAN.md` (Sect. 8 as built) | done; V9 run 2026-12-12 (`V9_AMBIENT_BASIS_PLAN.md` Sect. 8.4) | noise floors scaled, PI-Neph PSD STP at 1000 hPa; POLARA in the SEAC4RS files; intake script, K1/K3 checks and the comparison with V7 done 2026-12-12 (`V9_AMBIENT_BASIS_PLAN.md` Sect. 8.5) |
 | K9 | closure falls with pressure (D11) | all | none: tested (`k9_ccn_height.py`); 2013TX sizers lose number aloft like D11 (sizer/CCN +0.5 to +0.75), SEAC4RS do not (D11 there is not a number loss at CCN sizes); no general C(F) | none | per-window scale absorbs it |
 | K10 | in situ ext 0.67 of HSRL-2 when dry (D13) | DAQ 2013TX | none; K4 explains ~5 points of it | open | - |
 | K11 | UHSAS/LAS pressure dependence (D5), gamma vs kappa enhancement (D7) | SEAC4RS, 2014; 2013CA | none; documented | none | - |

@@ -316,5 +316,148 @@ Reading the table.
 - SEAC4RS carries POLARA under `/windowed/retrievals/polara` (2567 cycles,
   all on a flight and in a window; `NETCDF_OUTPUT_SPEC.md`).
 
-Not done: `scripts/compare_nc_versions.py` variable by variable,
-`scripts/campaign_intake.py` on the V9 files, and the diagnostic plots.
+The checks that were left open on the night of the run are in Sect. 8.5.
+
+### 8.5 Checks after the run (2026-12-12)
+
+Everything named here is in `processing_logs/v9_checks_20261212/` (not
+tracked; its `README.md` is the index). The plots are numbered PNG pages and
+one PDF per set under `plots/`.
+
+Intake script (`intake/intake_<config>_V9.md`; Tier 0-2 of
+`CAMPAIGN_INTAKE.md` Sect. 3 on the V9 bundles). Two to six of 19-22 checks
+are flagged per file. The flags were not compared one by one with
+`INSTRUMENT_DISCREPANCIES.md`. What bears on the open corrections:
+
+- K1 (ACTIVATE 2021/22, effective cut). The retrieved amplitude by tercile
+  of the coarse scattering share (check A2), high over low: 0.88 (2021) and
+  0.96 (2022), inside the 1.15 threshold; 2020 is 1.13. The 700 nm channel
+  is flagged on one flight of 2020 and of 2021 and on two of 2022 (A4).
+- K3 (anchored correction). The share of windows with a large fitted slope
+  (A6) is 88% for SEAC4RS (LAS primary), 62% for DISCOVER-AQ 2014 and 40%
+  for ACTIVATE 2022: the correction above the hinge does most of the work
+  there. The retrieved amplitude (A1) is 1.5-1.7 for DISCOVER-AQ and
+  SEAC4RS (LAS), 1.23 for KORUS-AQ and 0.90-0.93 for ACTIVATE and SEAC4RS
+  (UHSAS).
+- KORUS-AQ. The amplitude falls with the coarse share (A2 high over low
+  0.59). The script only flags the high side, so this is not counted, but
+  it is the strongest dependence of the nine files.
+- SEAC4RS two sizers (A7): the LAS and UHSAS bundles give the same
+  scattering, absorption and kappa on 3393 windows, and IRI within 3%.
+
+Variable by variable against V8 (`V9_vs_V8_variables.md`, from
+`scripts/compare_nc_versions.py`). No V8 variable is missing from a V9
+file. New in every file: `ambient_to_stp_factor` (1 Hz and windowed),
+`n_missing_static_pt`, `psd_correction_curvature` (value and
+uncertainty), `psd_overlap_ratio`, `psd_common_factor`; CO (with CH4 and
+N2O where the file has them) for KORUS-AQ, SEAC4RS and DISCOVER-AQ; the
+123 POLARA variables for SEAC4RS.
+
+V9 against V7 (`plots/V9_vs_V7/`, `scripts/plot_version_comparison.py`;
+seven pages per file, a page over all files and `V9_vs_V7_summary.md`). V8
+was a stepping stone, so V7 is the version to compare with. Median change
+on the windows retrieved in both, extensive values on the V7 basis:
+
+| file | retrieved V9 (V7) | RRI diff. | IRI ratio | kappa diff. | dry SSA diff. | dry scattering ratio |
+|---|---|---|---|---|---|---|
+| ACTIVATE 2020 total | 1956 (1638) | -0.001 | 1.20 | -0.000 | -0.001 | 0.95 |
+| ACTIVATE 2021 PM3 | 4356 (2523) | +0.003 | 0.84 | +0.001 | +0.005 | 1.17 |
+| ACTIVATE 2022 PM3 | 6057 (3647) | +0.003 | 0.83 | +0.002 | +0.009 | 1.23 |
+| KORUS-AQ 2016 total | 5366 (554) | +0.000 | 1.10 | -0.003 | +0.005 | 1.25 |
+| SEAC4RS submicron | 3395 (2849) | +0.001 | 0.88 | +0.005 | +0.009 | 1.64 |
+| SEAC4RS submicronUHSAS | 3394 (2851) | +0.001 | 0.98 | +0.000 | +0.001 | 1.12 |
+| DISCOVER-AQ 2013CA | 2292 (278) | -0.003 | 0.85 | +0.003 | +0.008 | 1.57 |
+| DISCOVER-AQ 2013TX | 2785 (1456) | -0.003 | 0.80 | -0.001 | +0.017 | 1.41 |
+| DISCOVER-AQ 2014 | 3633 (421) | -0.003 | 0.85 | +0.002 | +0.012 | 1.51 |
+
+- Yield. V9 retrieves 1.2 to 10 times as many windows as V7. The largest
+  gains are KORUS-AQ (the hours after UTC midnight) and DISCOVER-AQ
+  2013CA and 2014 (V7 passed 278 and 421 windows).
+- Scattering. The V7 product was the forward calculation on the archived
+  size distribution, which closed with the nephelometer at 0.61-0.89 for
+  eight files (1.07 for ACTIVATE 2020). The V9 product is the fit state
+  and closes at 0.98-1.04, so modeled scattering rises by the amount V7
+  was short.
+- IRI. Lower by 12-20% in six files, because the same absorption is now
+  spread over the larger volume of the adjusted size distribution. It rises
+  for ACTIVATE 2020 (1.20, wide: 0.82 to 1.75) and KORUS-AQ (1.10) and does
+  not move for SEAC4RS with the UHSAS.
+- ACTIVATE 2021/22. The IRI ratio falls with the coarse share of
+  scattering, from 0.92 in the lowest tenth to 0.70 in the highest for 2021
+  and from 0.89 to 0.72 for 2022 (page 07): the change follows the wider
+  size range of the PM3 cut. The archived PSD of the retrieval holds 1.32
+  times the V7 volume.
+- Kappa moves by at most 0.005, dry SSA rises by up to 0.017 (2013TX).
+
+POLARA against ISARA (`plots/POLARA_vs_ISARA/`,
+`scripts/plot_polara_vs_isara.py`; eleven pages per SEAC4RS variant and
+`summary.md`). 2147 pairs of a cycle (quality_flag 0) with the retrieved
+window that holds its midpoint, in 1673 windows. POLARA over, or minus,
+ISARA with the LAS as optical sizer (UHSAS variant in parentheses where it
+differs):
+
+| quantity | median | p10 to p90 | r |
+|---|---|---|---|
+| imaginary RI 532 nm, as retrieved at chamber RH | 0.95 (0.93) | 0.70 to 1.22 | 0.82 |
+| imaginary RI 532 nm, water removed | 0.99 (0.97) | 0.75 to 1.24 | 0.83 |
+| imaginary RI 473 nm, water removed | 0.99 | 0.74 to 1.38 | 0.80 |
+| real RI at 532 nm, difference | -0.001 | -0.028 to +0.035 | -0.01 |
+| kappa, difference | +0.022 | -0.001 to +0.045 | 0.99 |
+| dry SSA 532 nm, difference | -0.000 | -0.008 to +0.008 | 0.90 |
+| dry scattering 532 nm | 1.06 | 0.88 to 1.27 | 0.98 |
+| absorption 532 nm | 1.06 | 0.90 to 1.27 | 0.97 |
+| fine volume against the archived sizers | 1.66 (1.30) | 1.35 to 2.05 | 0.95 (0.87) |
+| fine volume against the ISARA adjusted PSD | 1.20 (1.15) | 0.94 to 1.49 | 0.95 |
+| fine effective radius against the ISARA adjusted PSD | 1.12 (1.08) | 1.00 to 1.25 | 0.68 (0.57) |
+
+- Imaginary RI. The two agree to 1% in the median once the water of the
+  chamber state is taken out of the POLARA value (it has no dry imaginary
+  RI in the file; the scaling is the chamber-to-dry volume ratio). The
+  flight medians correlate at 0.91. As retrieved, the ratio falls from 1.15
+  at 10% chamber RH to 0.79 above 50%.
+- SSA agrees to 0.008 and absorption carries the same 6% as POLARA has
+  against the window-mean PSAP. Both retrievals fit that PSAP, so this is
+  not an independent test of absorption.
+- Kappa. POLARA is higher by 0.022 (about a fifth), tightly correlated
+  because both use the LARGE f(RH). The difference is zero below 12% chamber
+  RH and 0.03 above 35%. Chamber RH follows the ambient humidity, so this
+  does not show which of the two carries it.
+- Real RI. No correlation. ISARA stays within 1.516-1.522 (its RRI is
+  bounded by the search grid and close to its prior), while POLARA spans
+  1.47-1.57.
+- Scattering. POLARA matches ISARA where the coarse share is below 2% (0.99)
+  and exceeds it by 40% where the share is above 10%: POLARA has no
+  impactor.
+- Size. POLARA holds more fine volume than the sizers as archived (1.66
+  with the LAS) and still 1.20 times the ISARA adjusted PSD, with an
+  effective radius 12% larger. The adjustment ISARA makes to the sizer PSD
+  is in the direction of POLARA and covers about 60% of the gap in volume.
+- Stated uncertainties. The differences are narrower than the combined
+  sigmas (sd of the scaled difference 0.34 for ln IRI, 0.31 for SSA, 0.57
+  for kappa, 0.70 for RRI). For IRI, SSA and kappa the shared PSAP and
+  f(RH) explain part of that.
+
+Standard diagnostic plots of the nine V9 files
+(`scripts/plot_nc_diagnostics.py`): `plots/V9_diagnostics/<file>/`.
+
+ASIA-AQ 2024 and DISCOVER-AQ 2011. Neither had a merged frame on disk, so
+there was nothing to re-merge: both were merged for the first time with the
+current code (`merged1sec_ASIAAQ_2024_V1`, 561835 rows by 252 columns, 21
+dates; `merged1sec_DISCOVERAQ_2011_V1`, 383096 by 335, 16 dates). Two
+ASIA-AQ flights land after UTC midnight and their 4.8 hours past it are in
+the frame; no DISCOVER-AQ 2011 flight does. Two fixes in
+`icartt_read_and_merge` were needed (a time column named `UT_time`, and
+time units given as a bare `s`); they are local changes on its branch
+`ascent-acp-compat`. The merge engine waits forever when a worker aborts
+on a file it cannot read (`ISSUES.md` Sect. 4). Neither campaign has been
+aligned, checked with the intake script or retrieved.
+
+POLARA in the driver. The package is `polara/` (renamed from `polneph/`),
+and `ASCENT_ACP.run` has a `polara` stage between `retrieve` and `export`
+that calls `python -m polara.campaign` (retrieval of every PI-Neph day,
+humidified states, per-cycle file). It runs when `polara.run_name` is set
+and the file is missing, with `--from-stage polara`, or with `--force`; a
+rerun of the ISARA stages does not rebuild it. Run from `main` into a
+scratch run, the stage reproduces the delivered
+`POLARA_SEAC4RS_2013_cycles_v9.nc` exactly: 2567 cycles, all 112 variables
+identical, 17 minutes on 7 processes.
