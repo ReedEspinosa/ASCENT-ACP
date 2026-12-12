@@ -156,5 +156,8 @@
     "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient); equals (1013.25/P)(T/273.15) from the static state to within 0.5% where both exist (scripts/check_basis.py). Used only where the housekeeping P or T is missing"
    }
   ]
+ },
+ "polara": {
+  "cycles_nc": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/POLARA_SEAC4RS_2013_cycles_v9.nc"
  }
 }

@@ -62,6 +62,7 @@ def _cycles(path, t_start, date="20210513", humid=False):
         var("dVdlnr_unc_ln", ("cycle", "size_bin"), 0.6)
         var("chi2n", ("cycle",), 1.1, "1")
         if humid:
+            d.dry_rh, d.wet_rh = "20.0", "80.0"
             var("kappa", ("cycle",), 0.2, "1")
             var("kappa_unc", ("cycle",), 0.05, "1")
             var("b_sca_dry", cw, 45.0, "Mm-1")
@@ -79,7 +80,15 @@ def _cycles(path, t_start, date="20210513", humid=False):
     ("mr_unc_systematic", (polara.G_UNC, "refractive_index_real_systematic", False)),
     ("mr_prior_dominated", (polara.G_VAL, "refractive_index_real_prior_dominated", False)),
     ("mr_info", (polara.G_VAL, "refractive_index_real_info", False)),
-    ("mr_level_ak", (polara.G_VAL, "mr_level_ak", False)),
+    ("mr_level_ak", (polara.G_VAL, "refractive_index_real_level_response", False)),
+    ("mi_ak", (polara.G_VAL, "refractive_index_imag_averaging_kernel", False)),
+    ("ambient_rh", (polara.G_VAL, "relative_humidity_ambient", False)),
+    ("growth_factor_ambient", (polara.G_VAL, "growth_factor_ambient", False)),
+    ("frh550_meas_unc", (polara.G_UNC, "frh550_meas", False)),
+    ("kappa_nocut", (polara.G_VAL, "kappa_nocut", False)),
+    ("V_coarse_wet_unc", (polara.G_UNC, "volume_coarse_wet", True)),
+    ("quality_flag", (polara.G_VAL, "quality_flag", False)),
+    ("flight_date", (polara.G_VAL, "pineph_file_date", False)),
     ("b_sca", (polara.G_VAL, "scattering", True)),
     ("b_sca_ambient", (polara.G_VAL, "scattering_ambient", True)),
     ("b_sca_ambient_unc", (polara.G_UNC, "scattering_ambient", True)),
@@ -147,6 +156,11 @@ def test_cycles_are_placed_on_flights_and_windows(tmp_path):
     assert float(u.refractive_index_real_random[0, 1]) == pytest.approx(0.01)
     assert "refractive_index_real_info" in p and "refractive_index_real_prior_dominated" in p
     assert "chi2_per_observation" in p and "level_source" in p
+    # the source times are replaced by time_start/time_end on the file's convention
+    assert "t_start" not in p and "t_end" not in p and "pineph_file_date" in p
+    # the state attribute is on the products that have a humidity state only
+    assert "chamber" in p.refractive_index_real.attrs["state"]
+    assert "state" not in p.chi2_per_observation.attrs
     assert str(p.level_source.values[0]) == "crd"
     # native target: nothing converted, labelled STP
     assert float(p.scattering[0, 0]) == pytest.approx(50.0)

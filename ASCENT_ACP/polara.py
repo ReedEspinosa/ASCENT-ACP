@@ -59,7 +59,15 @@ BASE = {
     "P": "pressure_chamber",
     "RH": "relative_humidity_chamber",
     "chi2n": "chi2_per_observation",
+    "n_obs": "n_observations",
+    "ambient_rh": "relative_humidity_ambient",
+    "flight_date": "pineph_file_date",
+    "mi_ak": "refractive_index_imag_averaging_kernel",
+    "mr_level_ak": "refractive_index_real_level_response",
 }
+# products that exist once per humidity state (the others are per cycle only)
+STATE_BASES = {"mr", "mi", "ssa", "b_sca", "b_abs", "V_fine", "V_coarse", "dVdlnr",
+               "sph_coarse", "growth_factor"}
 # per volume of air: converted with the basis factor (value and absolute sigma)
 EXTENSIVE = {"b_sca", "b_abs", "V_fine", "V_coarse", "dVdlnr", "bsca532_meas"}
 STATES = ("dry", "wet", "ambient")
@@ -73,8 +81,9 @@ KINDS = (
     ("_info", "info", G_VAL, "_info"),
 )
 DIMS = {"cycle": "cycle", "wavelength": "wavelength_polara", "size_bin": "radius"}
-# replaced by the mapping done here
-SKIP = {"flight_index", "window_index", "wavelength", "radius"}
+# replaced by the mapping done here (t_start/t_end become time_start/time_end
+# on the file's time convention)
+SKIP = {"flight_index", "window_index", "wavelength", "radius", "t_start", "t_end"}
 
 
 def parse(name):
@@ -218,12 +227,22 @@ def map_cycles(cyc, df, fgrid, win_idx, cfg, basis_state=None):
     return out
 
 
-def _state_note(state):
+def _state_note(state, src=None):
+    """Text of the ``state`` attribute; the dry and wet RH come from the
+    global attributes of the cycles file (dry_rh, wet_rh) when it has them."""
+    src = src or {}
+
+    def at(key):
+        try:
+            return f" at {float(src[key]):g}% relative humidity"
+        except (KeyError, TypeError, ValueError):
+            return ""
     return {
         "": "state retrieved at the PI-Neph chamber relative humidity (relative_humidity_chamber)",
-        "dry": "dry state, defined at 20% relative humidity (the reference of the measured f(RH))",
-        "wet": "humidified state at 80% relative humidity",
-        "ambient": "state at the ambient relative humidity of the aircraft",
+        "dry": "dry state" + at("dry_rh") + " (the dry reference of the measured f(RH))",
+        "wet": "humidified state" + at("wet_rh"),
+        "ambient": ("state at the ambient relative humidity of the aircraft "
+                    "(relative_humidity_ambient)"),
     }[state]
 
 
@@ -267,7 +286,9 @@ def write(w, cyc, m, cfg):
             "two cycles, and a cycle can extend up to about 22 s beyond its window). "
             "Nothing is averaged onto the windows. Variables without a state suffix are "
             "the " + _state_note("") + "; _dry, _wet and _ambient, where present, are "
-            "derived from it with one kappa growth step. <name>_info is the share of a "
+            "derived from it with one kappa growth step (" + _state_note("dry", src)
+            + "; " + _state_note("wet", src) + "; " + _state_note("ambient", src)
+            + "). <name>_info is the share of a "
             "product that comes from the data (1 - posterior variance / prior variance); "
             "<name>_prior_dominated = 1 marks values to treat as the prior. "
             "Uncertainties: " + G_UNC + ". " + basis_txt),
@@ -345,8 +366,8 @@ def write(w, cyc, m, cfg):
         if a.dtype == object:
             w.raw_var(group, out_name, odims, a, dtype=str, attrs=attrs)
             continue
-        if base in BASE or state:
-            attrs["state"] = _state_note(state)
+        if base in STATE_BASES:
+            attrs["state"] = _state_note(state, src)
         if base in EXTENSIVE:
             if ext:
                 a = np.asarray(a, float) * fac.reshape((-1,) + (1,) * (a.ndim - 1))
