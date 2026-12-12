@@ -188,14 +188,15 @@ class Humidifier:
         return brentq(lambda k: self.f_model(x, k, rh_chamber, cut) - f_meas, KAPPA_MIN, KAPPA_MAX, xtol=1e-5), "frh"
 
     def state(self, x, kappa, rh_chamber, rh_to):
-        """Products of the state at rh_to: b_sca (per channel), mr of the hygroscopic (spherical)
-        particles per channel, fine and coarse volume, and the radius growth factor from the chamber."""
-        V, f, mr, _ = self.unpack(x)
+        """Products of the state at rh_to: b_sca (per channel), mr and mi of the hygroscopic (spherical)
+        particles per channel (volume mixing with water, whose mi is taken as zero), fine and coarse
+        volume, and the radius growth factor from the chamber."""
+        V, f, mr, mi = self.unpack(x)
         g = growth(kappa, rh_chamber, rh_to)
         vol = V * ((1 - f) * g ** 3 + f)
         return dict(g=g, b_sca=self.scattering(x, g),
                     mr=np.array([n_water(lam) + (mr[ci] - n_water(lam)) / g ** 3 for ci, (_, lam) in enumerate(self.chan)]),
-                    V_fine=float(vol[self._fine].sum()), V_coarse=float(vol[~self._fine].sum()))
+                    mi=mi / g ** 3, V_fine=float(vol[self._fine].sum()), V_coarse=float(vol[~self._fine].sum()))
 
     # -- one cycle ----------------------------------------------------------------------------------
     def cycle(self, x, rh_chamber, f_meas, sig_f, rh_ambient, base, kappa_default=None):
@@ -204,17 +205,19 @@ class Humidifier:
         kappa_default: (kappa, sigma) used when the cycle has no valid f(RH) (source 'default').
 
         base: dict of the retrieved chamber-state products and their 1-sigma: b_sca, sig_b_sca, b_abs,
-        ssa, sig_ssa, mr, sig_mr (arrays per channel), V_fine, sig_V_fine, V_coarse, sig_V_coarse.
-        The uncertainty of a state is the retrieval uncertainty carried through the transformation
-        (same relative uncertainty for b_sca and volume; ssa through b_abs / b_sca; mr / g^3), plus
-        in quadrature the effect of sigma(f) (through kappa) and of the chamber-RH uncertainty.
+        ssa, sig_ssa, mr, sig_mr, sig_lnmi (arrays per channel), V_fine, sig_V_fine, V_coarse,
+        sig_V_coarse. The uncertainty of a state is the retrieval uncertainty carried through the
+        transformation (same relative uncertainty for b_sca, volume and mi; ssa through b_abs / b_sca;
+        mr / g^3), plus in quadrature the effect of sigma(f) (through kappa) and of the chamber-RH
+        uncertainty. The uncertainty of mi is in ln mi, as in the retrieval.
         """
         out = dict(kappa=np.nan, sig_kappa=np.nan, kappa_source="none", kappa_nocut=np.nan, f_meas=f_meas,
                    f_chamber=np.nan)
         nan3 = np.full(len(self.chan), np.nan)
         for s in STATES:
             out.update({f"b_sca_{s}": nan3, f"sig_b_sca_{s}": nan3, f"ssa_{s}": nan3, f"sig_ssa_{s}": nan3,
-                        f"mr_{s}": nan3, f"sig_mr_{s}": nan3, f"V_fine_{s}": np.nan, f"sig_V_fine_{s}": np.nan,
+                        f"mr_{s}": nan3, f"sig_mr_{s}": nan3, f"mi_{s}": nan3, f"sig_lnmi_{s}": nan3,
+                        f"V_fine_{s}": np.nan, f"sig_V_fine_{s}": np.nan,
                         f"V_coarse_{s}": np.nan, f"sig_V_coarse_{s}": np.nan, f"gf_{s}": np.nan})
         out["water_flag"] = -1
         kappa, src = self.fit_kappa(x, rh_chamber, f_meas)
@@ -241,7 +244,7 @@ class Humidifier:
         targets = {"dry": DRY_RH, "wet": WET_RH, "ambient": rh_ambient}
 
         def flat(p):
-            return np.r_[p["b_sca"], p["mr"], p["V_fine"], p["V_coarse"]]
+            return np.r_[p["b_sca"], p["mr"], p["V_fine"], p["V_coarse"], np.log(p["mi"])]
 
         nc = len(self.chan)
         for s, rh_to in targets.items():
@@ -256,7 +259,7 @@ class Humidifier:
             g3 = p0["g"] ** 3
             ret = np.r_[p0["b_sca"] * base["sig_b_sca"] / base["b_sca"], base["sig_mr"] / g3,
                         p0["V_fine"] * base["sig_V_fine"] / base["V_fine"],
-                        p0["V_coarse"] * base["sig_V_coarse"] / base["V_coarse"]]
+                        p0["V_coarse"] * base["sig_V_coarse"] / base["V_coarse"], base["sig_lnmi"]]
             tot = np.hypot(ret, hum)
             ssa = p0["b_sca"] / (p0["b_sca"] + base["b_abs"])
             with np.errstate(divide="ignore", invalid="ignore"):
@@ -265,7 +268,8 @@ class Humidifier:
             out.update({f"b_sca_{s}": p0["b_sca"], f"sig_b_sca_{s}": tot[:nc], f"ssa_{s}": ssa, f"sig_ssa_{s}": sig_ssa,
                         f"mr_{s}": p0["mr"], f"sig_mr_{s}": tot[nc:2 * nc], f"V_fine_{s}": p0["V_fine"],
                         f"sig_V_fine_{s}": tot[2 * nc], f"V_coarse_{s}": p0["V_coarse"],
-                        f"sig_V_coarse_{s}": tot[2 * nc + 1], f"gf_{s}": p0["g"]})
+                        f"sig_V_coarse_{s}": tot[2 * nc + 1], f"gf_{s}": p0["g"],
+                        f"mi_{s}": p0["mi"], f"sig_lnmi_{s}": tot[2 * nc + 2:]})
         # modelled f at the chamber RH relative to dry, and the flag: water correction beyond the retrieval sigma
         i5 = self.fm.layout.channels.index("g532")
         out["f_chamber"] = float(base["b_sca"][i5] / out["b_sca_dry"][i5])
@@ -336,11 +340,13 @@ def process_file(path, hum=None, fm=None):
         lag = np.full(n, sampling.find_lag(pin[532], opt["UTC_mid"], tsi)[0])
     f_meas, sig_f, rh_amb = aux_inputs(day, z["t_start"], z["t_end"], lag)
     imr = [lay.index[f"mr:{c}"] for c in ch]
+    imi = [lay.index[f"lnmi:{c}"] for c in ch]
     rows, bases = [], []
     for i in range(n):
         base = dict(b_sca=np.array([z[f"b_sca:{c}"][i] for c in ch]), sig_b_sca=np.array([z[f"sig_b_sca:{c}"][i] for c in ch]),
                     b_abs=np.array([z[f"b_abs:{c}"][i] for c in ch]), ssa=np.array([z[f"ssa:{c}"][i] for c in ch]),
                     sig_ssa=np.array([z[f"sig_ssa:{c}"][i] for c in ch]), mr=z["x"][i, imr], sig_mr=z["sigma"][i, imr],
+                    sig_lnmi=z["sigma"][i, imi],
                     V_fine=z["V:fine"][i], sig_V_fine=z["sig_V:fine"][i], V_coarse=z["V:coarse"][i],
                     sig_V_coarse=z["sig_V:coarse"][i])
         bases.append(base)

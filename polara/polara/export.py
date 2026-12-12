@@ -34,7 +34,7 @@ from . import calib
 CH = (("b473", 473.0), ("g532", 532.0), ("r671", 671.0))
 ASCENT_V8 = Path("/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/"
                  "ISARA_SEAC4RS_2013_submicron_60s_V8.nc")
-VERSION = "polara-0.3"
+VERSION = "polara-0.3.1"
 INFO_MIN = 0.5
 CHI2N_MAX = 5.0          # quality_flag = 1 above this chi-square per observation
 STATES = (("dry", "at 20% RH (dry reference of the f(RH) measurement)"), ("wet", "at 80% RH"),
@@ -334,7 +334,7 @@ def _write_humidified(ds, h):
     """kappa and the dry / wet / ambient states of polara.humidify (ERROR_MODEL.md Sect. 6.1g)."""
     ds.comment += (" Humidified states: one kappa per cycle from the LARGE f(RH) product (TSI 550 nm, 20 to 80% RH), "
                    "fitted with the retrieved chamber-RH state behind the nephelometer size cut; growth applied to the "
-                   "spherical volume fraction only; refractive index by volume mixing with water; b_abs is assumed "
+                   "spherical volume fraction only; refractive index (real and imaginary) by volume mixing with water; b_abs is assumed "
                    "unchanged by water uptake and is the same in every state. <name>_dry is at 20% RH, <name>_wet at "
                    "80% RH, <name>_ambient at ambient_rh (fill where there is no valid ambient RH or no f(RH)). "
                    "The <name>_prior_dominated flags of the chamber state apply to the humidified states too.")
@@ -368,6 +368,10 @@ def _write_humidified(ds, h):
             var(f"{q}_{s}", h[f"{q}_{s}"], cw, units, f"{ln} {where}")
             var(f"{q}_{s}_unc", h[f"sig_{q}_{s}"], cw, units, f"1-sigma uncertainty of {ln} {where}: retrieval, "
                 "kappa and chamber RH")
+        var(f"mi_{s}", h[f"mi_{s}"], cw, "1", f"imaginary refractive index of the hygroscopic (spherical) particles {where}"
+            " (chamber value diluted or concentrated by the water volume; water taken as non-absorbing)")
+        var(f"mi_{s}_unc", h[f"sig_lnmi_{s}"], cw, "1 (in ln mi)", f"1-sigma uncertainty of ln of the imaginary refractive "
+            f"index {where}: retrieval, kappa and chamber RH")
         for g in ("fine", "coarse"):
             var(f"V_{g}_{s}", h[f"V_{g}_{s}"], c, "um3 cm-3", f"{g}-mode volume concentration {where} (modes by chamber-state size)")
             var(f"V_{g}_{s}_unc", h[f"sig_V_{g}_{s}"], c, "um3 cm-3", f"1-sigma uncertainty of the {g}-mode volume {where}")

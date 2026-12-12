@@ -33,7 +33,7 @@ def _base(fm, x):
     b = np.array([p[c]["b_sca"] for c in ch])
     return dict(b_sca=b, sig_b_sca=0.05 * b, b_abs=np.array([p[c]["b_abs"] for c in ch]),
                 ssa=np.array([p[c]["ssa"] for c in ch]), sig_ssa=np.full(3, 0.015),
-                mr=x[fm.layout.s_mr], sig_mr=np.full(3, 0.02), V_fine=p["volume"]["fine"],
+                mr=x[fm.layout.s_mr], sig_mr=np.full(3, 0.02), sig_lnmi=np.full(3, 0.3), V_fine=p["volume"]["fine"],
                 sig_V_fine=0.05 * p["volume"]["fine"], V_coarse=p["volume"]["coarse"],
                 sig_V_coarse=0.5 * p["volume"]["coarse"])
 
@@ -99,6 +99,12 @@ def test_cycle_products_and_uncertainty(fm, hum, state):
     assert r["b_sca_dry"][i] < base["b_sca"][i] < r["b_sca_ambient"][i] < r["b_sca_wet"][i]
     assert r["mr_dry"][i] > base["mr"][i] > r["mr_wet"][i]
     assert r["V_fine_dry"] < base["V_fine"] < r["V_fine_wet"]
+    # the imaginary index follows the water volume: mi * g^3 is the same in every state
+    mi_c = np.exp(state[fm.layout.s_lnmi])
+    for s in ("dry", "wet", "ambient"):
+        assert np.allclose(r[f"mi_{s}"] * r[f"gf_{s}"] ** 3, mi_c, rtol=1e-10)
+        assert (r[f"sig_lnmi_{s}"] >= base["sig_lnmi"]).all()
+    assert r["mi_dry"][i] > mi_c[i] > r["mi_wet"][i]
     # the modelled 80% / 20% ratio at 532 nm is close to the fitted f(RH) (550 nm, behind the cut)
     assert abs(r["b_sca_wet"][i] / r["b_sca_dry"][i] / f - 1) < 0.1
     # absorption is held fixed, so SSA rises with water
