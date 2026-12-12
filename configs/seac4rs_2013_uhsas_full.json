@@ -107,8 +107,8 @@
    {
     "instrument_regex": "^PINEPH-SSA-PSD-RI$",
     "column_regex": "^PSD-dNdlogr",
-    "basis": "unspecified",
-    "reason": "the GRASP-retrieved PSD of the PI-Neph file carries no basis statement and has not been confirmed with the instrument team; independent retrieval kept under /observations, not used by the fit"
+    "basis": "STP",
+    "reason": "the GRASP-retrieved PSD of the PI-Neph file carries no basis statement; it is retrieved from the PI-Neph phase matrix and scattering coefficients, whose headers (PINEPH-SCAT, PINEPH-P11) read 'Aerosol measurements reported at STP', so it is on the same basis (Reed Espinosa, 2026-12-11); independent retrieval kept under /observations, not used by the fit"
    }
   ],
   "valid_ranges": [
@@ -140,7 +140,14 @@
   "press_hpa_suffix": "Static_Pressure",
   "temp_c_suffix": "Static_Air_Temp",
   "max_gap_s": 10,
-  "stp_references": [],
+  "stp_references": [
+   {
+    "instrument_regex": "^PINEPH-SSA-PSD-RI$",
+    "T_ref_K": 273.15,
+    "P_ref_hPa": 1000.0,
+    "note": "the PI-Neph headers say STP without numbers; the instrument's reduction code defines it as 273.15 K and 100000 Pa (inephConstants.m: Pstp, Tstp), not 1013.25 hPa"
+   }
+  ],
   "noise_floor": "scaled",
   "archived_factor_variables": [
    {

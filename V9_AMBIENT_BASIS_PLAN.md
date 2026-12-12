@@ -175,8 +175,10 @@ Tests: `tests/test_basis.py`, `tests/test_merge_tools.py`.
   `Number_Concentration` "at ambient conditions"), and a mole-fraction
   token in the name. Remaining unlabelled per-volume columns: the SEAC4RS
   FCDP (override: ambient, sample volume from true air speed) and the
-  SEAC4RS PI-Neph GRASP PSD (passed through as `unspecified`; **open: Reed
-  to confirm its basis**).
+  SEAC4RS PI-Neph GRASP PSD (override: STP, the basis of the PI-Neph phase
+  matrix it is retrieved from; Reed, 2026-12-11). The PI-Neph standard
+  state is 273.15 K and 1000 hPa (`inephConstants.m`), not 1013.25 hPa,
+  so it has its own `basis.stp_references` entry.
 - **Missing P or T.** Gaps are rare inside flights, but three flights have
   no housekeeping at all (KORUS-AQ 04-18, DISCOVER-AQ 2013TX 09-29 and
   2013CA 02-03). Where P or T is missing, LARGE's own `stdPT` is used
