@@ -341,6 +341,45 @@ Scripts: `scripts/mr_profile.py` (profile likelihood with S fixed), `mr_nuisance
   - Reading: about half of the excess follows smoke and may be real (BBOA n of 1.55-1.60 is reported). A baseline of about +0.03 for non-smoke aerosol (n_OA ≈ 1.545 needed at O:C 0.85) is high for oxidized OA but within the literature range. No instrument direction tested explains it.
 - **Level:** red reads 12% low against green relative to the CRD (PLAN M3); per-flight spectral factors are applied. The green drift vs additive test against raw TSI over 7-170° (`scripts/tsi_level_drift.py`) is inconclusive: per-slot scatter is 15-40%, and the fitted offset changes sign with the flexibility of g(t).
 
+### 6.1d Coated BC as a forward-model error term (2026-12-11; Reed: do not retrieve it, put it in the error budget)
+
+Code: `polneph/coatedbc.py`, entering through `retrieve.solve_two_pass(model_error=...)`. Tests: `tests/test_coatedbc.py`. Synthetic check: `scripts/fme_coated.py --coated=<a0>`. Switches: `POLNEPH_COATED=0` (off), `POLNEPH_COATED_MEAN` (mean amplitude a0, default 0.5; 0 = variance only).
+
+- **Why a covariance term and not a state element.** The fit cannot tell coated from homogeneous particles (χ²/n ≤ 0.003 on noise-free coated truths), so a coated-fraction state would return its prior. A state with prior N(a0, σ_a) and a covariance term with that mean and σ are the same thing under the linearized retrieval; the covariance route needs no new state and keeps the SP2 out of the state vector.
+- **Signature.** s = y(coated population) − y(homogeneous reference), where the reference has the same size distribution, the bulk volume-mixed real index and the same absorption coefficient. Only the ln F11 and DoLP rows are non-zero: the PSAP measures absorption whatever the morphology, so mi and SSA stay effective values and are not touched.
+- **Two mixing states bracket the unknown** (BC 1.95 + 0.79i, shell k = 0, shell n from the pass-1 mr):
+  - A: a concentric core of volume fraction f in every fine-mode particle (r < 0.5 µm bins);
+  - B: the same BC concentrated in 20% of the fine volume (core fraction 5f), the rest BC-free.
+
+  With amplitude a (0 = no morphology effect, such as external BC; 1 = concentric) and concentration c (0 = A, 1 = B), δy = a[(1 − c)s_A + c s_B]. Priors a = 0.5 ± 0.5 and c = 0.5 ± 0.5 give a mean correction 0.5·s_m (subtracted from the data in pass 2) and two covariance columns: s_m at σ 0.5 and (s_B − s_A) at σ 0.25, with s_m = (s_A + s_B)/2. Both go into the systematic part.
+- **SP2 input.** `SEAC4RS-HDSP2-BC` (rBC in 90-550 nm cores, ng m⁻³ at 273 K and 1013 hPa, 30% systematic, about 90% of the accumulation-mode rBC): chamber-filtered, averaged over the cycle with the TSI lag, converted with 1.8 g cm⁻³ and the 1000/1013 basis factor. f = V_BC / retrieved fine volume of pass 1, capped at 0.2. Cycles without SP2 data use f = 0.9% (the SEAC4RS median) and are marked `bc_source = default`. The 30% SP2 uncertainty and the size-range cut are inside σ_a.
+- **Tables, for speed.** Exact Mie (BHCOAT for the coated side, BHMIE for the homogeneous side) per fine bin, 7 shell indices (1.40-1.70) and 8 core fractions (0.25-32%) at the three wavelengths. The homogeneous reference is expanded to first order about the shell material (∂K/∂n, ∂K/∂k). Built in 5 s, cached in `data/coated/` (git-ignored, rebuilt on demand); a cycle then costs 3 ms. Against a direct exact two-sided calculation the table route is within 2-4% of the signature (rms) at f = 0.9% and 4-15% at f = 3%.
+- **Size of the signature** (0827 median state, f = 0.9%): rms 0.041 in ln F11 and 0.032 in DoLP for A, 0.041 and 0.024 for B. On 0906 (smaller particles): 0.027 and 0.009. It is this large because it is nearly parallel to ∂y/∂mr; that is the degeneracy.
+- **Synthetic test** (noise-free coated truths, prior v2, mr(532) minus the volume-mix n, 0827 / 0906 size distributions):
+
+  | Truth (0.9% BC) | term off | variance only (a0 = 0) | a0 = 0.5 (default) |
+  |---|---|---|---|
+  | homogeneous 1.52 + 0i | +0.001 / +0.006 | +0.001 / +0.006 | +0.001 / +0.006 |
+  | concentric core in every particle | +0.010 / +0.008 | +0.008 / +0.008 | +0.004 / +0.006 |
+  | 4.5% cores in 20% of the volume | +0.004 / +0.005 | +0.003 / +0.005 | +0.000 / +0.003 |
+  | 18% cores in 5% of the volume | −0.001 / +0.003 | −0.001 / +0.003 | −0.004 / +0.001 |
+  | external BC | −0.001 / +0.004 | −0.001 / +0.004 | −0.004 / +0.002 |
+
+  - The variance alone barely moves the answer: the amplitude is not observable, so its posterior stays at the prior and σ(mr) grows by about 0.5 × (the concentric bias) in quadrature (0.0216 → 0.022 at 0.9% BC).
+  - The mean centres the error: ±0.004 across the bracket on 0827 instead of 0 to +0.010. On 0906 the coating effect is small (+0.002) next to the +0.006 that the homogeneous truth already shows.
+  - SSA, mi and χ²/n are unchanged in every case.
+- **Off-centre cores are inside the bracket** (A.14 MSTM grid `feasibility/kernels/D1_eccentric_BB-1p95.nc`, V_coat/V_core 4-16, integrated over the same size distributions). Off-centre minus concentric is anti-parallel to the concentric signature (cosine −0.9 to −0.98 for V_coat/V_core ≥ 8): it removes 10-27% of it for a random offset and up to 50-60% for a core touching the surface, and adds almost nothing in other directions (rms ≤ 0.005 in ln F11 for a random offset). So eccentricity is a lower amplitude a, not a new signature. The grid stops at V_coat/V_core = 16 (core fraction ≥ 6%), so this covers the BC-rich particles of state B, not thin cores in every particle.
+- **Not covered:** non-spherical or aggregated cores (A.14: negligible below BC/OA ≈ 0.15), absorbing shells (brown carbon), BC in the coarse mode, and the wavelength dependence of the BC index.
+
+### 6.1e Information fractions and prior-dominated flags (2026-12-11)
+
+`retrieve.information` stores, per cycle, the prior σ of every state element and product, the diagonal of the averaging kernel A = I − C·P, the response of mr to a spectrally uniform change of the truth, and the degrees of freedom for signal.
+
+- **Information fraction** 1 − σ²_post/σ²_prior: the response of a product to a change of the truth distributed as the prior expects. It credits data at other wavelengths through the smoothness priors. Median on 0827: mr 0.78-0.85, ln mi 0.85-0.94, SSA 0.85-0.94, fine volume 0.99, fine-mode non-spherical fraction 0.15, coarse-mode 0.1-0.5.
+- **Averaging-kernel diagonal of ln mi:** 1.0 (473), 0.8 (532) and **0.01 (671)**. The 671 nm absorption is carried entirely by the ln mi smoothness prior, because there is no 660 nm PSAP; the information fraction alone (0.85) would not show that. The product therefore flags mi, SSA and b_abs where either measure is below 0.5.
+- **mr level:** the response to a uniform change of the true mr is 0.72-0.86 on 0827. The level prior (1.51 ± 0.05) therefore pulls a cycle 14-28% of the way toward 1.51, and averaging cycles does not remove that pull; `mr_level_ak` is stored to undo or weight it.
+- **Size distribution:** the bins from 0.086 to about 1 µm are data-determined (0.8-0.99); the 0.05 µm bin (0.25-0.33) and the bins above about 1.7 µm (< 0.4) are prior-dominated and flagged.
+
 ### 6.2 Calibrating the magnitudes from the archive
 
 1. **Successive-cycle differences** in stable periods give A2, A3, A4, D and B (the B terms from lag-dependent differences, which also give τ_d).

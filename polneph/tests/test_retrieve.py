@@ -45,3 +45,26 @@ def test_mask_drops_observations(fm):
     res = retrieve.solve(fm, y, S, mask=mask, prior=retrieve.build_prior(lay, WEAK))
     assert res.n_obs == mask.sum()
     assert res.chi2 / res.n_obs < 1e-2
+
+
+def test_information_fraction_limits(fm):
+    """Averaging kernel and prior sigmas: data-dominated with tight errors, prior-dominated with huge ones."""
+    lay = fm.layout
+    xt = lay.pack(np.log([0.3, 2.0, 9.0, 10.0, 3.0, 0.5, 0.3, 0.4, 0.3]),
+                  zns=[-2.2, 0.0], mr=[1.54, 1.53, 1.52], lnmi=np.log([0.025, 0.018, 0.014]))
+    y = fm(xt, jacobian=False)
+    prior = retrieve.build_prior(lay, retrieve.PriorConfig())
+    S = errors.Stage1Covariance().build(fm, y)
+    res = retrieve.solve(fm, y, S, prior=prior, x0=xt)
+    inf = retrieve.information(lay, res, prior)
+    frac = 1.0 - (res.sigma / inf["sigma_prior"]) ** 2
+    assert (frac > -1e-9).all() and (frac < 1.0).all()
+    assert 0.0 < inf["dfs"] < lay.n
+    assert frac[lay.index["mr:g532"]] > 0.8
+    # no 660 nm absorption channel: ln mi at 671 follows the smoothness prior, not its own data
+    assert inf["ak_diag"][lay.index["lnmi:r671"]] < 0.3 < inf["ak_diag"][lay.index["lnmi:g532"]]
+    assert ((inf["mr_level_ak"] > 0.5) & (inf["mr_level_ak"] < 1.1)).all()
+    res_w = retrieve.solve(fm, y, S * 1e8, prior=prior, x0=xt)
+    inf_w = retrieve.information(lay, res_w, prior)
+    assert inf_w["dfs"] < 0.5
+    assert np.allclose(res_w.sigma, inf_w["sigma_prior"], rtol=0.05)

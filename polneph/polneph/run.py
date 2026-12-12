@@ -8,11 +8,19 @@ import os
 import time
 from pathlib import Path
 
-import numpy as np
+# One BLAS thread per process: the pool already uses every core, and threaded BLAS inside 8 workers
+# slows a flight by more than 10x. Must be set before numpy loads (effective for `python -m polneph.run`).
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
 
-from . import additive, calib, errors, forward, instruments, noise, patterns, retrieve, sampling, sizebasis
+import numpy as np  # noqa: E402
+
+from . import (additive, calib, coatedbc, errors, forward, instruments, noise, patterns, retrieve,  # noqa: E402
+               sampling, sizebasis)
 
 OUT = Path(__file__).resolve().parents[1] / "output"
+if os.environ.get("POLNEPH_OUT"):                 # write a run straight into output/<name>/
+    OUT = OUT / os.environ["POLNEPH_OUT"]
 BASIS = sizebasis.TriangleBinBasis.default
 PRIOR_V1 = retrieve.PriorConfig(lnV_d2_sigma=1.0)
 # Prior v2 (2026-12-11, agreed with Reed): fine mode near-spherical (linear non-spherical fraction),
@@ -21,11 +29,19 @@ PRIOR_V1 = retrieve.PriorConfig(lnV_d2_sigma=1.0)
 PRIOR_V2 = retrieve.PriorConfig(lnV_d2_sigma=1.0, lnV_sigma=3.0, lnV_sigma_coarse=5.0, lnV_shape=(0.18, 0.7),
                                 mr_level=(1.51, float(os.environ.get("POLNEPH_MR_LEVEL_SIGMA", "0.05"))),
                                 fns_prior={"fine": (0.0, 0.15), "coarse": (0.5, 0.5)})
+if os.environ.get("POLNEPH_LNV", "lognormal") == "flat":      # test switch: v1 volume prior inside v2
+    import dataclasses as _dc
+    PRIOR_V2 = _dc.replace(PRIOR_V2, lnV_shape=None, lnV_sigma=6.0, lnV_sigma_coarse=None)
 PRIOR_VERSION = os.environ.get("POLNEPH_PRIOR", "v2")
 PRIOR = PRIOR_V2 if PRIOR_VERSION == "v2" else PRIOR_V1
 SHAPE = "linear" if PRIOR_VERSION == "v2" else "logit"
 USE_PATTERNS = os.environ.get("POLNEPH_PATTERNS", "1") == "1"
 USE_POLARIZED = os.environ.get("POLNEPH_POLARIZED", "0") == "1"   # polarized additive offset c (additive.py)
+# Coated-BC forward-model error (coatedbc.py), scaled by the SP2 BC volume of the cycle.
+# POLNEPH_COATED=0 switches it off; POLNEPH_COATED_MEAN sets the mean amplitude a0 (0: variance only).
+USE_COATED = os.environ.get("POLNEPH_COATED", "1") == "1"
+COATED_AMPLITUDE = (float(os.environ.get("POLNEPH_COATED_MEAN", "0.5")), 0.5)
+BC_FRACTION_DEFAULT = 0.009       # of the fine volume when a cycle has no SP2 data (SEAC4RS median)
 _STATE = {}
 
 
@@ -69,7 +85,22 @@ def _init(day):
         if sig is not None:
             analytic[c.name] = dataclasses.replace(analytic[c.name], stray_env=sig)
     _STATE.update(fm=fm, cov=errors.PhysicalCovariance(cals, noise=nm, patterns=pats, analytic=analytic),
-                  prior=PRIOR)
+                  prior=PRIOR, coated=coatedbc.CoatedBC(fm, amplitude=COATED_AMPLITUDE) if USE_COATED else None)
+
+
+def coated_error(fm, coated, bc_vol, info):
+    """model_error callable for solve_two_pass; fills info with the BC fraction and its source."""
+    def terms(x):
+        v = bc_vol
+        info["bc_source"] = "sp2"
+        if not np.isfinite(v):
+            jf = coated.jf
+            v = BC_FRACTION_DEFAULT * float(np.exp(np.asarray(x)[fm.layout.s_lnV])[jf].sum())
+            info["bc_source"] = "default"
+        mu, cols, f = coated.terms(x, v)
+        info["bc_frac"] = f
+        return mu, cols
+    return terms
 
 
 def retrieve_cycle(cyc):
@@ -79,19 +110,28 @@ def retrieve_cycle(cyc):
     try:
         if not cyc.mask.any():
             raise ValueError("no valid observations")
-        res, S = retrieve.solve_two_pass(fm, cyc.y, cov, mask=cyc.mask, prior=prior, T=cyc.T, P=cyc.P)
+        cinfo = dict(bc_frac=np.nan, bc_source="off")
+        me = (coated_error(fm, _STATE["coated"], cyc.metrics.get("bc_vol", np.nan), cinfo)
+              if _STATE.get("coated") is not None else None)
+        res, S = retrieve.solve_two_pass(fm, cyc.y, cov, mask=cyc.mask, prior=prior, model_error=me,
+                                         T=cyc.T, P=cyc.P)
     except Exception as e:          # noqa: BLE001 - record and continue the batch
         return dict(t_start=cyc.t_start, error=repr(e))
     parts = retrieve.split_covariance(res, S, {"rand": cov.last["random"], "sys": cov.last["systematic"]})
-    prod = retrieve.propagate(fm, res, covs=parts)
+    info = retrieve.information(fm.layout, res, prior)
+    prod = retrieve.propagate(fm, res, covs={**parts, "prior": info["Ca"]})
     yf = fm(res.x, jacobian=False)
+    shift = res.shift if res.shift is not None else np.zeros(fm.ny)
     row = dict(t_start=cyc.t_start, t_end=cyc.t_end, T=cyc.T, P=cyc.P, RH=cyc.RH,
                bsca532_meas=cyc.metrics["bsca532"], chi2n=res.chi2 / res.n_obs, n_obs=res.n_obs,
                n_iter=res.n_iter, converged=res.converged, seconds=time.time() - t0,
-               x=res.x, sigma=res.sigma, resid=np.where(cyc.mask, cyc.y - yf, np.nan), yfit=yf,
+               x=res.x, sigma=res.sigma, resid=np.where(cyc.mask, cyc.y - shift - yf, np.nan), yfit=yf,
                sigma_rand=np.sqrt(np.maximum(np.diag(parts["rand"]), 0)),
                sigma_sys=np.sqrt(np.maximum(np.diag(parts["sys"]), 0)),
-               level_source=cyc.metrics.get("level_source", "none"))
+               level_source=cyc.metrics.get("level_source", "none"),
+               sigma_prior=info["sigma_prior"], ak_diag=info["ak_diag"], mr_level_ak=info["mr_level_ak"],
+               dfs=info["dfs"], bc_vol=cyc.metrics.get("bc_vol", np.nan), bc_frac=cinfo["bc_frac"],
+               bc_source=cinfo["bc_source"])
     for k, v in prod.items():
         if isinstance(v, tuple):
             row[k] = v[0]
@@ -114,7 +154,7 @@ def run_day(day, max_cycles=None, workers=1, all_cycles=False):
     else:
         rows = [retrieve_cycle(c) for c in todo]
     good = [r for r in rows if "error" not in r]
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     arrays = ("x", "sigma", "resid", "yfit", "sigma_rand", "sigma_sys")
     keys = [k for k in good[0] if k not in arrays] if good else []
     np.savez_compressed(OUT / f"seac4rs_{day}.npz",

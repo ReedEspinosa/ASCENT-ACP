@@ -1,6 +1,6 @@
 # Polar nephelometer retrieval: design plan
 
-*Started 2026-12-09 on branch `polneph-retrieval` (worktree `../ASCENT-ACP-polneph`). Status: design only, no code yet.*
+*Started 2026-12-09 on branch `polneph-retrieval` (worktree `../ASCENT-ACP-polneph`). Status 2026-12-11: SEAC4RS runs end to end (reference run v8, Sect. 11 M3); Sects. 1-10 are the original design, and Sect. 11 records what was built and found.*
 
 ## 1. Goal and scope
 
@@ -210,17 +210,33 @@ It does not import `ASCENT_ACP/`. Shared surfaces later: ASCENT window indices (
     | v4 | 1.36 (2.48) | 1.553 | 0.0057 | 0.967 | 0.83 | **+0.05** / +0.17 / −0.10 | +0.025 (**0.52**), **0.25** |
     | v5 | **1.27 (2.19)** | 1.548 | 0.0057 | 0.966 | 0.85 | +0.11 / +0.19 / −0.17 | +0.025 (0.50), 0.24 |
 
-    | v7 (current) | 1.13 (1.94) | 1.532 | 0.0060 | 0.964 | 1.00 | +0.15 / +0.16 / −0.33 | +0.008 (**0.59**), 0.14 |
+    | v8 (current) | 1.13 (1.94) | 1.528 | 0.0059 | 0.965 | 1.00 (not reported) | +0.11 / +0.16 / −0.26 | +0.004 (**0.59**), 0.13 |
+    | v7 | 1.13 (1.94) | 1.532 | 0.0060 | 0.964 | 1.00 | +0.15 / +0.16 / −0.33 | +0.008 (**0.59**), 0.14 |
     | v6 | **1.13 (1.95)** | 1.549 | 0.0058 | 0.965 | 0.84 | +0.11 / +0.22 / −0.15 | +0.025 (**0.56**), 0.25 |
 
+    v8 (2026-12-11): v7 plus the SP2-scaled coated-BC forward-model error term (`coatedbc.py`, ERROR_MODEL 6.1d; mean amplitude 0.5 ± 0.5) and the information diagnostics (`retrieve.information`, ERROR_MODEL 6.1e). Same 1566 cycles as v7.
+    - Coated-BC term: BC volume fraction of the fine mode p10 / p50 / p90 = 0.4 / 0.7 / 1.1% (max 2.7%; 4 cycles without SP2 use the 0.9% default). mr(532) moves by −0.003 (p10-p90 −0.006 to −0.001); σ(mr) 0.0228 → 0.0230; SSA, mi and χ²/n unchanged. The mr-loading correlation falls from +0.15 to +0.11.
+    - AMS closure: offset +0.015 (non-BB) / +0.035 (BB) at n_OA 1.50 (v7: +0.018 / +0.040); closure needs n_OA 1.530 (p16-p84 1.498-1.560). mr still rises with the SP2 BC fraction (1.512 below 0.5%, 1.518 at 0.5-1%, 1.542 at 1-2%; pooled ρ +0.47, within flights +0.25). The coated term accounts for at most 0.01 per 1% BC, so most of that rise is something that covaries with BC (smoke organics), not concentric coating.
+    - Information: mr information fraction p10 / p50 / p90 = 0.61 / 0.80 / 0.88; response of mr to a uniform change of the truth 0.62 / 0.81 / 0.89. ln mi averaging-kernel diagonal 0.80 (473), 0.81 (532), 0.01 (671). Degrees of freedom for signal 7.3 / 8.5 / 10.1 of 24 state elements.
+    - Draft product `output/POLNEPH_SEAC4RS_2013_cycles_draft_v8.nc` (`polneph-0.2-draft`): `<name>_info`, `<name>_prior_dominated`, `mi_ak`, `mr_level_ak`, `dfs`, `bc_volume_fraction`, `bc_source`. Flagged: mi / SSA / b_abs at 671 nm in 99.5% of cycles (4-8% at 473 / 532), mr in 1%, dV/dln r in 69% of cycles at 0.05 µm and 49-80% above 1.3 µm. `sph_fine` is no longer written; `sph_coarse` is written for 139 of 1589 cycles (information fraction ≥ 0.5).
+    - `run.py` now pins BLAS to one thread per process (threaded OpenBLAS inside the worker pool made a flight more than 10× slower) and takes `POLNEPH_OUT=<subdir>`.
+
     v7 (2026-12-11): prior v2 (`run.PRIOR_V2`, `scripts/prior_table.py`): linear non-spherical fraction with fine 0 ± 0.15 and coarse 0.5 ± 0.5; mr channel-mean level 1.51 ± 0.05 (`POLNEPH_MR_LEVEL_SIGMA`); ln V mean a lognormal (r_v 0.18 µm, ln σ_g 0.7) scaled to the measured b_sca(532), σ 3 → 5 (coarse). The v1 fine-mode spheroids (SPHf 0.85) were a logit-prior artefact; under v2, fine SPH goes to 1 even with a near-flat shape prior. AMS closure: offset +0.018 (non-BB) / +0.040 (BB) at n_OA 1.50; closure needs n_OA 1.535. Coarse SPH: information fraction > 0.5 in only 8% of cycles (median coarse volume fraction 0.15 there). mr(532) information fraction (vs the level prior) p10/50/90 0.58/0.79/0.88.
+
+    Volume prior check (2026-12-11, `POLNEPH_LNV=flat`, flights 0827 / 0906 / 0916, 541 cycles): the lognormal ln V prior mean of v2 against the flat one of v1, everything else as v7. Only the poorly measured edge bins change. Median d ln V (lognormal − flat) per bin:
+
+    | r (µm) | 0.05 | 0.066 | 0.086-0.33 | 0.44-0.75 | 0.98 | 1.29 | 1.69 | 2.21 | 2.9 |
+    |---|---|---|---|---|---|---|---|---|---|
+    | d ln V | −0.98 | −0.06 | −0.02 to +0.06 | +0.15 to +0.21 | −0.02 | −0.30 | −0.98 | −1.86 | −3.6 |
+
+    The flat prior pulled every unmeasured bin toward 1 µm³ cm⁻³, which made a rising tail above 1.3 µm (dV/dln r 0.3 → 0.76 at 2.9 µm) and doubled the 0.05 µm bin; the lognormal mean removes both. Coarse volume fraction 0.083 → 0.066, fine r_v +0.003 µm, r_eff +0.002 µm. mr(532) moves by ≤ 0.002 (rms), SSA by < 0.001, χ²/n by < 0.01. The ln V σ of the top bins is larger with the lognormal mean (2-3 against 1-2) because a small volume has a small Jacobian; the flat prior's tighter σ there came from its own invented volume.
 
     v6 (2026-12-11): polarized stray-light variance (`stray_pol_X`) and the sign fix of the unpolarized stray template (ERROR_MODEL 6.1b). mr investigation: ERROR_MODEL 6.1c. Draft product `output/POLNEPH_SEAC4RS_2013_cycles_draft_v6.nc`. Open decisions for Reed: fine-mode shape prior (−0.009 to −0.012 in mr) and the mr prior (mean 1.50 pulls mr down by about 0.01).
 
     v5 was the reference before v6: patterns rebuilt from v4 residuals (the v3-based set is kept as `data/patterns/seac4rs_from_v3.npz`). Draft product: `output/POLNEPH_SEAC4RS_2013_cycles_draft_v5.nc` (`python -m polneph.export output/run_v5 <out.nc>`).
 
     The b correction removes most of the campaign-wide mr-loading correlation and improves the time correlation with GRASP.
-  - Next: forward-model-error truths (other shapes, coated spheres) in the synthetic loop; ASCENT integration (averaging cycles onto 60 s windows, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ.
+  - Next: ask Schwarz / Perring for the SEAC4RS SP2 mass distributions and coating (LEO) data, to replace the mixing-state bracket of ERROR_MODEL 6.1d; ASCENT integration (averaging cycles onto 60 s windows using `mr_level_ak`, netCDF group layout); DAQ-CA once the pair indices are found; LiNeph / FIREX-AQ; coated truths with noise in the synthetic closed loop (pull distributions).
 - M4: retrieval on SEAC4RS flights; archive regression; timing.
 - M5: Stage 2 error model (dissertation, 2019 JGR, residual analysis), laser-power term.
 - M6: DAQ-CA; then LiNeph/FIREX-AQ; alternative shape tables.

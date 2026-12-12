@@ -85,6 +85,15 @@ def read_noaa_ext(day, base=SEAC4RS_DIR):
     return {k: d[:, c.index(k)] for k in c}
 
 
+def read_sp2(day, base=SEAC4RS_DIR):
+    """NOAA HDSP2 refractory BC mass [ng m^-3 at 273 K, 1013 hPa], 1 s. Returns (t, bc) or None."""
+    try:
+        c, d, _ = read_ict(_one(base / f"SEAC4RS-HDSP2-BC_DC8_{day}_*.ict"))
+    except FileNotFoundError:
+        return None
+    return d[:, 0], d[:, c.index("BC_mass_90_550_nm_HDSP2")]
+
+
 def read_grasp_archive(day, base=SEAC4RS_DIR):
     c, d, _ = read_ict(_one(base / f"SEAC4RS-PINEPH-SSA-PSD-RI_DC8_{day}_*.ict"))
     return {k: d[:, c.index(k)] for k in c}

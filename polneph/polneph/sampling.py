@@ -14,6 +14,7 @@ import numpy as np
 from . import ingest
 
 TAU_CH = 30.0
+BC_DENSITY = 1.8        # g cm^-3, the SP2 archive's assumption (1 ug m^-3 / (g cm^-3) = 1 um^3 cm^-3)
 
 # Angle masks [deg, inclusive] applied to both ln F11 and DoLP, keyed by calibration
 # group or flight day, then channel. Sources: campaign residuals (PLAN M3) and Reed's notes.
@@ -120,6 +121,12 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
     ae = -np.log(tsi450 / tsi550) / np.log(450.0 / 550.0)
     dlnb = np.gradient(np.log(np.where(tsi550 > 0, tsi550, np.nan)), t)
     abs_cols = {"psap470": "Abs470_total", "psap532": "Abs532_total", "psap660": "Abs660_total"}
+    # SP2 refractory BC as a volume concentration on the PI-Neph basis [um^3 cm^-3], chamber-filtered.
+    # Used only to scale the coated-BC forward-model error term (coatedbc.py), never as a constraint.
+    sp2 = ingest.read_sp2(day, base)
+    if sp2 is not None:
+        t_bc = sp2[0]
+        bc_f = chamber_filter(t_bc, np.maximum(sp2[1], 0.0) * 1e-3 / BC_DENSITY * ingest.PI_NEPH_PER_LARGE)
     chan_wl = {c.name: int(round(c.wavelength_um * 1000)) for c in fm.instrument.phase}
     lev, lev_src = level_factors(day) if apply_level else ({473: 1.0, 532: 1.0, 671: 1.0}, "none")
     grid = {c.name: c.angles_deg for c in fm.instrument.phase}
@@ -195,7 +202,8 @@ def build_cycles(day, fm, screens=Screens(), base=ingest.SEAC4RS_DIR, apply_leve
         sel = (t >= t0 + lag) & (t < t1 + lag) & np.isfinite(tsi550)
         cv = float(np.std(tsi550[sel]) / np.mean(tsi550[sel])) if sel.sum() > 5 else np.nan
         aer = float(np.nanmax(ae[sel]) - np.nanmin(ae[sel])) if sel.sum() > 5 else np.nan
-        metrics = dict(lag=lag, lag_r=r, tsi_cv=cv, ae_range=aer, dlnb_dt=rate,
+        bc_vol = _window_mean(t_bc, bc_f, t0 + lag, t1 + lag) if sp2 is not None else np.nan
+        metrics = dict(lag=lag, lag_r=r, tsi_cv=cv, ae_range=aer, dlnb_dt=rate, bc_vol=bc_vol,
                        bsca532=float(g.scat[i]), ratio=ratio, tsi_span=span,
                        bsca={wl: float(pin[wl].scat[k]) for wl, k in slots.items()},
                        level=lev, level_source=lev_src)

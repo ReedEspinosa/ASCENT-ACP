@@ -10,7 +10,9 @@ then the same PI-Neph observables as the archive (ln F11, DoLP at 3-176 deg,
 of that flight (two-pass). Reports the retrieved mr, mi, SSA, SPH(fine) against
 the shell value and the volume-mixing / Maxwell-Garnett effective indices.
 
-Usage: python fme_coated.py [day]
+Usage: python fme_coated.py [day] [--seac4rs] [--variant=name] [--coated=a0]
+--coated=a0 adds the coated-BC error term (polneph.coatedbc) with mean amplitude a0
+(0: variance only), scaled by the true BC volume, as the SP2 would supply it.
 """
 import sys
 from pathlib import Path
@@ -22,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, "/Users/wrespino/Synced/Local_Code_MacBook/GEOSmie_TOA/pymiecoated")
 import mr_sensitivity as ms  # noqa: E402
 from pymiecoated import Mie  # noqa: E402
-from polneph import mie, retrieve, run  # noqa: E402
+from polneph import coatedbc, mie, retrieve, run  # noqa: E402
 
 M_BC = complex(1.95, 0.79)
 OUT = Path(__file__).resolve().parents[1] / "output"
@@ -98,7 +100,7 @@ def maxwell_garnett(m_host, m_inc, f):
     return np.sqrt(e)
 
 
-def main(day="20130827", seac4rs=False, variant="base"):
+def main(day="20130827", seac4rs=False, variant="base", coated=None):
     z = np.load(OUT / "run_v6" / f"seac4rs_{day}.npz")
     nm = list(z["names"])
     lv = [i for i, s in enumerate(nm) if s.startswith("lnV:")]
@@ -113,8 +115,11 @@ def main(day="20130827", seac4rs=False, variant="base"):
     lay = fm.layout
     print(f"{day} cycle {k}: truth PSD = its v6 retrieval; V fine/coarse "
           f"{V[np.array(fm.basis.groups) == 'fine'].sum():.2f}/{V[np.array(fm.basis.groups) == 'coarse'].sum():.2f} um3/cm3")
-    print(f"{'case':>28} {'mr532':>6} {'n_vol':>6} {'n_MG':>6} {'mi532':>7} {'k_MG':>7} {'SSA':>6} {'SSAtr':>6} "
-          f"{'SPHf':>5} {'chi2/n':>6}")
+    cb = coatedbc.CoatedBC(fm, amplitude=(coated, 0.5)) if coated is not None else None
+    v_bc_host = np.trapezoid(np.where(np.exp(lnr) < 0.5, dvdlnr, 0.0), lnr)     # volume that can carry BC
+    print(f"coated-BC error term: {'off' if cb is None else f'on, mean amplitude {coated}'}")
+    print(f"{'case':>28} {'mr532':>6} {'n_vol':>6} {'bias':>7} {'sig_mr':>6} {'mi532':>7} {'k_MG':>7} {'SSA':>6} "
+          f"{'SSAtr':>6} {'SPHf':>5} {'chi2/n':>6}")
     m_s = complex(1.52, 0.003)
     if seac4rs:      # SEAC4RS-like: bulk BC 0.9 % of fine volume, non-absorbing shell
         m_s = complex(1.52, 0.0)
@@ -129,17 +134,23 @@ def main(day="20130827", seac4rs=False, variant="base"):
         y, ssa_t, bsca = observe(fm, dvdlnr, lnr, m_s, fc, ext_bc=ext, wcoat=w)
         prior = run.cycle_prior(fm, ms._S["cfg"], bsca)
         mask = np.isfinite(y)
-        res, _ = retrieve.solve_two_pass(fm, y, cov, mask=mask, prior=prior, T=308.0, P=75000.0)
+        me = None
+        if cb is not None:
+            bc_vol = (fc * w + ext) * v_bc_host
+            me = lambda x, bc_vol=bc_vol: cb.terms(x, bc_vol)[:2]  # noqa: E731
+        res, _ = retrieve.solve_two_pass(fm, y, cov, mask=mask, prior=prior, model_error=me, T=308.0, P=75000.0)
         p = fm.products(res.x)
         f = fc * w + ext
         nvol = (1 - f) * m_s + f * M_BC
         mg = maxwell_garnett(m_s, M_BC, f)
-        print(f"{name:>28} {res.x[lay.index['mr:g532']]:6.3f} {nvol.real:6.3f} {mg.real:6.3f} "
+        print(f"{name:>28} {res.x[lay.index['mr:g532']]:6.3f} {nvol.real:6.3f} "
+              f"{res.x[lay.index['mr:g532']] - nvol.real:+7.3f} {res.sigma[lay.index['mr:g532']]:6.3f} "
               f"{np.exp(res.x[lay.index['lnmi:g532']]):7.4f} {mg.imag:7.4f} {p['g532']['ssa']:6.3f} "
               f"{ssa_t['g532']:6.3f} {p['sph']['fine']:5.2f} {res.chi2 / res.n_obs:6.3f}", flush=True)
 
 
 if __name__ == "__main__":
     var = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--variant=")), "base")
+    coat = next((float(a.split("=", 1)[1]) for a in sys.argv if a.startswith("--coated=")), None)
     main(*([a for a in sys.argv[1:2] if not a.startswith("--")] or ["20130827"]), seac4rs="--seac4rs" in sys.argv,
-         variant=var)
+         variant=var, coated=coat)

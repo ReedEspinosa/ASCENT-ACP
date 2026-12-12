@@ -119,6 +119,7 @@ class Result:
     n_iter: int
     converged: bool
     J: np.ndarray = field(repr=False, default=None)
+    shift: np.ndarray = field(repr=False, default=None)   # mean model-error correction subtracted from y
 
     @property
     def sigma(self):
@@ -244,7 +245,7 @@ def solve(fm, y, S, mask=None, prior=None, x0=None, bounds=Bounds(), maxiter=40,
                   converged=converged, J=Jw)
 
 
-def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, **cov_kwargs):
+def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, model_error=None, **cov_kwargs):
     """Retrieval with the covariance rebuilt from the model after pass 1.
 
     Pass 1 builds S from the (smoothed) measurement. Later passes build S from
@@ -254,6 +255,11 @@ def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, **cov_kwarg
     +0.08 and SPH(fine) by -0.1 to -0.4, because the low-rank templates take on
     the noise pattern. Two passes remove this (bias <= 0.006 in mr; spread ~ the
     Laplace sigma). Returns the final Result and the last S.
+
+    model_error: optional callable x -> (mu, [(v, sigma), ...]) with full-length
+    vectors, evaluated at the pass-1 state: a forward-model error with mean mu
+    (subtracted from y) and covariance sum sigma^2 v v^T (added to S and to the
+    systematic part), e.g. coatedbc.CoatedBC.terms. Result.shift holds mu.
     """
     na = len(fm.instrument.absorption)
     S = cov_model.build(fm, y, mask=mask, **cov_kwargs)
@@ -270,7 +276,18 @@ def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, **cov_kwarg
             S = cov_model.build(fm, ym, mask=mask, **kw)
         except TypeError:
             S = cov_model.build(fm, ym, mask=mask)
-        res = solve(fm, y, S, mask=mask, prior=prior, x0=res.x)
+        y_fit, mu = y, None
+        if model_error is not None:
+            mu, cols = model_error(res.x)
+            sel = np.ones(fm.ny, bool) if mask is None else np.asarray(mask, bool)
+            add = sum(s ** 2 * np.outer(v[sel], v[sel]) for v, s in cols)
+            S = S + add
+            last = getattr(cov_model, "last", None)
+            if last and "systematic" in last:
+                last["systematic"] = last["systematic"] + add
+            y_fit = y - mu
+        res = solve(fm, y_fit, S, mask=mask, prior=prior, x0=res.x)
+        res.shift = mu
     return res, S
 
 
@@ -289,6 +306,35 @@ def split_covariance(res, S, S_parts):
         A = solve_triangular(L, solve_triangular(L, Sp, lower=True).T, lower=True)
         out[name] = K @ A @ K.T
     return out
+
+
+def information(layout, res, prior):
+    """How much of the solution comes from the data rather than the prior.
+
+    With prior covariance Ca = P^-1 and posterior C, the averaging kernel is
+    A = I - C P: the linearized response of the retrieved state to a change of
+    the true state, x_hat - xa = A (x_true - xa).
+    - sigma_prior: marginal prior sigma per state element (sqrt diag Ca). The
+      information fraction of any scalar product f = g.x is
+      1 - (g C g)/(g Ca g), which equals the response of f to a change of the
+      truth distributed as the prior expects (along Ca g). It credits the data
+      at the other wavelengths through the spectral-smoothness priors.
+    - ak_diag: diag(A), the response of an element to a change of the truth in
+      that element alone. Small for an element that is carried by a smoothness
+      prior from its neighbours (e.g. ln mi at a wavelength without absorption
+      data), even when its information fraction is high.
+    - mr_level_ak: response of each channel's mr to a spectrally uniform change
+      of the true mr (what the mr level prior pulls on); use it to undo or
+      weight the prior pull when averaging cycles.
+    - dfs: trace(A), degrees of freedom for signal.
+    """
+    xa, P = prior
+    Ca = np.linalg.inv(P)
+    A = np.eye(layout.n) - res.cov @ P
+    e = np.zeros(layout.n)
+    e[layout.s_mr] = 1.0
+    return dict(Ca=Ca, sigma_prior=np.sqrt(np.diag(Ca)), ak_diag=np.diag(A).copy(),
+                mr_level_ak=(A @ e)[layout.s_mr], dfs=float(np.trace(A)))
 
 
 def propagate(fm, res, h=1e-5, covs=None):
