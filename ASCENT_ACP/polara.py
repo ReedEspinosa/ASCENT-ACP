@@ -315,7 +315,8 @@ def write(w, cyc, m, cfg):
             "uncertainty, <name>_random and <name>_systematic its two parts (the "
             "systematic part is common to neighbouring cycles and does not average "
             "down). The uncertainties of refractive_index_imag and dvdlnr are in "
-            "logarithmic units (sigma of ln x), as their long_name says. " + basis_txt),
+            "logarithmic units (sigma of ln x); every variable states its scale in "
+            "the attribute sigma_scale. " + basis_txt),
         "sigma_convention": "1-sigma, symmetric (in ln x where stated)",
     })
 
@@ -368,6 +369,16 @@ def write(w, cyc, m, cfg):
             continue
         if base in STATE_BASES:
             attrs["state"] = _state_note(state, src)
+        if group == G_UNC:
+            # a sigma in ln x says so in its attributes, whatever its name was
+            is_ln = kind == "ln" or "ln" in str(attrs.get("units", "")).split("(")[-1]
+            attrs["sigma_scale"] = ("logarithmic: 1-sigma of ln x (sigma_x is about x times "
+                                    "this value)" if is_ln else "absolute: 1-sigma of x")
+            if is_ln:
+                attrs["units"] = "1"
+                ln = str(attrs.get("long_name", out_name))
+                if "ln" not in ln.replace("dln", ""):
+                    attrs["long_name"] = ln + " (sigma of the natural logarithm)"
         if base in EXTENSIVE:
             if ext:
                 a = np.asarray(a, float) * fac.reshape((-1,) + (1,) * (a.ndim - 1))

@@ -161,6 +161,12 @@ def test_cycles_are_placed_on_flights_and_windows(tmp_path):
     # the state attribute is on the products that have a humidity state only
     assert "chamber" in p.refractive_index_real.attrs["state"]
     assert "state" not in p.chi2_per_observation.attrs
+    # every sigma states its scale
+    assert u.dvdlnr.attrs["sigma_scale"].startswith("logarithmic")
+    assert u.refractive_index_real.attrs["sigma_scale"].startswith("absolute")
+    assert u.refractive_index_imag.attrs["sigma_scale"].startswith("logarithmic")
+    assert u.refractive_index_imag.attrs["units"] == "1"
+    assert "logarithm" in u.refractive_index_imag.attrs["long_name"]
     assert str(p.level_source.values[0]) == "crd"
     # native target: nothing converted, labelled STP
     assert float(p.scattering[0, 0]) == pytest.approx(50.0)
