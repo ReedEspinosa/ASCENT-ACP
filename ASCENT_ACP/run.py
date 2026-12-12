@@ -26,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import (basis, filtering, fit_state, merge, netcdf_export, pipeline,
+from . import (basis, filtering, fit_state, flights, merge, netcdf_export, pipeline,
                results, sizebins, varmap, windows)
 from .config import PipelineConfig
 
@@ -218,8 +218,9 @@ def _coarse_windows(df, masks, wdf, cfg):
 def _overlap_windows(df, masks, wdf, cfg):
     """SMPS/optical-sizer number ratio in psd.overlap_band_um for the
     anchored PSD correction: per window (``smps_opc_ratio_window``) and its
-    median over the QC-passing windows of the same UTC date
-    (``smps_opc_ratio``, the value the fit uses); ``*_fallback`` for the
+    median over the QC-passing windows of the same flight date
+    (``smps_opc_ratio``, the value the fit uses; the takeoff date, so that a
+    flight landing after UTC midnight is one group); ``*_fallback`` for the
     fallback sizer. 1.0 where the instruments do not overlap."""
     import numpy as np
     import pandas as pd
@@ -230,7 +231,7 @@ def _overlap_windows(df, masks, wdf, cfg):
     sb = sizebins.load_bins(cfg.psd.smps_bins_csv)
     S = windows.aggregate_columns(df, varmap.resolve_bins(df, "SMPS"), masks, cfg).reindex(wdf.index)
     good = (wdf["window_qc_flag"] == 0).to_numpy()
-    day = wdf.index.normalize()
+    day = flights.takeoff_day(wdf.index, df, cfg)
     out = wdf.copy()
     for key, tag, csv in (("smps_opc_ratio", cfg.psd.optical_instrument_tag, cfg.psd.las_bins_csv),
                           ("smps_opc_ratio_fallback", cfg.psd.fallback_instrument_tag,

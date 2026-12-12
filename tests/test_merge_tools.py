@@ -102,3 +102,95 @@ def test_add_instruments_joins_new_columns_only(tmp_path, monkeypatch):
     cfg.paths.input_pkl = str(src)
     with pytest.raises((ValueError, FileExistsError)):
         merge.add_instruments(cfg, ["DACOM"], src, src_meta, force=True)
+
+
+# --------------------------------------------------------------------------- #
+# flights that land after UTC midnight
+# --------------------------------------------------------------------------- #
+def _ict(path, t0, t1, step=60):
+    """Minimal ICARTT file: one variable, times t0..t1 (s after midnight of the file date)."""
+    header = ["5, 1001", "PI", "X", "var, 1", "Start_UTC, x"]
+    rows = [f"{t}, 1.0" for t in range(int(t0), int(t1) + 1, step)]
+    path.write_text("\n".join(header + rows) + "\n")
+
+
+def _midnight_cfg(tmp_path, marker="HSK"):
+    cfg = PipelineConfig(campaign="TEST", year="2016")
+    cfg.merge.icartt_dir = str(tmp_path)
+    cfg.merge.filename_regex = r"^T-(?P<instr>[A-Z]+)_DC8_(?P<date>\d{8})_R\d+(_L\d)?\.ict$"
+    cfg.merge.flight_marker_instrument = marker
+    cfg.merge.instruments = []
+    cfg.merge.staging_dir = str(tmp_path / "staging")
+    return cfg
+
+
+def test_timeline_follows_a_flight_past_utc_midnight(tmp_path):
+    src = tmp_path / "ict"
+    src.mkdir()
+    _ict(src / "T-HSK_DC8_20160501_R0.ict", 83100, 111360)      # 23:05 -> 06:56 next day
+    _ict(src / "T-OPT_DC8_20160501_R0.ict", 83200, 111000)
+    _ict(src / "T-HSK_DC8_20160502_R0.ict", 82800, 85000)       # next flight, lands before midnight
+    _ict(src / "T-OPT_DC8_20160502_R0.ict", 82900, 84900)
+    cfg = _midnight_cfg(tmp_path)
+    cfg.merge.icartt_dir = str(src)
+    dates, staging = merge.stage_files(cfg, "2016")
+    assert dates == ["2016-05-01", "2016-05-02"]
+
+    assert merge.date_end_seconds(cfg, staging, "2016-05-01") == 111360
+    d, start, end = merge.date_timeline(cfg, staging, "2016-05-01")
+    assert start == "2016-05-01 00:00:00"
+    assert end == "2016-05-02 07:01:00"                          # last record + 300 s
+    # a directory of its own with only that date's files, so that the engine,
+    # which picks files by the dates the timeline spans, leaves the next flight out
+    assert d != staging
+    import os
+    assert sorted(os.listdir(d)) == ["T-HSK_DC8_20160501_R0.ict", "T-OPT_DC8_20160501_R0.ict"]
+
+    # a flight inside its UTC day keeps the one-day timeline and the shared directory
+    assert merge.date_timeline(cfg, staging, "2016-05-02") == (
+        staging, "2016-05-02 00:00:00", "2016-05-02 23:59:59")
+
+
+def test_timeline_without_marker_file_uses_the_other_files(tmp_path):
+    src = tmp_path / "ict"
+    src.mkdir()
+    _ict(src / "T-OPT_DC8_20160418_R0.ict", 83000, 99980)
+    cfg = _midnight_cfg(tmp_path)
+    cfg.merge.icartt_dir = str(src)
+    _, staging = merge.stage_files(cfg, "2016")
+    assert merge.date_timeline(cfg, staging, "2016-04-18")[2] == "2016-04-19 03:51:20"
+
+
+def test_timeline_extension_is_capped(tmp_path):
+    src = tmp_path / "ict"
+    src.mkdir()
+    _ict(src / "T-HSK_DC8_20160418_R0.ict", 83000, 400000, step=3600)   # corrupt time column
+    cfg = _midnight_cfg(tmp_path)
+    cfg.merge.icartt_dir = str(src)
+    _, staging = merge.stage_files(cfg, "2016")
+    assert merge.date_timeline(cfg, staging, "2016-04-18")[2] == "2016-04-19 12:00:00"
+
+
+def test_concat_combines_rows_two_dates_share():
+    i1 = pd.date_range("2016-05-01 23:59:58", periods=4, freq="1s", tz="UTC")     # into 05-02
+    i2 = pd.date_range("2016-05-02 00:00:00", periods=3, freq="1s", tz="UTC")
+    a = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [np.nan] * 4}, index=i1)
+    b = pd.DataFrame({"x": [np.nan, np.nan, 9.0], "y": [5.0, 6.0, 7.0]}, index=i2)
+    out = merge._concat_dates([a, b])
+    assert out.index.is_unique and out.index.is_monotonic_increasing and len(out) == 5
+    assert out["x"].tolist() == [1.0, 2.0, 3.0, 4.0, 9.0]        # the flight in the air wins
+    assert out["y"].tolist()[2:] == [5.0, 6.0, 7.0]              # and the other columns are kept
+
+
+def test_takeoff_day_keeps_a_flight_together():
+    from ASCENT_ACP import flights
+    i1 = pd.date_range("2021-05-13 22:00", "2021-05-14 02:00", freq="1s", tz="UTC")
+    i2 = pd.date_range("2021-05-14 15:00", "2021-05-14 16:00", freq="1s", tz="UTC")
+    df = pd.DataFrame({"x": 1.0}, index=i1.append(i2))
+    w = pd.DatetimeIndex(["2021-05-13 23:00:30", "2021-05-14 01:00:30", "2021-05-14 15:30:30"], tz="UTC")
+    day = flights.takeoff_day(w, df, PipelineConfig())
+    assert list(day.strftime("%Y-%m-%d")) == ["2021-05-13", "2021-05-13", "2021-05-14"]
+    # a flight inside its UTC day: identical to the UTC date
+    i3 = pd.date_range("2021-05-13 12:00", periods=600, freq="1s", tz="UTC")
+    assert (flights.takeoff_day(i3[::60], pd.DataFrame({"x": 1.0}, index=i3), PipelineConfig())
+            == i3[::60].normalize()).all()

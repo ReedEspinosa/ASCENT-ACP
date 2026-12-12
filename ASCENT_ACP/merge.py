@@ -6,9 +6,13 @@ all come from ``MergeConfig``. The merge engine
 (``icartt_read_and_merge.icartt_merger``) is called unchanged.
 
 Memory-safe by construction: a year-long native-cadence master timeline would
-exhaust RAM, so each flight date is merged on its own one-day timeline and the
-(already dropna'd) per-date frames are row-concatenated. Flights are assumed not
-to cross UTC midnight (a warning is logged otherwise).
+exhaust RAM, so each flight date is merged on its own timeline and the
+(already dropna'd) per-date frames are row-concatenated. The timeline of a
+date runs from 00:00:00 UTC to 23:59:59, or to the end of that date's flight
+when it lands after UTC midnight (``date_timeline``): ICARTT times count
+seconds from midnight of the takeoff date and simply exceed 86400. Until
+2026-12-11 every date stopped at 23:59:59, which dropped 70% of the KORUS-AQ
+flight time and 8.5% of SEAC4RS.
 """
 
 import argparse
@@ -24,6 +28,7 @@ import pandas as pd
 import icartt_read_and_merge as ict
 from icartt_read_and_merge.icartt_read_and_merge import _merge_meta_dicts
 
+from . import icartt_headers
 from .config import PipelineConfig
 
 
@@ -80,6 +85,84 @@ def stage_files(cfg, year):
         dates.add(iso)
     print(f"Staged {len(keep)} files for {year} into {staging} ({len(dates)} flight dates)")
     return sorted(dates), staging
+
+
+_TIMELINE_PAD_S = 300.0              # kept after the last marker record
+_MAX_PAST_MIDNIGHT_S = 12 * 3600.0   # guard against a corrupt time column
+
+
+def date_end_seconds(cfg, staging, iso):
+    """Last record of the staged files dated ``iso``, in seconds after UTC
+    midnight of ``iso`` (above 86400 when the flight lands the next day).
+
+    Taken from the flight-marker instrument's files of that date; from all
+    of the date's files where the marker has none. None if nothing is read.
+    """
+    regex = re.compile(cfg.merge.filename_regex)
+    marker = (cfg.merge.flight_marker_instrument or "").upper()
+    ends = {True: [], False: []}
+    if not os.path.isdir(staging):
+        return None
+    for fname in sorted(os.listdir(staging)):
+        m = regex.match(fname)
+        if not m:
+            continue
+        if pd.to_datetime(m.group("date"), format=cfg.merge.date_format).strftime("%Y-%m-%d") != iso:
+            continue
+        path = os.path.join(staging, fname)
+        try:
+            n_header = int(open(path).readline().split(",")[0])
+            t1 = icartt_headers._file_time_range(path, n_header)[1]
+        except (ValueError, OSError):
+            continue
+        if t1 is not None and t1 == t1:
+            ends[m.group("instr").upper() == marker].append(float(t1))
+    use = ends[True] or ends[False]
+    return max(use) if use else None
+
+
+def date_timeline(cfg, staging, iso):
+    """(directory, start, end) of the master timeline for flight date ``iso``.
+
+    A date whose flight ends before UTC midnight keeps the one-day timeline
+    on the shared staging directory. A date whose flight ends after midnight
+    gets a timeline to its last record (+ ``_TIMELINE_PAD_S``) and a
+    directory of its own that holds only that date's files: the merge engine
+    selects files by the dates the timeline spans, and the next date's files
+    belong to the next flight.
+    """
+    start, end = f"{iso} 00:00:00", f"{iso} 23:59:59"
+    t1 = date_end_seconds(cfg, staging, iso)
+    if t1 is None or t1 <= 86399.0:
+        return staging, start, end
+    t1 = min(t1 + _TIMELINE_PAD_S, 86400.0 + _MAX_PAST_MIDNIGHT_S)
+    end = (pd.Timestamp(iso) + pd.Timedelta(seconds=int(-(-t1 // 1)))).strftime("%Y-%m-%d %H:%M:%S")
+    regex = re.compile(cfg.merge.filename_regex)
+    one = os.path.join(staging.rstrip("/") + "_bydate", iso.replace("-", ""))
+    os.makedirs(one, exist_ok=True)
+    for f in os.listdir(one):
+        os.unlink(os.path.join(one, f))
+    for fname in sorted(os.listdir(staging)):
+        m = regex.match(fname)
+        if m and pd.to_datetime(m.group("date"), format=cfg.merge.date_format).strftime("%Y-%m-%d") == iso:
+            os.symlink(os.path.realpath(os.path.join(staging, fname)), os.path.join(one, fname))
+    print(f"  {iso}: flight ends after UTC midnight; timeline to {end}", flush=True)
+    return one, start, end
+
+
+def _concat_dates(frames):
+    """Row-concatenate per-date frames. Where two dates hold the same
+    timestamp (one flight's tail after midnight and the next date's first
+    records) the rows are combined, first non-missing value per column."""
+    df = pd.concat(frames, axis=0).sort_index(kind="stable")
+    dup = df.index.duplicated(keep=False)
+    n_dup = int(df.index.duplicated().sum())
+    if n_dup:
+        print(f"WARNING: {n_dup} timestamps occur in two per-date frames; combined "
+              "(first non-missing value per column)")
+        merged = df[dup].groupby(level=0).first()
+        df = pd.concat([df[~dup], merged], axis=0).sort_index(kind="stable")
+    return df
 
 
 _REVISION = re.compile(r"_R(\d+)(?=[_.])")
@@ -175,10 +258,11 @@ def run_merge(cfg, dates=None):
         t0 = time.time()
         print(f"\n##### [{year}] {iso} ({i}/{len(all_dates)}) #####", flush=True)
         try:
+            src, t_start, t_end = date_timeline(cfg, staging, iso)
             df, meta = ict.icartt_merger(
-                icartt_directory=staging,
+                icartt_directory=src,
                 mode_input=cfg.merge.merge_mode,
-                master_timeline=[f"{iso} 00:00:00", f"{iso} 23:59:59", step],
+                master_timeline=[t_start, t_end, step],
                 pickle_directory=None,
                 prefix_instr_name=cfg.merge.prefix_instr_name,
                 n_workers=cfg.merge.n_workers,
@@ -195,12 +279,8 @@ def run_merge(cfg, dates=None):
     if not frames:
         raise RuntimeError(f"No dates merged successfully for {year}")
 
-    df_year = pd.concat(frames, axis=0).sort_index()
+    df_year = _concat_dates(frames)
     del frames
-    n_dup = int(df_year.index.duplicated().sum())
-    if n_dup:
-        print(f"WARNING [{year}]: {n_dup} duplicate timestamps after concat; keeping first")
-        df_year = df_year[~df_year.index.duplicated(keep="first")]
     if exclude:
         drop = [c for c in df_year.columns if any(p.search(c) for p in exclude)]
         if drop:
@@ -277,7 +357,10 @@ def add_instruments(cfg, tokens, source_pkl, source_meta, force=False):
     sub.merge.instruments = list(tokens)
     year = cfg.year
     all_dates, staging = stage_files(sub, year)
+    # a flight date is in the frame if any of its rows is, including the
+    # hours after midnight of a flight that took off the day before
     have = set(df.index.normalize().strftime("%Y-%m-%d"))
+    have |= set((df.index - pd.Timedelta(hours=12)).normalize().strftime("%Y-%m-%d"))
     dates = [d for d in all_dates if d in have]
     print(f"[{year}] adding {tokens}: {len(dates)} of {len(have)} merged dates have files "
           f"({len(all_dates) - len(dates)} file dates not in the merged frame)")
@@ -285,10 +368,10 @@ def add_instruments(cfg, tokens, source_pkl, source_meta, force=False):
     frames, metas, failed = [], [meta], []
     for i, iso in enumerate(dates, 1):
         try:
+            src, t_start, t_end = date_timeline(sub, staging, iso)
             d, m = ict.icartt_merger(
-                icartt_directory=staging, mode_input=cfg.merge.merge_mode,
-                master_timeline=[f"{iso} 00:00:00", f"{iso} 23:59:59",
-                                 cfg.merge.master_timeline_step_s],
+                icartt_directory=src, mode_input=cfg.merge.merge_mode,
+                master_timeline=[t_start, t_end, cfg.merge.master_timeline_step_s],
                 pickle_directory=None, prefix_instr_name=cfg.merge.prefix_instr_name,
                 n_workers=cfg.merge.n_workers)
         except Exception:
@@ -300,8 +383,7 @@ def add_instruments(cfg, tokens, source_pkl, source_meta, force=False):
         print(f"##### [{year}] {iso} ({i}/{len(dates)}): {d.shape[0]} x {d.shape[1]}", flush=True)
     if not frames:
         raise RuntimeError(f"No dates merged for {tokens}")
-    add = pd.concat(frames, axis=0).sort_index()
-    add = add[~add.index.duplicated(keep="first")]
+    add = _concat_dates(frames)
     add = add.drop(columns=[c for c in add.columns if any(p.search(c) for p in exclude)])
     clash = [c for c in add.columns if c in df.columns]
     if clash:

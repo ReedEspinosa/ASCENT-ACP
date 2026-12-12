@@ -171,6 +171,31 @@ def build(df, cfg):
     )
 
 
+def takeoff_day(times, df, cfg):
+    """Takeoff date (UTC-midnight Timestamp) of the flight each of ``times``
+    belongs to; the UTC date of the time itself where it lies in no flight.
+    For a flight that lands after UTC midnight this keeps the whole flight
+    under one date."""
+    import pandas as pd
+
+    times = pd.DatetimeIndex(times)
+    day = times.normalize()
+    if len(times) == 0 or len(df) == 0:
+        return day
+    fg = build(df, cfg)
+    epoch = np.asarray(df.index.view("int64"), dtype="int64") / 1e9
+    t = np.asarray(times.view("int64"), dtype="int64") / 1e9
+    j = np.clip(np.searchsorted(epoch, t), 0, len(epoch) - 1)
+    fl = fg.row_flight[j]
+    mid = pd.to_datetime(np.asarray(fg.midnight_epoch_s, float)[np.clip(fl, 0, None)],
+                         unit="s", utc=True)
+    mid = mid.tz_localize(None) if times.tz is None else mid.tz_convert(times.tz)
+    out = pd.Series(day)
+    on = fl >= 0
+    out[on] = mid[on]
+    return pd.DatetimeIndex(out)
+
+
 def scatter(grid, values, fill=np.nan, dtype=np.float32):
     """Scatter per-row values onto the (flight, seconds-of-day) grid."""
     out = np.full((grid.n_flights, grid.n_seconds), fill, dtype)
