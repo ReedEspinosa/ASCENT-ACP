@@ -17,7 +17,7 @@ at the chamber RH, with its own size distribution. POLARA values are taken
 at the dry (20% RH) state where the file has one.
 
 Pages:
-  01 state: imaginary RI (as retrieved and with the water removed), its
+  01 state: imaginary RI (as retrieved and of the dry state), its
      spectral dependence, real RI, kappa, SSA
   02 optics: scattering, absorption, ambient state
   03 size distribution: fine-mode volume, effective radius, median spectra
@@ -147,21 +147,30 @@ def run(path, out, label=None):
 
     with PdfPages(out / f"{label}_POLARA_vs_ISARA.pdf") as pdf:
         # ---- 01 state
-        # POLARA imaginary RI of the chamber state, and scaled to 20% RH by the
-        # water volume (volume mixing with non-absorbing water)
+        # POLARA imaginary RI of the chamber state and of the dry (20% RH) state.
+        # polara-0.3.1 files carry the dry value; for older ones it is the
+        # chamber value times the chamber-to-dry volume ratio (the same thing:
+        # volume mixing with non-absorbing water).
         mi_g = P("refractive_index_imag", kg, "refractive_index_imag")
         mi_b = P("refractive_index_imag", kb, "refractive_index_imag")
-        dry3 = gf_dry[c] ** -3
+        has_dry = "refractive_index_imag_dry" in p
+        if has_dry:
+            mi_g_dry = P("refractive_index_imag_dry", kg, "refractive_index_imag")
+            mi_b_dry = P("refractive_index_imag_dry", kb, "refractive_index_imag")
+            u_lnmi_dry = p["u_refractive_index_imag_dry"][c, kg]
+        else:
+            mi_g_dry, mi_b_dry = mi_g * gf_dry[c] ** -3, mi_b * gf_dry[c] ** -3
+            u_lnmi_dry = p["u_refractive_index_imag"][c, kg]
         fig, ax = page(f"{head}: retrieved state", 2, 4, size=(15.5, 8.4))
         S["iri_532_chamber"] = density(ax[0, 0], k532, mi_g, "ISARA dry imaginary RI, 532 nm",
                                        "POLARA imaginary RI, 532 nm, chamber RH", log=True,
                                        title="Imaginary RI 532 nm, as retrieved")
-        S["iri_532"] = density(ax[0, 1], k532, mi_g * dry3, "ISARA dry imaginary RI, 532 nm",
-                               "POLARA imaginary RI, 532 nm, scaled to 20% RH", log=True,
-                               title="Imaginary RI 532 nm, water removed")
-        S["iri_473"] = density(ax[0, 2], k473, mi_b * dry3, "ISARA dry imaginary RI, 473 nm (spectral slope)",
-                               "POLARA imaginary RI, 473 nm, scaled to 20% RH", log=True,
-                               title="Imaginary RI 473 nm, water removed")
+        S["iri_532"] = density(ax[0, 1], k532, mi_g_dry, "ISARA dry imaginary RI, 532 nm",
+                               "POLARA imaginary RI, 532 nm, at 20% RH", log=True,
+                               title="Imaginary RI 532 nm, dry state")
+        S["iri_473"] = density(ax[0, 2], k473, mi_b_dry, "ISARA dry imaginary RI, 473 nm (spectral slope)",
+                               "POLARA imaginary RI, 473 nm, at 20% RH", log=True,
+                               title="Imaginary RI 473 nm, dry state")
         with np.errstate(invalid="ignore", divide="ignore"):
             hists(ax[0, 3], [(k473 / k532, "ISARA", C_I), (mi_b / mi_g, "POLARA", C_P)],
                   "imaginary RI at 473 nm over 532 nm", title="Spectral dependence of the imaginary RI",
@@ -175,10 +184,11 @@ def run(path, out, label=None):
         S["ssa_amb"] = density(ax[1, 3], I("ssa_amb", 532), P("ssa_ambient", kg, "ssa"),
                                "ISARA ambient SSA, modeled, 532 nm", "POLARA ambient SSA, 532 nm",
                                title="Ambient SSA, 532 nm")
-        finish(fig, pdf, out, "01_state", n_note + " POLARA retrieves the imaginary RI at the chamber RH and the "
-               "file has no dry value; 'water removed' multiplies it by the chamber-to-dry volume ratio "
-               "(growth_factor_dry to the power -3), which assumes the water does not absorb. ISARA is the dry "
-               "state behind the impactor, with one real RI for all wavelengths.")
+        finish(fig, pdf, out, "01_state", n_note + " POLARA retrieves the imaginary RI at the chamber RH; its dry "
+               "value is that of the 20% RH state, " + ("as given in the file" if has_dry else
+                                                         "computed here from growth_factor_dry (older file)")
+               + " (volume mixing with non-absorbing water). ISARA is the dry state behind the impactor, with "
+               "one real RI for all wavelengths.")
 
         # ---- 02 optics
         fig, ax = page(f"{head}: scattering, absorption and the ambient state", 2, 3)
@@ -264,8 +274,7 @@ def run(path, out, label=None):
         fig, ax = page(f"{head}: difference in units of the combined stated uncertainty", 1, 4, size=(13.5, 4.8))
         with np.errstate(invalid="ignore", divide="ignore"):
             z = {
-                "ln imaginary RI, 532 nm": (np.log(mi_g * dry3 / k532)
-                                            / np.hypot(p["u_refractive_index_imag"][c, kg], I("u_iri") / k532)),
+                "ln imaginary RI, 532 nm": np.log(mi_g_dry / k532) / np.hypot(u_lnmi_dry, I("u_iri") / k532),
                 "kappa": (kap_ok - I("kappa")) / np.hypot(p["u_kappa"][c], I("u_kappa")),
                 "dry SSA, 532 nm": ((P("ssa_dry", kg, "ssa") - I("ssa_dry", 532))
                                     / np.hypot(p["u_ssa_dry"][c, kg], I("u_ssa_dry", 532))),
@@ -296,7 +305,7 @@ def run(path, out, label=None):
         fnum = w.flight_numbers[w["flight"][i]]
         flights = np.unique(fnum)
         rows = (("dry real RI", I("rri"), P("refractive_index_real_dry", kg, "refractive_index_real"), False),
-                ("imaginary RI, 532 nm", k532, mi_g * dry3, True),
+                ("imaginary RI, 532 nm", k532, mi_g_dry, True),
                 ("kappa", I("kappa"), kap_ok, False),
                 ("dry SSA, 532 nm", I("ssa_dry", 532), P("ssa_dry", kg, "ssa"), False))
         S["per_flight"] = {}
@@ -337,7 +346,7 @@ def run(path, out, label=None):
         # ---- 06 altitude profiles
         fig, ax = page(f"{head}: altitude profiles of the pairs (median, interquartile range, 1 km bins)", 1, 5,
                        size=(14.5, 5.6))
-        profile(ax[0, 0], alt, [(k532, "ISARA", C_I), (mi_g * dry3, "POLARA", C_P)], "imaginary RI, 532 nm",
+        profile(ax[0, 0], alt, [(k532, "ISARA", C_I), (mi_g_dry, "POLARA", C_P)], "imaginary RI, 532 nm",
                 log=True, title="Imaginary RI")
         profile(ax[0, 1], alt, [(I("kappa"), "ISARA", C_I), (kap_ok, "POLARA", C_P)], "kappa", title="Kappa")
         profile(ax[0, 2], alt, [(I("ssa_dry", 532), "ISARA", C_I), (P("ssa_dry", kg, "ssa"), "POLARA", C_P)],
@@ -352,7 +361,7 @@ def run(path, out, label=None):
         # ---- 07 difference against conditions
         fig, ax = page(f"{head}: where the differences sit", 2, 4)
         with np.errstate(invalid="ignore", divide="ignore"):
-            r_iri = mi_g * dry3 / k532
+            r_iri = mi_g_dry / k532
             r_iri_raw = mi_g / k532
         # kappa as a ratio: the difference grows with kappa itself, and kappa
         # rises with humidity, so a difference against chamber RH misleads
@@ -369,7 +378,7 @@ def run(path, out, label=None):
               (p["bc_volume_fraction"][c] * 100, "BC share of the fine volume (%)", True, "Against BC share"))
         for j, (x, xl, lg, title) in enumerate(xs):
             binned(ax[0, j], x, r_iri, xl, "imaginary RI 532 nm, POLARA / ISARA", log=lg, ref=1.0, color=C_P,
-                   label="water removed")
+                   label="dry state (20% RH)")
             binned(ax[1, j], x, r_k, xl, "kappa, POLARA / ISARA", log=lg, ref=1.0, color=C_P)
             ax[1, j].set_ylim(0.9, 1.6)
             ax[0, j].set_title(title, loc="left")
@@ -378,7 +387,7 @@ def run(path, out, label=None):
         ax[0, 0].legend(fontsize=7.5, loc="upper right")
         finish(fig, pdf, out, "07_difference_vs_conditions",
                "Median and interquartile band in ten quantile bins of the x variable. The POLARA imaginary RI is "
-               "scaled to 20% RH by the water volume, except the second line of the first panel. Kappa ratio for "
+               "that of the 20% RH state, except the second line of the first panel. Kappa ratio for "
                f"ISARA kappa above {KAPPA_MIN}; over all pairs POLARA kappa = {slope:.2f} x ISARA kappa "
                f"{icpt:+.3f} (Theil-Sen).")
 
@@ -401,6 +410,7 @@ def run(path, out, label=None):
                 return a
             series = (
                 ("imaginary RI\n532 nm", w["iri"][mw],
+                 pol("refractive_index_imag_dry", kg, "refractive_index_imag") if has_dry else
                  pol("refractive_index_imag", kg, "refractive_index_imag") * gf_dry[mc] ** -3, True),
                 ("kappa", w["kappa"][mw], np.where(p["kappa_source"][mc] == "frh", p["kappa"][mc], np.nan), False),
                 ("dry SSA\n532 nm", w.at("ssa_dry", 532)[mw], pol("ssa_dry", kg, "ssa"), False),
@@ -438,8 +448,8 @@ def run(path, out, label=None):
           f"{S['n_cycles']} cycles in the file. Ratios and differences are POLARA over, or minus, ISARA.", "",
           "| quantity | median | p10 to p90 | r | pairs |", "|---|---|---|---|---|",
           line("imaginary RI 532 nm as retrieved (chamber RH), ratio", "iri_532_chamber", ".2f", ""),
-          line("imaginary RI 532 nm, water removed, ratio", "iri_532", ".2f", ""),
-          line("imaginary RI 473 nm, water removed, ratio", "iri_473", ".2f", ""),
+          line("imaginary RI 532 nm, dry state (20% RH), ratio", "iri_532", ".2f", ""),
+          line("imaginary RI 473 nm, dry state (20% RH), ratio", "iri_473", ".2f", ""),
           line("real RI (dry), difference", "rri", "+.3f", ""), line("kappa, difference", "kappa", "+.3f", ""),
           f"| kappa, ratio (ISARA kappa above {KAPPA_MIN}); Theil-Sen slope {S['kappa_ratio']['theil_sen_slope']:.2f} | "
           f"{S['kappa_ratio']['p50']:.2f} | {S['kappa_ratio']['p10']:.2f} to {S['kappa_ratio']['p90']:.2f} | | "

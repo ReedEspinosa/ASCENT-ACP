@@ -399,8 +399,8 @@ differs):
 | quantity | median | p10 to p90 | r |
 |---|---|---|---|
 | imaginary RI 532 nm, as retrieved at chamber RH | 0.95 (0.93) | 0.70 to 1.22 | 0.82 |
-| imaginary RI 532 nm, water removed | 0.99 (0.97) | 0.75 to 1.24 | 0.83 |
-| imaginary RI 473 nm, water removed | 0.99 | 0.74 to 1.38 | 0.80 |
+| imaginary RI 532 nm, dry state (20% RH) | 0.99 (0.97) | 0.75 to 1.24 | 0.83 |
+| imaginary RI 473 nm, dry state (20% RH) | 0.99 | 0.74 to 1.38 | 0.80 |
 | real RI at 532 nm, difference | -0.001 | -0.028 to +0.035 | -0.01 |
 | kappa, difference | +0.022 | -0.001 to +0.045 | 0.99 |
 | dry SSA 532 nm, difference | -0.000 | -0.008 to +0.008 | 0.90 |
@@ -410,10 +410,10 @@ differs):
 | fine volume against the ISARA adjusted PSD | 1.20 (1.15) | 0.94 to 1.49 | 0.95 |
 | fine effective radius against the ISARA adjusted PSD | 1.12 (1.08) | 1.00 to 1.25 | 0.68 (0.57) |
 
-- Imaginary RI. The two agree to 1% in the median once the water of the
-  chamber state is taken out of the POLARA value (it has no dry imaginary
-  RI in the file; the scaling is the chamber-to-dry volume ratio). The
-  flight medians correlate at 0.91. As retrieved, the ratio falls from 1.15
+- Imaginary RI. The two agree to 1% in the median when the POLARA value is
+  that of its dry state, i.e. with the water of the chamber state taken out
+  (`refractive_index_imag_dry`, in the file since polara-0.3.1, see below).
+  The flight medians correlate at 0.91. As retrieved, the ratio falls from 1.15
   at 10% chamber RH to 0.79 above 50%.
 - SSA agrees to 0.008 and absorption carries the same 6% as POLARA has
   against the window-mean PSAP. Both retrievals fit that PSAP, so this is
@@ -463,6 +463,46 @@ time units given as a bare `s`); they are local changes on its branch
 `ascent-acp-compat`. The merge engine waits forever when a worker aborts
 on a file it cannot read (`ISSUES.md` Sect. 4). Neither campaign has been
 aligned, checked with the intake script or retrieved.
+
+POLARA 0.3.1 (same day, at Reed's request: POLARA carries a dry imaginary
+index). Branch commit 5a3aa92 adds `mi_dry`, `mi_wet`, `mi_ambient` and
+their ln uncertainties to the per-cycle file; the 112 variables of
+polara-0.3 are unchanged. Rebuilt on `main` from its own run (identical to
+the file of the POLARA session, 118 variables), installed as
+`POLARA_SEAC4RS_2013_cycles_v9.nc` (the 0.3 file is kept beside it as
+`..._v9_polara-0.3.nc`), and both SEAC4RS V9 files were re-exported from
+their bundles: `refractive_index_imag_dry`, `_wet`, `_ambient` in
+`/windowed/retrievals/polara` (medians at 532 nm 0.0055, 0.0038, 0.0045;
+chamber 0.0052) with `sigma_scale` logarithmic. Nothing of ISARA changed in
+those files. The comparison pages use the dry value from the file.
+
+The dry reference of the ISARA kappa (ISARA_code issue 15; open, a decision
+for Reed). V9 treats the measured dry state as 0% RH when it fits kappa. If
+that state sits at the nephelometer RH, the fitted size ratio corresponds
+to a larger kappa: k' = k a_w / (a_w - (1 + k a_w) a_d), a = RH/(100 - RH).
+From the V9 files alone, nothing refitted
+(`processing_logs/v9_checks_20261212/kappa_dry_reference.py`, windows with
+kappa above 0.03):
+
+| file | dry RH | kappa V9 | with the dry reference | ratio (p10-p90) |
+|---|---|---|---|---|
+| ACTIVATE 2020 total | 40 | 0.056 | 0.071 | 1.26 (1.23-1.32) |
+| ACTIVATE 2021 PM3 | 40 | 0.074 | 0.092 | 1.25 (1.20-1.33) |
+| ACTIVATE 2022 PM3 | 38 | 0.090 | 0.112 | 1.25 (1.16-1.32) |
+| KORUS-AQ 2016 total | 30 (assumed) | 0.260 | 0.333 | 1.28 (1.18-1.34) |
+| SEAC4RS submicron | 30 (assumed) | 0.108 | 0.128 | 1.18 (1.15-1.22) |
+| DISCOVER-AQ 2013CA | 12 | 0.281 | 0.299 | 1.07 (1.04-1.09) |
+| DISCOVER-AQ 2013TX | 30 (assumed) | 0.177 | 0.217 | 1.22 (1.18-1.28) |
+| DISCOVER-AQ 2014 | 30 (assumed) | 0.055 | 0.064 | 1.15 (1.14-1.18) |
+
+The dry RH is the window mean of the nephelometer RH capped at
+`filters.dry_ref_rh`; four campaigns archive none and use the configured
+30%. The ambient growth factor relative to the measured dry state falls by
+0.001 to 0.03, and 0-17% of the windows have an ambient RH below the dry RH
+(a growth factor below 1 under the new convention, where V9 has one above
+1). The wet (80%) products do not change, because they reproduce the target
+either way. For SEAC4RS the factor of 1.18 would bring the POLARA ratio
+from 1.26 to about 1.07.
 
 POLARA in the driver. The package is `polara/` (renamed from `polneph/`),
 and `ASCENT_ACP.run` has a `polara` stage between `retrieve` and `export`

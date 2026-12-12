@@ -69,6 +69,8 @@ def _cycles(path, t_start, date="20210513", humid=False):
             var("b_sca_ambient", cw, 70.0, "Mm-1")
             var("b_sca_ambient_unc", cw, 7.0, "Mm-1")
             var("mr_dry", cw, 1.54, "1")
+            var("mi_dry", cw, 0.0065, "1")
+            var("mi_dry_unc", cw, 0.55, "1 (in ln mi)")
             d.createVariable("rh_water_flag", "i1", ("cycle",))[:] = 1
     return path
 
@@ -82,6 +84,8 @@ def _cycles(path, t_start, date="20210513", humid=False):
     ("mr_info", (polara.G_VAL, "refractive_index_real_info", False)),
     ("mr_level_ak", (polara.G_VAL, "refractive_index_real_level_response", False)),
     ("mi_ak", (polara.G_VAL, "refractive_index_imag_averaging_kernel", False)),
+    ("mi_dry", (polara.G_VAL, "refractive_index_imag_dry", False)),
+    ("mi_ambient_unc", (polara.G_UNC, "refractive_index_imag_ambient", False)),
     ("ambient_rh", (polara.G_VAL, "relative_humidity_ambient", False)),
     ("growth_factor_ambient", (polara.G_VAL, "growth_factor_ambient", False)),
     ("frh550_meas_unc", (polara.G_UNC, "frh550_meas", False)),
@@ -207,6 +211,12 @@ def test_extensive_values_go_to_the_ambient_basis(tmp_path):
     # intensive: untouched
     assert float(p.refractive_index_real[0, 0]) == pytest.approx(1.53)
     assert float(p.refractive_index_real_dry[0, 0]) == pytest.approx(1.54)
+    # dry imaginary index (polara-0.3.1): a state product whose sigma is of ln mi
+    assert float(p.refractive_index_imag_dry[0, 0]) == pytest.approx(0.0065)
+    assert "20" in p.refractive_index_imag_dry.attrs["state"]
+    assert float(u.refractive_index_imag_dry[0, 0]) == pytest.approx(0.55)
+    assert u.refractive_index_imag_dry.attrs["sigma_scale"].startswith("logarithmic")
+    assert u.refractive_index_imag_dry.attrs["units"] == "1"
     assert float(p.ssa[0, 0]) == pytest.approx(0.96)
     assert float(p.kappa[0]) == pytest.approx(0.2) and float(u.kappa[0]) == pytest.approx(0.05)
     assert "measurement_conditions" not in p.kappa.attrs

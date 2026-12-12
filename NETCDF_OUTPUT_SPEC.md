@@ -23,7 +23,7 @@ algorithm, mirrored under `/windowed_uncertainty/retrievals`:
   through V8, unchanged in name and dimension. Readers of V8 files change
   the group path only (`scripts/*` accept both layouts).
 - `/windowed/retrievals/polara`: POLARA, the polar-nephelometer phase-matrix
-  retrieval (`polara/`, product polara-0.3), where a PI-Neph flew (SEAC4RS
+  retrieval (`polara/`, product polara-0.3.1), where a PI-Neph flew (SEAC4RS
   in V9; set with `polara.cycles_nc` in the config, written by
   `ASCENT_ACP/polara.py`). It is independent of ISARA: no sizer PSD and no
   ISARA output is used. The per-cycle file is built by the `polara` stage of
@@ -50,7 +50,10 @@ POLARA group as delivered (2026-12-12).
   to 80% RH, fitted with the retrieved state behind the nephelometer size
   cut): `<name>_dry` (20% RH), `<name>_wet` (80% RH), `<name>_ambient`
   (`relative_humidity_ambient`) for `scattering`, `ssa`,
-  `refractive_index_real`, `volume_fine`, `volume_coarse`, plus
+  `refractive_index_real`, `refractive_index_imag` (since polara-0.3.1,
+  2026-12-12: the chamber value over the cube of the radius growth, water
+  taken as non-absorbing; its uncertainty is of ln, like that of the
+  chamber value), `volume_fine`, `volume_coarse`, plus
   `growth_factor_<state>`, `kappa`, `kappa_nocut`, `kappa_source`,
   `frh550_meas`. Growth is applied to the spherical fraction only;
   absorption is assumed unchanged by water uptake, so there is one
