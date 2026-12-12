@@ -532,11 +532,23 @@ windows with kappa in both):
 - POLARA over ISARA kappa on the 789 pairs of these flights: 1.25 with V9,
   1.06 with the dry reference (Theil-Sen slope 1.26 to 1.05).
 
-Open on the same issue: four campaigns archive no nephelometer RH and use
-the configured 30% (SEAC4RS among them; with 20%, the dry end of the LARGE
-f(RH), the factor would be 1.10 and the POLARA ratio 1.15); the sizers may
-sample drier than the nephelometer, which is not modeled; the uncertainty
-of the dry RH is not propagated.
+The assumed nephelometer RH. Four campaigns archive no nephelometer RH and
+use the configured 30% (SEAC4RS among them). For the kappa fit that value is
+self-consistent, whatever the real RH was: the humidified target is
+synthesized as Sc550 ((100 - 30)/(100 - 80))^gamma (`filtering.py`), so the
+ratio the fit sees is by construction the gamma-law enhancement from 30 to
+80%, and the model counts the growth from 30%. The 20% of the archived
+`fRH550_RH20to80` does not enter, because the fit does not use that column.
+The POLARA comparison is then closed to about 1%: 1.06 remains, and the
+POLARA session's refit put the effect of POLARA's 12% larger fine radius at
+1.05. A small caveat: a power law in (100 - RH) and kappa-Kohler differ in
+shape between 20 and 30%, so a gamma fitted over 20-80% and applied over
+30-80% is not exactly the same kappa.
+
+Open on the same issue: the real nephelometer RH of those four campaigns
+still sets how much water the dry scattering holds, which bears on the CRI
+fit, not on kappa; the sizers may sample drier than the nephelometer, which
+is not modeled; the uncertainty of the dry RH is not propagated.
 
 POLARA in the driver. The package is `polara/` (renamed from `polneph/`),
 and `ASCENT_ACP.run` has a `polara` stage between `retrieve` and `export`
