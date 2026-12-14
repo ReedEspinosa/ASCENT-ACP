@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 
 import icartt_read_and_merge as ict
-from icartt_read_and_merge.icartt_read_and_merge import _merge_meta_dicts
+from icartt_read_and_merge.icartt_read_and_merge import _ALL_NINES, _merge_meta_dicts
 
 from . import icartt_headers
 from .config import PipelineConfig
@@ -321,11 +321,32 @@ def apply_valid_ranges(df, valid_ranges):
     return out
 
 
+def flag_residue(df):
+    """{column: count} of cells that still hold a missing-data indicator or
+    a detection-limit flag as a number: -7777, -8888 or an all-nines value
+    of at least three digits (-999, -9999.99, ...). The merge engine removes
+    these from each file against its own header (since 2026-12-14); a hit
+    here means a file carries a code its header does not declare."""
+    codes = [-7777.0, -8888.0, *_ALL_NINES]
+    out = {}
+    for col in df.columns:
+        v = df[col]
+        if not pd.api.types.is_numeric_dtype(v):
+            continue
+        n = int(v.isin(codes).sum())
+        if n:
+            out[col] = n
+    return out
+
+
 def _apply_masks(df, cfg, year):
     for col, n in apply_valid_ranges(df, cfg.merge.valid_ranges).items():
         print(f"[{year}] valid range: {n} values of {col} set to missing")
     for col, n in apply_flag_masks(df, cfg.merge.flag_masks).items():
         print(f"[{year}] flag mask: {n} values of {col} set to missing")
+    for col, n in flag_residue(df).items():
+        print(f"!!!!! [{year}] {n} values of {col} equal a missing-data or detection-limit "
+              "code; its files use a code their headers do not declare")
 
 
 def add_instruments(cfg, tokens, source_pkl, source_meta, force=False):

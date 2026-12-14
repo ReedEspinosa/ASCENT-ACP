@@ -1,0 +1,193 @@
+date,shift_group,alignment_variable,n_valid,optimal_shift_s,peak_r,peak_r_raw,zero_lag_r,peak_margin,second_peak_r,monotonic_halfwidth_s,left_halfwidth_s,right_halfwidth_s,concavity_fraction,decision,reason,n_vars_shifted
+2022-01-11,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,15086,2.0,0.9255,0.9266,0.925,0.0021,0.9234,28.0,32.0,28.0,1.0,SHIFT,,14
+2022-01-11,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,287,-30.0,0.4703,0.504,-0.1208,0.1157,0.3547,0.0,0.0,23.0,1.0,SKIP,n_valid=287<300; monotonic_halfwidth_s<5,0
+2022-01-11,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,27162,14.0,0.7353,0.7423,0.6968,0.015,0.7203,16.0,44.0,16.0,0.5238,SHIFT,,2
+2022-01-11,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,17224,-3.0,0.644,0.6615,0.6323,0.049,0.5949,27.0,27.0,33.0,0.8095,SHIFT,,20
+2022-01-12,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18105,6.0,0.5813,0.5817,0.5798,0.0015,0.5798,24.0,36.0,24.0,1.0,SHIFT,,14
+2022-01-12,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,181,30.0,0.1077,0.1256,-0.0282,0.0451,0.0626,0.0,14.0,0.0,0.7273,SKIP,n_valid=181<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-01-12,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28268,14.0,0.8225,0.8236,0.8127,0.0025,0.82,16.0,44.0,16.0,0.8571,SHIFT,,2
+2022-01-12,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,21806,-1.0,0.679,0.6834,0.6787,0.0125,0.6665,29.0,29.0,31.0,0.9048,SHIFT,,20
+2022-01-15,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,8155,6.0,0.7507,0.7517,0.7432,0.004,0.7466,24.0,36.0,24.0,1.0,SHIFT,,14
+2022-01-15,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,313,-30.0,-0.0823,-0.0651,-0.2191,0.0152,-0.0975,0.0,0.0,11.0,0.3636,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-01-15,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,13001,13.0,0.333,0.3437,0.2584,0.0286,0.3044,17.0,43.0,17.0,0.7143,SHIFT,,2
+2022-01-15,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,13029,-2.0,0.3619,0.3687,0.3587,0.0199,0.342,28.0,28.0,32.0,0.9048,SHIFT,,20
+2022-01-18,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,16705,4.0,0.7963,0.7971,0.7948,0.0034,0.7929,26.0,34.0,26.0,1.0,SHIFT,,14
+2022-01-18,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,184,30.0,-0.1316,-0.0968,-0.3118,0.0088,-0.1404,0.0,9.0,0.0,0.4545,SKIP,n_valid=184<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-01-18,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28806,12.0,0.3515,0.3666,0.2718,0.0289,0.3227,18.0,42.0,18.0,0.5714,SHIFT,,2
+2022-01-18,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,28811,-2.0,0.5042,0.5139,0.5,0.034,0.4703,28.0,28.0,32.0,0.9048,SHIFT,,20
+2022-01-19,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18777,8.0,0.3962,0.3966,0.3928,0.0014,0.3948,22.0,38.0,22.0,1.0,SHIFT,,14
+2022-01-19,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,197,1.0,0.2799,0.3576,0.2679,0.1025,0.1774,14.0,14.0,29.0,0.5238,SKIP,n_valid=197<300,0
+2022-01-19,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,22996,13.0,0.4576,0.4593,0.4458,0.0045,0.4531,17.0,43.0,17.0,0.7143,SHIFT,,2
+2022-01-19,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,22837,-2.0,0.5192,0.524,0.5167,0.0131,0.5061,28.0,28.0,32.0,0.9048,SHIFT,,20
+2022-01-24,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,20041,7.0,0.7541,0.7551,0.7495,0.0033,0.7508,23.0,37.0,23.0,1.0,SHIFT,,14
+2022-01-24,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,243,5.0,0.2391,0.2669,0.206,0.0465,0.1927,25.0,35.0,25.0,1.0,SKIP,n_valid=243<300,0
+2022-01-24,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28413,15.0,0.8481,0.8553,0.8209,0.0104,0.8376,15.0,45.0,15.0,0.4762,SHIFT,,2
+2022-01-24,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,28519,1.0,0.8649,0.8655,0.8648,0.0021,0.8627,29.0,31.0,29.0,1.0,SHIFT,,20
+2022-01-26,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,16710,3.0,0.7276,0.7292,0.7264,0.0055,0.7222,27.0,33.0,27.0,1.0,SHIFT,,14
+2022-01-26,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,321,-10.0,0.6678,0.67,0.6052,0.0192,0.6486,20.0,20.0,21.0,0.9048,SHIFT,,15
+2022-01-26,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30253,12.0,0.6405,0.6431,0.6247,0.0065,0.634,18.0,42.0,18.0,0.7619,SHIFT,,2
+2022-01-26,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,30325,-9.0,0.4554,0.4562,0.4515,0.0019,0.4535,21.0,21.0,39.0,0.9524,SHIFT,,20
+2022-01-27,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,14550,7.0,0.697,0.6975,0.6925,0.0032,0.6938,23.0,37.0,23.0,1.0,SHIFT,,14
+2022-01-27,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,150,-30.0,0.5527,0.5731,0.3993,0.0277,0.525,0.0,0.0,9.0,0.4545,SKIP,n_valid=150<300; monotonic_halfwidth_s<5,0
+2022-01-27,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,24945,30.0,0.8382,0.8383,0.8361,0.0,0.8382,0.0,8.0,0.0,0.3636,SKIP,monotonic_halfwidth_s<5,0
+2022-01-27,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,19057,-1.0,0.5557,0.5586,0.5555,0.0088,0.5468,29.0,29.0,31.0,0.9048,SHIFT,,20
+2022-02-01,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,6630,2.0,0.8622,0.8636,0.8616,0.002,0.8603,28.0,32.0,28.0,1.0,SHIFT,,14
+2022-02-01,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,248,16.0,0.4886,0.5226,-0.0237,0.0569,0.4317,14.0,42.0,14.0,0.8571,SKIP,n_valid=248<300,0
+2022-02-01,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11073,13.0,0.7974,0.8005,0.7788,0.0063,0.7911,17.0,43.0,17.0,0.619,SHIFT,,2
+2022-02-01,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11217,-2.0,0.601,0.6032,0.6004,0.0053,0.5957,28.0,28.0,32.0,0.7619,SHIFT,,20
+2022-02-02,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,10007,0.0,0.8793,0.8799,0.8793,0.0023,0.877,30.0,30.0,30.0,1.0,SHIFT,,0
+2022-02-02,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,78,-24.0,-0.0625,-0.0544,-0.0726,0.0061,-0.0687,6.0,6.0,10.0,0.5294,SKIP,n_valid=78<300; peak_r<0.2,0
+2022-02-02,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,12147,12.0,0.4544,0.4943,0.2712,0.096,0.3583,18.0,42.0,18.0,0.5714,SHIFT,,2
+2022-02-02,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12200,-2.0,0.5321,0.5605,0.5185,0.0741,0.4581,28.0,28.0,32.0,0.7143,SHIFT,,20
+2022-02-03,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,0,,,,,,,,,,,SKIP,n_valid=0<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-02-03,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,0,,,,,,,,,,,SKIP,n_valid=0<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-02-03,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28809,8.0,0.746,0.7549,0.7054,0.0238,0.7222,22.0,38.0,22.0,1.0,SHIFT,,2
+2022-02-03,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,28829,-2.0,0.6468,0.6588,0.6421,0.0355,0.6112,28.0,28.0,32.0,1.0,SHIFT,,20
+2022-02-05,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,8806,1.0,0.8314,0.8322,0.8313,0.0027,0.8288,29.0,31.0,29.0,1.0,SHIFT,,14
+2022-02-05,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,349,-8.0,0.6302,0.6356,0.6045,0.0162,0.614,22.0,22.0,38.0,1.0,SHIFT,,15
+2022-02-05,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11731,-16.0,0.6035,0.6038,0.5982,0.0002,0.6033,14.0,14.0,18.0,0.7143,SHIFT,,2
+2022-02-05,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11792,-30.0,0.3607,0.3607,0.3557,0.0002,0.3605,0.0,0.0,13.0,0.6364,SKIP,monotonic_halfwidth_s<5,0
+2022-02-15,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18721,7.0,0.9032,0.904,0.9,0.0023,0.9009,23.0,37.0,23.0,1.0,SHIFT,,14
+2022-02-15,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,276,24.0,0.2516,0.2664,0.1584,0.0228,0.2288,6.0,14.0,6.0,0.5882,SKIP,n_valid=276<300,0
+2022-02-15,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29777,13.0,0.7934,0.7975,0.7658,0.0084,0.785,17.0,43.0,17.0,0.6667,SHIFT,,2
+2022-02-15,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,29457,1.0,0.769,0.7775,0.768,0.0275,0.7415,29.0,31.0,29.0,1.0,SHIFT,,20
+2022-02-16,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18023,8.0,0.3338,0.3347,0.3308,0.0018,0.332,22.0,38.0,22.0,0.8095,SHIFT,,14
+2022-02-16,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,229,15.0,0.2127,0.2207,0.0889,0.0134,0.1994,15.0,43.0,15.0,1.0,SKIP,n_valid=229<300,0
+2022-02-16,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30971,14.0,0.7257,0.7273,0.7155,0.0033,0.7224,16.0,44.0,16.0,0.619,SHIFT,,2
+2022-02-16,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,31006,-3.0,0.6833,0.6851,0.6822,0.0045,0.6788,27.0,27.0,33.0,0.8095,SHIFT,,20
+2022-02-19,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,19705,2.0,0.3761,0.3768,0.3758,0.0028,0.3733,28.0,32.0,28.0,1.0,SHIFT,,14
+2022-02-19,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,165,-30.0,0.3254,0.3226,0.2442,0.0332,0.2922,0.0,0.0,17.0,1.0,SKIP,n_valid=165<300; monotonic_halfwidth_s<5,0
+2022-02-19,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29334,9.0,0.313,0.3137,0.3095,0.0019,0.3111,21.0,39.0,21.0,0.9048,SHIFT,,2
+2022-02-19,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,29397,-30.0,0.1864,0.1872,0.1741,0.0055,0.1809,0.0,0.0,14.0,0.6364,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-02-22,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,19698,8.0,0.7785,0.7813,0.7485,0.0098,0.7687,22.0,38.0,22.0,0.6667,SHIFT,,14
+2022-02-22,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,126,30.0,0.2204,0.2459,-0.1602,0.1434,0.077,0.0,29.0,0.0,0.5455,SKIP,n_valid=126<300; monotonic_halfwidth_s<5,0
+2022-02-22,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30285,12.0,0.5176,0.5255,0.4894,0.0121,0.5055,17.0,42.0,17.0,0.619,SHIFT,,2
+2022-02-22,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,23943,-8.0,0.5304,0.5331,0.4914,0.01,0.5204,22.0,22.0,38.0,1.0,SHIFT,,20
+2022-02-26,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,12552,4.0,0.8017,0.8023,0.8007,0.0022,0.7995,26.0,34.0,26.0,1.0,SHIFT,,14
+2022-02-26,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,290,-2.0,0.1805,0.1857,0.176,0.0216,0.1589,19.0,19.0,26.0,1.0,SKIP,n_valid=290<300; peak_r<0.2,0
+2022-02-26,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,26556,12.0,0.3692,0.3749,0.3422,0.0115,0.3578,18.0,42.0,18.0,0.5714,SHIFT,,2
+2022-02-26,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,18678,0.0,0.4151,0.4181,0.4151,0.0113,0.4037,30.0,30.0,30.0,1.0,SHIFT,,0
+2022-03-02,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,11830,7.0,0.5121,0.5127,0.5081,0.0021,0.51,23.0,37.0,23.0,1.0,SHIFT,,14
+2022-03-02,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,0,,,,,,,,,,,SKIP,n_valid=0<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-03-02,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,12048,15.0,0.9034,0.906,0.8652,0.0079,0.8955,15.0,45.0,15.0,0.9524,SHIFT,,2
+2022-03-02,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12045,3.0,0.8297,0.8323,0.8277,0.0072,0.8225,27.0,33.0,27.0,1.0,SHIFT,,20
+2022-03-03,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,23420,6.0,0.3122,0.3126,0.3105,0.0013,0.311,24.0,36.0,24.0,1.0,SHIFT,,14
+2022-03-03,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,4,9.0,0.2572,0.989,-0.9192,0.7882,-0.531,9.0,39.0,9.0,0.381,SKIP,n_valid=4<300,0
+2022-03-03,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29156,16.0,0.8957,0.9079,0.7662,0.0311,0.8647,14.0,46.0,14.0,0.8095,SHIFT,,2
+2022-03-03,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,29525,2.0,0.9096,0.9137,0.9074,0.0127,0.8969,28.0,32.0,28.0,1.0,SHIFT,,20
+2022-03-04,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,17853,3.0,0.7527,0.7535,0.7517,0.0025,0.7501,27.0,33.0,27.0,1.0,SHIFT,,14
+2022-03-04,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,283,-8.0,0.2307,0.2516,0.107,0.0738,0.157,22.0,22.0,38.0,0.8571,SKIP,n_valid=283<300,0
+2022-03-04,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29485,12.0,0.6028,0.6045,0.595,0.0039,0.599,17.0,17.0,18.0,0.4762,SHIFT,,2
+2022-03-04,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,29164,-3.0,0.5652,0.5711,0.5619,0.0149,0.5503,27.0,27.0,33.0,0.7619,SHIFT,,20
+2022-03-07,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,17450,0.0,0.3388,0.3398,0.3388,0.0034,0.3355,30.0,30.0,30.0,1.0,SHIFT,,0
+2022-03-07,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,68,-8.0,0.5761,0.6069,0.3277,0.0262,0.5499,10.0,10.0,13.0,0.5238,SKIP,n_valid=68<300,0
+2022-03-07,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28821,15.0,0.6806,0.6906,0.5647,0.0305,0.65,15.0,45.0,15.0,0.9524,SHIFT,,2
+2022-03-07,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,30655,-3.0,0.4427,0.4548,0.4337,0.0342,0.4085,27.0,27.0,33.0,0.9524,SHIFT,,20
+2022-03-13,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,15545,-1.0,0.8532,0.8549,0.8528,0.0053,0.8478,29.0,29.0,31.0,1.0,SHIFT,,14
+2022-03-13,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,207,14.0,0.1143,0.1481,0.0826,0.0282,0.0861,7.0,7.0,16.0,0.4286,SKIP,n_valid=207<300; peak_r<0.2,0
+2022-03-13,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,25886,18.0,0.2992,0.3001,0.286,0.0023,0.2969,12.0,48.0,12.0,0.619,SHIFT,,2
+2022-03-13,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,25937,-2.0,0.3441,0.3523,0.3419,0.023,0.3211,28.0,28.0,32.0,0.9048,SHIFT,,20
+2022-03-14,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,19687,9.0,0.0636,0.0641,0.0593,0.0016,0.062,21.0,39.0,21.0,1.0,SKIP,peak_r<0.2,0
+2022-03-14,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,56,-30.0,0.5067,0.5259,0.2074,0.1392,0.3675,0.0,0.0,14.0,0.5455,SKIP,n_valid=56<300; monotonic_halfwidth_s<5,0
+2022-03-14,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29292,16.0,0.8101,0.8322,0.6536,0.0568,0.7533,14.0,46.0,14.0,0.5714,SHIFT,,2
+2022-03-14,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,17920,-1.0,0.8316,0.8458,0.8292,0.042,0.7895,29.0,29.0,31.0,0.9524,SHIFT,,20
+2022-03-18,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,7681,0.0,0.5672,0.5681,0.5672,0.0027,0.5646,30.0,30.0,30.0,1.0,SHIFT,,0
+2022-03-18,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,370,-1.0,-0.0647,-0.0522,-0.0662,0.0265,-0.0913,18.0,18.0,18.0,0.8571,SKIP,peak_r<0.2,0
+2022-03-18,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11418,12.0,0.504,0.5057,0.4906,0.0051,0.4989,18.0,42.0,18.0,0.9048,SHIFT,,2
+2022-03-18,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11453,-3.0,0.3844,0.3859,0.3831,0.0057,0.3787,27.0,27.0,33.0,1.0,SHIFT,,20
+2022-03-22,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,19196,1.0,0.3469,0.3474,0.3468,0.0019,0.345,29.0,31.0,29.0,1.0,SHIFT,,14
+2022-03-22,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,14,30.0,0.8362,0.8289,0.4124,0.0083,0.8279,0.0,27.0,0.0,1.0,SKIP,n_valid=14<300; monotonic_halfwidth_s<5,0
+2022-03-22,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30332,14.0,0.8767,0.8782,0.8628,0.0037,0.8731,16.0,44.0,16.0,0.9524,SHIFT,,2
+2022-03-22,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,22554,1.0,0.6474,0.6491,0.6472,0.0046,0.6428,29.0,31.0,29.0,1.0,SHIFT,,20
+2022-03-26,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,20575,2.0,0.7525,0.7534,0.7523,0.0026,0.7499,28.0,32.0,28.0,0.9524,SHIFT,,14
+2022-03-26,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,358,-2.0,-0.0243,-0.0204,-0.0273,0.0121,-0.0364,12.0,28.0,12.0,0.8571,SKIP,peak_r<0.2,0
+2022-03-26,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30042,-30.0,0.6129,0.6145,0.5891,0.0036,0.6093,0.0,0.0,34.0,0.8182,SKIP,monotonic_halfwidth_s<5,0
+2022-03-26,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,26952,-4.0,0.5108,0.5145,0.5061,0.0046,0.5062,9.0,9.0,34.0,0.6667,SHIFT,,20
+2022-03-28,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,10023,12.0,0.2848,0.2852,0.2781,0.0016,0.2831,18.0,42.0,18.0,1.0,SHIFT,,14
+2022-03-28,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,192,11.0,0.2162,0.2389,0.1246,0.0149,0.2013,9.0,26.0,9.0,0.5714,SKIP,n_valid=192<300,0
+2022-03-28,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,8931,-30.0,0.4242,0.4268,0.4133,0.0044,0.4198,0.0,0.0,25.0,0.9091,SKIP,monotonic_halfwidth_s<5,0
+2022-03-28,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12026,0.0,0.2522,0.2583,0.2522,0.022,0.2301,30.0,30.0,30.0,0.8095,SHIFT,,0
+2022-03-29,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,17302,-3.0,0.6229,0.6326,0.6152,0.0241,0.5989,27.0,27.0,33.0,0.7619,SHIFT,,14
+2022-03-29,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,268,-18.0,-0.1982,-0.1882,-0.2408,0.015,-0.2132,12.0,12.0,30.0,0.5238,SKIP,n_valid=268<300; peak_r<0.2,0
+2022-03-29,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,0,,,,,,,,,,,SKIP,n_valid=0<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-03-29,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,29515,0.0,0.2458,0.2543,0.2458,0.0272,0.2186,30.0,30.0,30.0,0.8571,SHIFT,,0
+2022-05-03,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,8226,4.0,0.7111,0.712,0.7102,0.002,0.7091,26.0,34.0,26.0,1.0,SHIFT,,14
+2022-05-03,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,106,-3.0,0.7417,0.7459,0.7408,0.0021,0.7396,22.0,27.0,22.0,1.0,SKIP,n_valid=106<300,0
+2022-05-03,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,10936,30.0,0.709,0.7101,0.6686,0.0046,0.7044,0.0,60.0,0.0,1.0,SKIP,monotonic_halfwidth_s<5,0
+2022-05-03,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,10936,29.0,0.8034,0.8034,0.789,0.0004,0.803,1.0,59.0,1.0,1.0,SKIP,monotonic_halfwidth_s<5,0
+2022-05-05,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,15432,0.0,0.7816,0.7829,0.7816,0.0045,0.7771,30.0,30.0,30.0,1.0,SHIFT,,0
+2022-05-05,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,312,9.0,0.2236,0.2427,0.1804,0.0255,0.1982,14.0,14.0,16.0,0.7619,SHIFT,,15
+2022-05-05,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29224,27.0,0.4225,0.4236,0.4088,0.0019,0.4206,3.0,9.0,3.0,0.4286,SKIP,monotonic_halfwidth_s<5,0
+2022-05-05,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,23656,-1.0,0.4752,0.4759,0.4751,0.0018,0.4735,29.0,29.0,31.0,1.0,SHIFT,,20
+2022-05-10,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,4588,-2.0,0.5992,0.6243,0.5913,0.0544,0.5449,28.0,28.0,32.0,0.7143,SHIFT,,14
+2022-05-10,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,279,-22.0,0.2331,0.2417,-0.1814,0.016,0.2171,8.0,8.0,26.0,0.6316,SKIP,n_valid=279<300,0
+2022-05-10,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11876,13.0,0.5104,0.5279,0.4309,0.0231,0.4873,17.0,43.0,17.0,0.4762,SHIFT,,2
+2022-05-10,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11875,-4.0,0.0749,0.0764,0.0731,0.0028,0.0721,26.0,26.0,29.0,0.7143,SKIP,peak_r<0.2,0
+2022-05-16,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,19927,30.0,0.0725,0.0733,0.0585,0.0015,0.071,0.0,60.0,0.0,1.0,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-05-16,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,109,-3.0,0.4206,0.5113,0.3802,0.1004,0.3202,27.0,27.0,33.0,0.5714,SKIP,n_valid=109<300,0
+2022-05-16,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28754,30.0,0.6256,0.6262,0.6093,0.0025,0.6231,0.0,60.0,0.0,0.9091,SKIP,monotonic_halfwidth_s<5,0
+2022-05-16,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,22621,30.0,0.4923,0.4931,0.4795,0.0019,0.4904,0.0,59.0,0.0,0.9091,SKIP,monotonic_halfwidth_s<5,0
+2022-05-17,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,11338,-3.0,0.7966,0.797,0.7962,0.0012,0.7954,27.0,27.0,33.0,1.0,SHIFT,,14
+2022-05-17,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,0,,,,,,,,,,,SKIP,n_valid=0<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-05-17,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11371,30.0,0.508,0.5107,0.4685,0.0095,0.4985,0.0,60.0,0.0,0.8182,SKIP,monotonic_halfwidth_s<5,0
+2022-05-17,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11371,-3.0,0.6062,0.6075,0.6053,0.0021,0.6042,27.0,27.0,33.0,1.0,SHIFT,,20
+2022-05-18,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,21380,-1.0,0.3064,0.3072,0.3064,0.0031,0.3034,29.0,29.0,31.0,1.0,SHIFT,,14
+2022-05-18,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,88,30.0,0.2732,0.2534,-0.1664,0.053,0.2203,0.0,7.0,0.0,0.3636,SKIP,n_valid=88<300; monotonic_halfwidth_s<5,0
+2022-05-18,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30581,13.0,0.3399,0.3453,0.3152,0.0102,0.3297,9.0,43.0,9.0,0.4286,SHIFT,,2
+2022-05-18,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,23555,-1.0,0.1279,0.1446,0.1248,0.0442,0.0837,29.0,29.0,31.0,0.619,SKIP,peak_r<0.2,0
+2022-05-20,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,10351,-3.0,0.6372,0.6376,0.6369,0.0012,0.636,27.0,27.0,33.0,1.0,SHIFT,,14
+2022-05-20,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,27,-30.0,0.92,0.9421,0.7329,0.0782,0.8418,0.0,0.0,25.0,0.4545,SKIP,n_valid=27<300; monotonic_halfwidth_s<5,0
+2022-05-20,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11989,30.0,0.4825,0.4842,0.4515,0.0053,0.4772,0.0,60.0,0.0,0.8182,SKIP,monotonic_halfwidth_s<5,0
+2022-05-20,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11989,2.0,0.872,0.8726,0.8719,0.0018,0.8702,28.0,32.0,28.0,1.0,SHIFT,,20
+2022-05-21,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18618,7.0,0.1009,0.1016,0.0978,0.0016,0.0993,23.0,37.0,23.0,1.0,SKIP,peak_r<0.2,0
+2022-05-21,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,171,0.0,0.3376,0.354,0.3376,0.0237,0.3139,14.0,14.0,23.0,0.7143,SKIP,n_valid=171<300,0
+2022-05-21,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29157,30.0,0.3786,0.3795,0.367,0.0024,0.3762,0.0,13.0,0.0,0.6364,SKIP,monotonic_halfwidth_s<5,0
+2022-05-21,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,21917,0.0,0.6002,0.6015,0.6002,0.0039,0.5962,30.0,30.0,30.0,0.9048,SHIFT,,0
+2022-05-31,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,10247,3.0,0.5432,0.5439,0.5424,0.0033,0.5399,27.0,33.0,27.0,1.0,SHIFT,,14
+2022-05-31,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,19,16.0,0.7018,0.7809,0.625,0.0427,0.6591,9.0,9.0,14.0,0.5238,SKIP,n_valid=19<300,0
+2022-05-31,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,12010,30.0,0.4108,0.4112,0.3914,0.0022,0.4086,0.0,35.0,0.0,0.9091,SKIP,monotonic_halfwidth_s<5,0
+2022-05-31,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12009,0.0,0.7941,0.7945,0.7941,0.0015,0.7926,30.0,30.0,30.0,0.7143,SHIFT,,0
+2022-06-02,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,16779,-7.0,0.5245,0.5282,0.4524,0.012,0.5124,23.0,23.0,37.0,0.9524,SHIFT,,14
+2022-06-02,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,192,30.0,-0.1279,-0.116,-0.1951,0.0099,-0.1377,0.0,27.0,0.0,0.7273,SKIP,n_valid=192<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-02,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,27733,10.0,0.309,0.365,0.1172,0.1065,0.2024,20.0,28.0,20.0,0.5238,SHIFT,,2
+2022-06-02,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,21509,-2.0,0.6049,0.6531,0.5867,0.1341,0.4708,28.0,28.0,32.0,0.7143,SHIFT,,20
+2022-06-03,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,7450,2.0,0.6731,0.6813,0.6691,0.0292,0.644,28.0,32.0,28.0,1.0,SHIFT,,14
+2022-06-03,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,27,12.0,-0.1372,0.0085,-0.3129,0.1626,-0.2998,9.0,9.0,9.0,0.3333,SKIP,n_valid=27<300; peak_r<0.2,0
+2022-06-03,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,8519,15.0,0.7253,0.752,0.429,0.0636,0.6617,15.0,45.0,15.0,0.9524,SHIFT,,2
+2022-06-03,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,8518,0.0,0.2977,0.3108,0.2977,0.0406,0.2571,30.0,30.0,30.0,0.9048,SHIFT,,0
+2022-06-05,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,9842,2.0,0.5363,0.5395,0.5354,0.0084,0.5279,28.0,32.0,28.0,1.0,SHIFT,,14
+2022-06-05,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,115,-1.0,0.2183,0.2508,0.2117,0.0092,0.209,6.0,17.0,6.0,0.5238,SKIP,n_valid=115<300,0
+2022-06-05,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,11520,16.0,0.4232,0.4593,0.3112,0.0405,0.3828,14.0,46.0,14.0,0.4286,SHIFT,,2
+2022-06-05,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11507,-4.0,0.4747,0.4836,0.4668,0.017,0.4577,26.0,26.0,27.0,0.6667,SHIFT,,20
+2022-06-07,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18853,5.0,0.8533,0.8546,0.8493,0.0054,0.8479,25.0,35.0,25.0,1.0,SHIFT,,14
+2022-06-07,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,330,-10.0,0.3173,0.3644,0.056,0.1061,0.2112,15.0,20.0,15.0,0.619,SHIFT,,15
+2022-06-07,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28404,-30.0,0.2595,0.2631,0.2048,0.0074,0.2521,0.0,0.0,33.0,1.0,SKIP,monotonic_halfwidth_s<5,0
+2022-06-07,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,21941,-2.0,0.1355,0.1452,0.1322,0.0248,0.1107,16.0,21.0,16.0,0.619,SKIP,peak_r<0.2,0
+2022-06-08,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,15959,3.0,0.3806,0.3814,0.3798,0.0042,0.3765,27.0,33.0,27.0,1.0,SHIFT,,14
+2022-06-08,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,305,-15.0,0.3333,0.3766,0.2028,0.057,0.2763,13.0,15.0,13.0,0.4762,SHIFT,,15
+2022-06-08,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,12192,-30.0,0.1286,0.1312,0.0983,0.0057,0.1229,0.0,0.0,10.0,0.4545,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-08,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,22753,0.0,0.0371,0.0457,0.0371,0.0246,0.0125,30.0,30.0,30.0,0.6667,SKIP,peak_r<0.2,0
+2022-06-10,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,18181,4.0,0.1533,0.1543,0.1518,0.0034,0.1499,26.0,34.0,26.0,1.0,SKIP,peak_r<0.2,0
+2022-06-10,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,315,-30.0,-0.132,-0.1209,-0.2382,0.0348,-0.1669,0.0,0.0,28.0,0.6364,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-10,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,30326,14.0,0.262,0.2852,0.1072,0.0558,0.2062,16.0,42.0,16.0,0.5714,SHIFT,,2
+2022-06-10,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12077,-1.0,0.4993,0.5177,0.4971,0.0576,0.4417,29.0,29.0,31.0,1.0,SHIFT,,20
+2022-06-11,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,21044,-2.0,0.0117,0.0133,0.0112,0.0033,0.0084,28.0,28.0,32.0,0.8095,SKIP,peak_r<0.2,0
+2022-06-11,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,241,-30.0,-0.1446,-0.1247,-0.2257,0.0186,-0.1632,0.0,0.0,19.0,1.0,SKIP,n_valid=241<300; peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-11,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,28620,13.0,0.2756,0.3189,0.0641,0.1013,0.1744,17.0,23.0,17.0,0.4762,SHIFT,,2
+2022-06-11,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,24403,-2.0,0.1684,0.188,0.1615,0.0492,0.1192,25.0,28.0,25.0,0.6667,SKIP,peak_r<0.2,0
+2022-06-13,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,22175,-1.0,0.159,0.1597,0.159,0.0026,0.1565,29.0,29.0,31.0,1.0,SKIP,peak_r<0.2,0
+2022-06-13,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,119,17.0,0.2585,0.2869,-0.1392,0.0983,0.1602,13.0,23.0,13.0,0.4762,SKIP,n_valid=119<300,0
+2022-06-13,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,29956,14.0,0.2912,0.3252,0.13,0.0627,0.2285,16.0,44.0,16.0,0.6667,SHIFT,,2
+2022-06-13,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,24200,-5.0,0.1264,0.1332,0.1084,0.0191,0.1073,25.0,25.0,35.0,0.9524,SKIP,peak_r<0.2,0
+2022-06-14,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,8799,-30.0,-0.168,-0.1656,-0.1959,0.0041,-0.1721,0.0,0.0,28.0,0.6364,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-14,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,613,30.0,-0.0956,-0.0859,-0.1643,0.0154,-0.111,0.0,27.0,0.0,0.5455,SKIP,peak_r<0.2; monotonic_halfwidth_s<5,0
+2022-06-14,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,10961,13.0,0.5179,0.5855,0.1167,0.165,0.3528,17.0,31.0,17.0,0.5714,SHIFT,,2
+2022-06-14,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11715,-1.0,0.5952,0.6405,0.5868,0.1389,0.4563,29.0,29.0,31.0,0.7143,SHIFT,,20
+2022-06-17,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,10810,7.0,-0.0833,-0.0824,-0.0886,0.0014,-0.0847,23.0,37.0,23.0,1.0,SKIP,peak_r<0.2,0
+2022-06-17,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,260,-13.0,0.0164,0.0385,-0.1484,0.057,-0.0406,17.0,17.0,22.0,0.6667,SKIP,n_valid=260<300; peak_r<0.2,0
+2022-06-17,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,12283,12.0,0.275,0.285,0.2447,0.0217,0.2533,10.0,10.0,18.0,0.4286,SHIFT,,2
+2022-06-17,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,12693,-19.0,0.3314,0.3433,0.1889,0.0319,0.2995,11.0,11.0,44.0,0.5714,SHIFT,,20
+2022-06-18,AMS,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_Ave_IsoK_STP,9759,1.0,0.5169,0.5173,0.5168,0.001,0.5159,29.0,31.0,29.0,1.0,SHIFT,,14
+2022-06-18,AMS-CVI,Aerodyne_High-Resolution_Time-of-Flight_Mass_Spectrometer_SO4_frac_CVI,177,-23.0,0.6522,0.6607,0.1646,0.0036,0.6486,6.0,6.0,37.0,0.7222,SKIP,n_valid=177<300,0
+2022-06-18,CCN,In-situ_Cloud_Condensation_Nuclei_Concentrations_From_the_DMT_CCN_Counter_on_the_NASA_HU-25_Falcon_N_CCN_stdPT,10947,15.0,0.7972,0.8017,0.7622,0.0116,0.7856,15.0,24.0,15.0,0.6667,SHIFT,,2
+2022-06-18,Optical,In-situ_optical_aerosol_measurements_from_the_NASA_HU-25_Sc550_submicron,11280,-2.0,0.4298,0.4363,0.427,0.0192,0.4106,18.0,18.0,26.0,0.8095,SHIFT,,20

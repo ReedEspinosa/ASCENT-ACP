@@ -194,3 +194,66 @@ def test_takeoff_day_keeps_a_flight_together():
     i3 = pd.date_range("2021-05-13 12:00", periods=600, freq="1s", tz="UTC")
     assert (flights.takeoff_day(i3[::60], pd.DataFrame({"x": 1.0}, index=i3), PipelineConfig())
             == i3[::60].normalize()).all()
+
+
+# --------------------------------------------------------------------------- #
+# missing-data indicators and detection-limit flags (ISSUES.md Sect. 1 and 2)
+# --------------------------------------------------------------------------- #
+def _ict_full(path, title, independent, variables, missing, rows, flags=True):
+    """ICARTT FFI 1001 file with the full header: scale factors, missing
+    values and the detection-limit flag lines."""
+    head = ["PI", "Org", title, "MISSION", "1, 1", "2016, 05, 01, 2017, 01, 01", "1",
+            independent, str(len(variables)), ", ".join(["1"] * len(variables)),
+            ", ".join(str(m) for m in missing), *variables, "0"]
+    normal = ["PI_CONTACT_INFO: none"]
+    if flags:
+        normal += ["ULOD_FLAG: -7777", "LLOD_FLAG: -8888"]
+    names = [independent.split(",")[0]] + [v.split(",")[0] for v in variables]
+    normal += [",".join(names)]
+    head += [str(len(normal)), *normal]
+    path.write_text("\n".join([f"{len(head) + 1}, 1001", *head, *rows]) + "\n")
+
+
+def test_flags_do_not_reach_the_merged_frame(tmp_path):
+    """A 60 s column with below-detection flags next to real values, and a
+    1 Hz temperature that passes through -9.00: no flag, no ramp toward a
+    flag, and the real -9.00 stays (the engine used to delete it)."""
+    src = tmp_path / "ict"
+    src.mkdir()
+    t0 = 36000
+    hsk = [f"{t0 + i}, {-8.5 - 0.25 * (i // 100)}" for i in range(600)]     # -8.5 ... -9.75
+    hsk[300] = f"{t0 + 300}, -9999"                                        # declared missing
+    _ict_full(src / "T-HSK_DC8_20160501_R0.ict", "Housekeeping", "Start_UTC, seconds",
+              ["Static_Air_Temp, degC"], [-9999], hsk)
+    slow_vals = [1.0, -8888, 3.0, 4.0, -9999, 6.0, -7777, 8.0, 9.0, 10.0]
+    slow = [f"{t0 + 60 * k}, {v}" for k, v in enumerate(slow_vals)]
+    _ict_full(src / "T-AMS_DC8_20160501_R0.ict", "Slow instrument", "Start_UTC, seconds",
+              ["f60, 1"], [-9999], slow)
+
+    cfg = _midnight_cfg(tmp_path)
+    cfg.merge.icartt_dir = str(src)
+    cfg.merge.n_workers = 1
+    cfg.paths.input_pkl = str(tmp_path / "merged.pkl")
+    cfg.paths.meta_pickle = str(tmp_path / "merged_meta.pickle")
+    df = pd.read_pickle(merge.run_merge(cfg))
+
+    assert merge.flag_residue(df) == {}
+    f60 = df[[c for c in df.columns if c.endswith("f60")][0]].dropna()
+    assert f60.min() >= 1.0 and f60.max() <= 10.0                # no ramp toward a flag
+    sec = (f60.index - pd.Timestamp("2016-05-01", tz="UTC")).total_seconds() - t0
+    got = dict(zip(sec.astype(int), f60))
+    for k, v in enumerate(slow_vals):
+        if v > 0:
+            assert got[60 * k] == v                              # every real sample, at its time
+    assert not any(60 < s < 120 for s in got)                    # nothing next to the flagged sample
+    assert got[150] == pytest.approx(3.5)                        # interpolated between real samples
+
+    temp = df[[c for c in df.columns if c.endswith("Static_Air_Temp")][0]]
+    assert int((temp == -9.0).sum()) == 100                      # the real -9.00 block is intact
+    assert int(temp.notna().sum()) == 599 and temp.min() == -9.75
+
+
+def test_flag_residue_reports_codes_left_as_numbers():
+    df = pd.DataFrame({"a": [1.0, -8888.0, -7777.0, 2.0], "b": [-999.0, 0.0, -9.0, -99.0],
+                       "c": [1.0, 2.0, 3.0, 4.0], "d": ["x", "y", "z", "w"]})
+    assert merge.flag_residue(df) == {"a": 2, "b": 1}

@@ -36,15 +36,33 @@ reference"; `isara.kappa_dry_reference`, default `nephelometer`):
   `Sulfate_lt_1um_MCIC`), ~80 s cadence on 24 flight dates. Merged frame
   `merged1sec_KORUSAQ_2016_V4.pkl`. The sulfate has a `merge.valid_ranges`
   entry that removes the below-detection flag (880 values).
-- The SAGA filter ions were already in V9 for both campaigns. They, and the
-  AMS ratio variables, still carry below-detection flags as numbers
-  (`ISSUES.md` Sect. 1, update of 2026-12-14).
+- The SAGA filter ions were already in V9 for both campaigns. In V9 they,
+  and the AMS ratio variables, carry below-detection flags as numbers; V10
+  does not (next section).
 - A filter or 5 min sample is placed on the seconds around its midpoint
   only (about 15 s for the SAGA filters, 29 s for PALMS), not on its whole
   collection interval. Match it to other data by its midpoint.
 - Variable names lose whitespace (`Sulfate_lt_ 1um_MCIC` in the header);
   `ug std m-3` is written as `ug m-3` with the basis in
   `measurement_conditions`.
+
+### v10: missing values and detection-limit flags (2026-12-14)
+
+V10 reads merged frames made with the fixed merge engine (`ISSUES.md`,
+"Fixed 2026-12-14"). For every `/observations` variable:
+
+- No missing-data indicator or detection-limit flag is stored as a number,
+  and no value is interpolated toward one. In V9 and earlier, mask values
+  at or below -777 before use; note that some contaminated values were
+  positive (KORUS-AQ DACOM, wind direction).
+- A value below or above the detection limit is missing; the state is not
+  kept.
+- Real values of -9 and -99 (temperatures, angles) are no longer deleted.
+- Each valid run of a variable keeps its last second, and each slow sample
+  is present at its own time even when its neighbours are missing.
+- ACTIVATE: clock-alignment lags are recomputed and differ from V9 by 1 s
+  on some date-groups; the optical data of 2021-05-25 are not shifted
+  (V9: -22 s). ACTIVATE 2022 gains the flight day 2022-06-08.
 
 ## v9 addendum (2026-12-11): ambient T, P basis; DACOM CO; anchored PSD correction
 

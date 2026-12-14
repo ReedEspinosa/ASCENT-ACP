@@ -2,8 +2,8 @@
  "campaign": "KORUSAQ",
  "year": "2016",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V4.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V4_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V5.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V5_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
