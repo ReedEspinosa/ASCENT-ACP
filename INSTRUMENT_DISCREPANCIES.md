@@ -1143,3 +1143,54 @@ has a size-dependent error (2013TX, SEAC4RS UHSAS) CCN says little about
 the optical region. SMPS N / CPC is dominated by < 100 nm and is low in
 most campaigns (0.52-0.71) whatever the optics say, so it is not a usable
 reference for C.
+
+## 15. ACTIVATE 2021/22: wrong cut, or LAS undercount at 0.5-1.0 um? (2026-12-14)
+
+Reed's question: the excess tracks sea salt, but sea salt also has
+0.5-1.0 um particles and OPCs are weak there (D3). Could the 1 um cut be
+right and the LAS be missing submicron salt? Test `cut_vs_opc.py`
+(`processing_logs/cut_vs_opc_20261214/`, V8 bundles, up to 3000 windows per
+year, s_c as in Sect. 13). There is no APS or other aerodynamic sizer on
+the HU-25 (cabin: SMPS and LAS; wing: CAS, CDP, FCDP, 2DS, all optical at
+ambient RH), so the question cannot be put to an APS.
+
+- Size of the undercount needed. With a 1 um cut (0.75 um geometric at
+  rho 1.77), the LAS bins 0.5-1.0 um that pass it need a factor f = 2.0 /
+  2.6 / 3.9 / 4.7 (2021) and 2.1 / 2.7 / 4.0 / 5.3 (2022) by s_c bin to
+  close 550 nm; p10-p90 in the top bin 3.6-6.6 and 4.0-8.0. Same below
+  30% nephelometer RH (5.0, 4.8). The factor is 2 even where the LAS sees
+  almost no coarse mode.
+- Control year. 2020 (total nephelometer, no cyclone, same LAS model and
+  processing) needs f = 1.2 / 1.0 / 1.3 / 1.0 with no cut (top bin p10-p90
+  0.3-1.9). Applying the 2021/22 f to the 2020 LAS over-predicts the total
+  nephelometer: measured/Mie 0.86 / 0.81 / 0.69 / 0.54.
+- LAS consistency. The LAS reports more, not fewer, 0.5-1.0 um particles in
+  2021/22 than in 2020: number per number above 1.13 um 18.7 / 7.0 / 3.6 /
+  2.4 (2020), 28.9 / 10.3 / 4.8 / 3.0 (2021), 33.0 / 12.4 / 5.2 / 3.4
+  (2022); medians 1.5-1.9 cm-3 (2020) vs 1.9-3.0 cm-3.
+- Where the missing scattering sits. In the top s_c bin the scattering a
+  1 um cut removes is placed by the LAS at 0.75-1.13 um (28-33% of the
+  excess), 1.13-1.78 um (19-25%) and 1.78-3.6 um (42-56%). D50 scan, top
+  bin, measured/Mie 2021 / 2022: 2.10 / 2.51 (1.0), 1.69 / 1.93 (1.25),
+  1.51 / 1.71 (1.5), 1.36 / 1.52 (2.0), 1.17 / 1.32 (2.5), 1.01 / 1.13
+  (3.25), 0.92 / 1.03 (none). A sizing error of tens of percent around
+  the cut (D50 1.25-1.5) leaves most of it. A particle below 0.75 um
+  cannot have the scattering cross-section of a 2 um sphere, so mis-sizing
+  alone does not move this scattering under the cut.
+- Spectral slope, the weak part. Measured AE(450-700) stays positive (top
+  bin median +0.76 / +0.67), and single spheres below a sharp 1 um cut can
+  go negative (-0.08 at rho 2.2, -0.78 at 1.77), so the nephelometer alone
+  does not exclude a 1 um cut. The boosted model leaves an AE residual that
+  trends with s_c (+0.11 -> -0.26 in 2021, +0.16 -> -0.13 in 2022); the
+  no-cut model leaves a flat one (+0.17 -> +0.20, +0.21 -> +0.22). That
+  favours the cut reading by 0.3-0.4 in AE, on Mie spheres with the
+  retrieved index.
+- What this does and does not show. The undercount reading needs the LAS to
+  miss ~80% of the 0.5-1.0 um particles in 2021/22 and none in 2020, with
+  the hidden scattering equal to what the LAS shows above the cut in every
+  s_c bin of both years. The remaining escape: the 2020 "total"
+  nephelometer also lost its supermicron particles (line losses) and the
+  LAS undercounts in all three years. Only an independent count at
+  0.5-1.0 um dry can close that; the wing probes (CAS at ~1-2 um ambient in
+  cloud-free boundary-layer legs) are the one candidate in the archive.
+  Not done.
