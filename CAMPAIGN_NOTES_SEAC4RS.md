@@ -40,7 +40,8 @@ data files, plus the generalizations listed at the end).
   cut) under `pineph_retrievals`; DASH-SP size-resolved growth factors
   (Dp, RH, GF; no RI archived in R1) under `hygroscopic_growth`.
 - **Additional context data merged**: LARGE CNC, AMS 60 s composition,
-  SAGA bulk ions, HDSP2 black carbon, NOAA CRDS extinction (independent
+  SAGA bulk ions, PALMS particle types (from V10), HDSP2 black carbon,
+  NOAA CRDS extinction (independent
   dry extinction at 405/532/662 — useful validation), CCN counter,
   DC-8 housekeeping (nav/met/state).
 

@@ -12,7 +12,7 @@
  "family_long_name": {
   "optical": "In-situ aerosol optical measurements (TSI-3563 nephelometer, PSAP)",
   "microphysical": "In-situ aerosol microphysics: number concentrations and dry size distributions (LARGE CPCs; SMPS, TSI LAS [PSL], TSI APS)",
-  "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions, HDSP2 black carbon)",
+  "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions and mist chamber, HDSP2 black carbon)",
   "ccn": "Cloud condensation nuclei concentrations (CCN-100)",
   "cloud_probes": "Cloud presence flag (LARGE CLOUDFLAG from CPSPD + RH)",
   "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O; DACOM CO, CH4, N2O)",
@@ -29,6 +29,7 @@
   "Cloud_Flag_for_the_NASA_DC-8": "cloud_probes",
   "Chemically_speciated_submicron_non-refractory_particulate_mass": "aerosol_composition",
   "Bulk_aerosol_ionic_composition_from_NASA_DC-8": "aerosol_composition",
+  "Nitric_acid__and_submicron_NO3_aerosol__and_fine_aerosol_sulfate_from_NASA_DC-8": "aerosol_composition",
   "NOAA": "aerosol_composition",
   "CCN-100": "ccn",
   "DLH": "trace_gas",

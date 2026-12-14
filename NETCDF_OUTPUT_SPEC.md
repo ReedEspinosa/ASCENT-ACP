@@ -26,6 +26,26 @@ reference"; `isara.kappa_dry_reference`, default `nephelometer`):
   configs in `configs/v9/` (`isara.kappa_dry_reference = "zero"`); the
   configs in `configs/` are at V10.
 
+### v10: composition added to `/observations/aerosol_composition` (2026-12-14)
+
+- SEAC4RS: PALMS (NOAA single-particle mass spectrometer), 15 variables:
+  number fractions of eight particle types, three mass fractions, sulfate
+  neutralization, particle counts. 5 min segments on 23 flight dates.
+  Merged frame `merged1sec_SEAC4RS_2013_V5.pkl` (V4 plus these columns).
+- KORUS-AQ: SAGA mist chamber, 2 variables (`HNO3+submicron-NO3_SAGA`,
+  `Sulfate_lt_1um_MCIC`), ~80 s cadence on 24 flight dates. Merged frame
+  `merged1sec_KORUSAQ_2016_V4.pkl`. The sulfate has a `merge.valid_ranges`
+  entry that removes the below-detection flag (880 values).
+- The SAGA filter ions were already in V9 for both campaigns. They, and the
+  AMS ratio variables, still carry below-detection flags as numbers
+  (`ISSUES.md` Sect. 1, update of 2026-12-14).
+- A filter or 5 min sample is placed on the seconds around its midpoint
+  only (about 15 s for the SAGA filters, 29 s for PALMS), not on its whole
+  collection interval. Match it to other data by its midpoint.
+- Variable names lose whitespace (`Sulfate_lt_ 1um_MCIC` in the header);
+  `ug std m-3` is written as `ug m-3` with the basis in
+  `measurement_conditions`.
+
 ## v9 addendum (2026-12-11): ambient T, P basis; DACOM CO; anchored PSD correction
 
 Plan and as-built notes: `V9_AMBIENT_BASIS_PLAN.md` (Sect. 8); corrections

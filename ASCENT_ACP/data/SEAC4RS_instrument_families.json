@@ -14,7 +14,7 @@
  "family_long_name": {
   "optical": "In-situ aerosol optical measurements (TSI-3563 nephelometer, PSAP; NOAA CRDS extinction)",
   "microphysical": "In-situ aerosol microphysics: number concentrations and dry size distributions (LARGE CPCs; SMPS, TSI LAS [PSL], DMT UHSAS [AmmSO4], TSI APS [PSL])",
-  "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions, HDSP2 black carbon)",
+  "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions, HDSP2 black carbon, PALMS single-particle types)",
   "ccn": "Cloud condensation nuclei concentrations (LARGE CCN counter)",
   "cloud_probes": "Cloud particle measurements (SPEC FCDP)",
   "pineph_retrievals": "PI-Neph GRASP retrievals: PSD, complex refractive index, SSA, sphericity (independent of the ISARA retrieval)",
@@ -39,6 +39,7 @@
   "Non-refractory": "aerosol_composition",
   "Bulk_aerosol_ionic_composition_from_NASA_DC-8": "aerosol_composition",
   "NOAA_Humidified_Dual_Single-Particle_Soot_Photometer": "aerosol_composition",
+  "PALMS": "aerosol_composition",
   "NASA_LARGE_CCN_Counter": "ccn",
   "Diode_Laser_Hygrometer": "trace_gas",
   "DC-8_Data_Acquisition_and_Distribution": "state_nav",

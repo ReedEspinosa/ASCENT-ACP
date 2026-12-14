@@ -2,8 +2,8 @@
  "campaign": "KORUSAQ",
  "year": "2016",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V3.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V3_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V4.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/merged1sec_KORUSAQ_2016_V4_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/KORUS-AQ_2016/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
@@ -93,13 +93,14 @@
    "SAGA-AERO",
    "HDSP2-BCMMR",
    "KCCN-CCN",
-   "DACOM"
+   "DACOM", "SAGA-MC"
   ],
   "filename_regex": "^KORUSAQ-(?P<instr>[A-Za-z0-9\\-]+)_DC8_(?P<date>\\d{8})_R\\d+(_L\\d)?\\.ict$",
   "flight_marker_instrument": "HSKPING",
   "n_workers": 6,
   "basis_overrides": [],
   "valid_ranges": [
+   {"column_regex": "Sulfate_lt_ 1um_MCIC$", "min": 0.0, "reason": "the merge engine leaves this file's below-detection flag (LLOD_FLAG -8888) in the data and interpolates ramps to it; a mass concentration cannot be negative, and with the ~80 s cadence every ramp value is negative (ISSUES.md)"},
    {
     "column_regex": "Diode_laser_spectrometer_measurements_of_CO.*_(CO|CH4|N2O)_ppbv",
     "min": 0.0,

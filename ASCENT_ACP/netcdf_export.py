@@ -301,6 +301,7 @@ _UNITS_NORM = {
     "um3/cm3": "um3 cm-3", "um^3/cm^3": "um3 cm-3",
     "g/m^3": "g m-3", "g/m3": "g m-3",
     "ug/m3": "ug m-3", "ug/m^3": "ug m-3", "ug m-3": "ug m-3",
+    "ug std m-3": "ug m-3",   # SAGA mist chamber; the basis is in measurement_conditions
     "1/km": "km-1", "1/mm": "Mm-1", "1/m": "m-1",
     "celsius": "degC", "deg c": "degC", "degrees c": "degC",
     "kelvin": "K", "mb": "hPa", "hpa": "hPa",
@@ -407,10 +408,21 @@ def _short_name(col, title):
     """Column name with its instrument-title prefix removed.
 
     '/' is replaced (netCDF would interpret it as a subgroup separator —
-    e.g. SAGA's 'Cl_ug/m3' columns).
+    e.g. SAGA's 'Cl_ug/m3' columns) and whitespace is removed (SAGA mist
+    chamber 'Sulfate_lt_ 1um_MCIC').
     """
     short = col[len(title) + 1:] if title and col.startswith(title + "_") else col
-    return short.lstrip("_").replace("/", "_per_")
+    return re.sub(r"\s+", "", short.lstrip("_").replace("/", "_per_"))
+
+
+def _header_var(hdr, name):
+    """The header variable called ``name``, also when the header spells it
+    with whitespace that ``_short_name`` removed."""
+    v = hdr.var(name)
+    if v is None:
+        v = next((x for x in hdr.variables
+                  if x.name and re.sub(r"\s+", "", x.name) == name), None)
+    return v
 
 
 def _guess_units(short):
@@ -514,14 +526,14 @@ class ColumnMeta:
         if "_per_" in short:
             lookups.append(short.replace("_per_", "/"))
         hdr = self._by_title.get(title)
-        vi = next((v for s in lookups for v in [hdr.var(s)] if v), None) \
+        vi = next((v for s in lookups for v in [_header_var(hdr, s)] if v), None) \
             if hdr else None
         if vi is None:
             # titles can drift between the header and the merged prefix
             # (e.g. DLH), and AMS/AMS-CVI share one title; fall back to the
             # header that actually defines this variable name
             for h in self._headers:
-                v2 = next((v for s in lookups for v in [h.var(s)] if v), None)
+                v2 = next((v for s in lookups for v in [_header_var(h, s)] if v), None)
                 if v2 is not None:
                     return h, v2
             # no title matched at all (the merged prefix lost part of the

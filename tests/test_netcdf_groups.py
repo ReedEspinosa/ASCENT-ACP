@@ -236,3 +236,21 @@ def test_clock_alignment_group_shift_decision(tmp_path):
     assert ds.decision_code.values[0, gi] == 1
     assert ds.applied_shift_s.values[0, aj] == 0.0  # SKIP -> 0
     assert ds.decision_code.values[0, aj] == 0
+
+
+def test_short_name_is_netcdf_safe():
+    from ASCENT_ACP import netcdf_export as ne
+    assert ne._short_name("T_Cl_ug/m3", "T") == "Cl_ug_per_m3"
+    # SAGA mist chamber: the header spells the variable with a blank
+    assert ne._short_name("T_Sulfate_lt_ 1um_MCIC", "T") == "Sulfate_lt_1um_MCIC"
+
+
+def test_header_var_matches_names_with_whitespace():
+    from types import SimpleNamespace as NS
+    from ASCENT_ACP import netcdf_export as ne
+    v = NS(name="Sulfate_lt_ 1um_MCIC")
+    hdr = NS(variables=[v, NS(name="other")],
+             var=lambda n: next((x for x in (v,) if x.name == n), None))
+    assert ne._header_var(hdr, "Sulfate_lt_ 1um_MCIC") is v
+    assert ne._header_var(hdr, "Sulfate_lt_1um_MCIC") is v
+    assert ne._header_var(hdr, "absent") is None
