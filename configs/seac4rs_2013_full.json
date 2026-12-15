@@ -148,7 +148,7 @@
   ]
  },
  "polara": {
-  "cycles_nc": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/POLARA_SEAC4RS_2013_cycles_v9.nc",
+  "cycles_nc": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/POLARA_SEAC4RS_2013_cycles_v10.nc",
   "run_name": "run_v9"
  }
 }
