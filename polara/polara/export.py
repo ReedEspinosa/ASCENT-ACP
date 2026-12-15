@@ -1,13 +1,14 @@
 """POLARA per-cycle netCDF product: one record per PI-Neph cycle.
 
-python -m polara.export <run_dir> <out.nc> [--ascent <ASCENT nc>]
+python -m polara.export <run_dir> <out.nc> [--ascent <ASCENT nc>] [--water frh|dash]
 
 Time is flight_date (UTC date of the PI-Neph file) plus t_start / t_end in seconds
 since UTC midnight of that date (beyond 86400 after midnight). The mapping to
 ASCENT-ACP windows is done by the ASCENT exporter since V9; with --ascent <file>
 each cycle also carries the flight index and window_index at its midpoint, as the
 earlier drafts did. Humidified states (dry 20% RH, wet 80% RH, ambient) are added
-when <run_dir> holds the hum_seac4rs_<day>.npz files of polara.humidify; the
+when <run_dir> holds the hum_dash_seac4rs_<day>.npz files of polara.humidify (--water frh:
+hum_seac4rs_<day>.npz, water content from the LARGE f(RH) instead of DASH-SP); the
 un-suffixed variables are always the retrieved chamber-RH state. Uncertainties: total (Laplace), and the parts
 from the per-cycle random and the persistent (systematic) error covariance;
 the remainder of the total is the prior's contribution.
@@ -30,11 +31,12 @@ import netCDF4
 import numpy as np
 
 from . import calib
+from .humidify import HUM_PREFIX, WATER_DEFAULT
 
 CH = (("b473", 473.0), ("g532", 532.0), ("r671", 671.0))
 ASCENT_V8 = Path("/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS/isara_output/"
                  "ISARA_SEAC4RS_2013_submicron_60s_V8.nc")
-VERSION = "polara-0.3.1"
+VERSION = "polara-0.4.0"
 INFO_MIN = 0.5
 CHI2N_MAX = 5.0          # quality_flag = 1 above this chi-square per observation
 STATES = (("dry", "at 20% RH (dry reference of the f(RH) measurement)"), ("wet", "at 80% RH"),
@@ -66,7 +68,7 @@ def collect(run_dir):
     return recs
 
 
-def build(run_dir, out_path, ascent=None):
+def build(run_dir, out_path, ascent=None, water=WATER_DEFAULT):
     recs = collect(run_dir)
     if not recs:
         raise SystemExit(f"no runs in {run_dir}")
@@ -78,8 +80,10 @@ def build(run_dir, out_path, ascent=None):
     rows = {k: [] for k in ("day", "t_start", "t_end", "chi2n", "n_obs", "T", "P", "RH", "bsca532_meas",
                             "flight_index", "window_index", "level_source", "bc_source")}
     has_info = all("sigma_prior" in z.files for _, z in recs)
-    hums = {day: Path(run_dir) / f"hum_seac4rs_{day}.npz" for day, _ in recs}
+    hums = {day: Path(run_dir) / f"{HUM_PREFIX[water]}seac4rs_{day}.npz" for day, _ in recs}
     has_hum = all(f.exists() for f in hums.values())
+    if not has_hum and any(Path(run_dir).glob("hum_*.npz")):      # states exist, but not from this source
+        raise SystemExit(f"{run_dir} lacks {HUM_PREFIX[water]}* files: run polara.humidify --water {water}")
     hstack = {}
     stack = {}
 
@@ -115,7 +119,7 @@ def build(run_dir, out_path, ascent=None):
             if not np.array_equal(h["t_start"], z["t_start"]):
                 raise SystemExit(f"{hums[day]} does not match the retrieval file: rerun polara.humidify")
             for k in h.files:
-                if k not in ("t_start", "channels", "dry_rh", "wet_rh"):
+                if k not in ("t_start", "channels", "dry_rh", "wet_rh", "water"):
                     hstack.setdefault(k, []).append(h[k])
         if has_info:
             add("dfs", z["dfs"])
@@ -331,12 +335,20 @@ def build(run_dir, out_path, ascent=None):
 
 
 def _write_humidified(ds, h):
-    """kappa and the dry / wet / ambient states of polara.humidify (ERROR_MODEL.md Sect. 6.1g)."""
-    ds.comment += (" Humidified states: one kappa per cycle from the LARGE f(RH) product (TSI 550 nm, 20 to 80% RH), "
-                   "fitted with the retrieved chamber-RH state behind the nephelometer size cut; growth applied to the "
+    """kappa and the dry / wet / ambient states of polara.humidify (ERROR_MODEL.md Sect. 6.1g; water
+    content from DASH-SP: Sect. 6.1h)."""
+    dash = "f_implied" in h
+    origin = ("one kappa per cycle (at 80% RH) from the DASH-SP growth factors, moved between RHs with the "
+              "concentration dependence of sulfate solutions (Tang and Munkelwitz 1994; mean of ammonium sulfate and "
+              "bisulfate, half their difference in the uncertainty), particles taken as a solution at every RH"
+              if dash else
+              "one kappa per cycle from the LARGE f(RH) product (TSI 550 nm, 20 to 80% RH), "
+              "fitted with the retrieved chamber-RH state behind the nephelometer size cut")
+    ds.water_source = "DASH-SP" if dash else "LARGE f(RH)"
+    ds.comment += (f" Humidified states: {origin}; growth applied to the "
                    "spherical volume fraction only; refractive index (real and imaginary) by volume mixing with water; b_abs is assumed "
                    "unchanged by water uptake and is the same in every state. <name>_dry is at 20% RH, <name>_wet at "
-                   "80% RH, <name>_ambient at ambient_rh (fill where there is no valid ambient RH or no f(RH)). "
+                   "80% RH, <name>_ambient at ambient_rh (fill where there is no valid ambient RH or no kappa). "
                    "The <name>_prior_dominated flags of the chamber state apply to the humidified states too.")
     ds.dry_rh, ds.wet_rh = 20.0, 80.0
 
@@ -345,16 +357,29 @@ def _write_humidified(ds, h):
         v[:] = data
         v.units, v.long_name = units, ln
     c, cw = ("cycle",), ("cycle", "wavelength")
-    var("kappa", h["kappa"], c, "1", "hygroscopicity parameter kappa from the LARGE f(RH) at 550 nm (20 to 80% RH) and "
-        "the retrieved state behind the nephelometer size cut (1.0 um aerodynamic)")
-    var("kappa_unc", h["sig_kappa"], c, "1", "1-sigma uncertainty of kappa (f(RH) measurement and chamber RH)")
-    var("kappa_nocut", h["kappa_nocut"], c, "1", "kappa fitted without the nephelometer size cut (sensitivity)")
-    sv = ds.createVariable("kappa_source", str, c)
-    sv[:] = np.array([str(s) for s in h["kappa_source"]], dtype=object)
-    sv.long_name = ("frh: fitted to f(RH); frh_low / frh_high: f(RH) outside the model range, kappa at the bound "
-                    "(-0.10 or 1.5); default: no valid f(RH) in the cycle, median fitted kappa of the flight (campaign "
-                    "value 0.10 if the flight has fewer than 10 fitted cycles) with its spread as uncertainty; "
-                    "none: humidified states are fill")
+    if dash:
+        var("kappa", h["kappa"], c, "1", "hygroscopicity parameter kappa at 80% RH from the DASH-SP growth factors "
+            "(dry diameters of about 0.2-0.28 um, Kelvin term removed)")
+        var("kappa_unc", h["sig_kappa"], c, "1", "1-sigma uncertainty of kappa (DASH-SP growth factor and RH, scatter of "
+            "the rows used); the unknown salt enters the state uncertainties separately")
+        var("kappa_chamber", h["kappa_chamber"], c, "1", "kappa at the chamber RH (kappa times the sulfate shape)")
+        var("frh550_implied", h["f_implied"], c, "1", "f(RH) 80% over 20% at 550 nm implied by the retrieved state and "
+            "kappa, behind the nephelometer size cut; compare frh550_meas, which is not used")
+        sv = ds.createVariable("kappa_source", str, c)
+        sv[:] = np.array([str(s) for s in h["kappa_source"]], dtype=object)
+        sv.long_name = ("dash: median of the DASH-SP rows within 60 s of the cycle; dash_300s: within 300 s; dash_flight: "
+                        "flight median with the spread of the flight; none: humidified states are fill")
+    else:
+        var("kappa", h["kappa"], c, "1", "hygroscopicity parameter kappa from the LARGE f(RH) at 550 nm (20 to 80% RH) and "
+            "the retrieved state behind the nephelometer size cut (1.0 um aerodynamic)")
+        var("kappa_unc", h["sig_kappa"], c, "1", "1-sigma uncertainty of kappa (f(RH) measurement and chamber RH)")
+        var("kappa_nocut", h["kappa_nocut"], c, "1", "kappa fitted without the nephelometer size cut (sensitivity)")
+        sv = ds.createVariable("kappa_source", str, c)
+        sv[:] = np.array([str(s) for s in h["kappa_source"]], dtype=object)
+        sv.long_name = ("frh: fitted to f(RH); frh_low / frh_high: f(RH) outside the model range, kappa at the bound "
+                        "(-0.10 or 1.5); default: no valid f(RH) in the cycle, median fitted kappa of the flight (campaign "
+                        "value 0.10 if the flight has fewer than 10 fitted cycles) with its spread as uncertainty; "
+                        "none: humidified states are fill")
     var("frh550_meas", h["f_meas"], c, "1", "LARGE fRH550_RH20to80 averaged over the air in the chamber during the cycle")
     var("frh550_meas_unc", h["sig_f_meas"], c, "1", "1-sigma uncertainty assumed for frh550_meas (5% and its scatter)")
     var("ambient_rh", h["rh_ambient"], c, "%", "ambient relative humidity over liquid water (DC-8 housekeeping, values "
@@ -381,9 +406,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run_dir")
     ap.add_argument("out")
+    ap.add_argument("--water", choices=sorted(HUM_PREFIX), default=WATER_DEFAULT,
+                    help=f"which humidified states to write (default {WATER_DEFAULT})")
     ap.add_argument("--ascent", default=None, help="ASCENT nc for flight_index / window_index (default: none)")
     a = ap.parse_args()
-    n = build(a.run_dir, a.out, a.ascent)
+    n = build(a.run_dir, a.out, a.ascent, water=a.water)
     print(f"wrote {a.out}: {n} cycles")
 
 
