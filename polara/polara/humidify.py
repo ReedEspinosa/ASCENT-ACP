@@ -25,12 +25,20 @@ kappa_fit='ratio'; no ISARA output is used. kappa is allowed down to KAPPA_MIN (
 
 States: 'dry' = 20% RH (the f(RH) reference), 'wet' = 80% RH, 'ambient' = the aircraft RH.
 
-python -m polara.humidify <run_dir> [--workers N]      -> writes <run_dir>/hum_seac4rs_<day>.npz per flight
+Two sources of the water content (--water):
+  frh            the constant kappa above, fitted to the LARGE f(RH) (the only source up to 0.3.x).
+  dash (default) kappa from the DASH-SP growth factors, with the RH dependence of sulfate solutions
+                 (water.py): G(RH) = 1 + kappa_80 * S(RH) * a / (1 - a). The LARGE f(RH) is then not used;
+                 the f(RH) this state implies is stored next to the measured one.
+
+python -m polara.humidify <run_dir> [--water frh|dash] [--workers N]
+    -> writes <run_dir>/hum_seac4rs_<day>.npz (frh) or <run_dir>/hum_dash_seac4rs_<day>.npz (dash)
 """
 import argparse
 import os
 import sys
 from dataclasses import dataclass
+from functools import partial
 from math import erfc, sqrt
 from pathlib import Path
 
@@ -40,7 +48,7 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", 
 import numpy as np  # noqa: E402
 from scipy.optimize import brentq  # noqa: E402
 
-from . import ingest, kernels as kn, sampling  # noqa: E402
+from . import ingest, kernels as kn, sampling, water as wt  # noqa: E402
 
 DRY_RH, WET_RH = 20.0, 80.0
 KAPPA_MIN, KAPPA_MAX = -0.10, 1.5
@@ -54,6 +62,8 @@ LAM_TSI = 0.550
 _WATER = (np.array([0.450, 0.475, 0.500, 0.525, 0.550, 0.575, 0.600, 0.625, 0.650, 0.675, 0.700]),
           np.array([1.337, 1.336, 1.335, 1.334, 1.333, 1.333, 1.332, 1.332, 1.331, 1.331, 1.331]))
 STATES = ("dry", "wet", "ambient")
+HUM_PREFIX = {"frh": "hum_", "dash": "hum_dash_"}      # output file prefix per water source
+WATER_DEFAULT = "dash"           # since 0.4.0; "frh" reproduces 0.3.x
 
 
 def n_water(lam_um):
@@ -61,14 +71,17 @@ def n_water(lam_um):
     return float(np.interp(lam_um, *_WATER))
 
 
-def gf3(kappa, rh):
+def gf3(kappa, rh, shape=None):
+    """Volume growth from dry. shape: None for a constant kappa, or S(RH) with kappa(RH) = kappa * S(RH)."""
     a = np.clip(rh, 0.0, 99.0) / 100.0
+    if shape is not None:
+        kappa = kappa * shape(100.0 * a)
     return 1.0 + kappa * a / (1.0 - a)
 
 
-def growth(kappa, rh_from, rh_to):
+def growth(kappa, rh_from, rh_to, shape=None):
     """Radius ratio of a spherical particle between two RH states."""
-    return (gf3(kappa, rh_to) / gf3(kappa, rh_from)) ** (1.0 / 3.0)
+    return (gf3(kappa, rh_to, shape) / gf3(kappa, rh_from, shape)) ** (1.0 / 3.0)
 
 
 @dataclass(frozen=True)
@@ -171,8 +184,8 @@ class Humidifier:
         tn = self.transmission(1.0) if cut else 1.0
         return float(np.sum(ts * (1 - f) * V * g ** 3 * sph + tn * f * V * nsp))
 
-    def f_model(self, x, kappa, rh_chamber, cut=True):
-        g20, g80 = growth(kappa, rh_chamber, DRY_RH), growth(kappa, rh_chamber, WET_RH)
+    def f_model(self, x, kappa, rh_chamber, cut=True, shape=None):
+        g20, g80 = growth(kappa, rh_chamber, DRY_RH, shape), growth(kappa, rh_chamber, WET_RH, shape)
         return self.tsi_scattering(x, g80, g20, cut) / self.tsi_scattering(x, g20, g20, cut)
 
     def fit_kappa(self, x, rh_chamber, f_meas, cut=True):
@@ -187,22 +200,25 @@ class Humidifier:
             return KAPPA_MAX, "frh_high"
         return brentq(lambda k: self.f_model(x, k, rh_chamber, cut) - f_meas, KAPPA_MIN, KAPPA_MAX, xtol=1e-5), "frh"
 
-    def state(self, x, kappa, rh_chamber, rh_to):
+    def state(self, x, kappa, rh_chamber, rh_to, shape=None):
         """Products of the state at rh_to: b_sca (per channel), mr and mi of the hygroscopic (spherical)
         particles per channel (volume mixing with water, whose mi is taken as zero), fine and coarse
         volume, and the radius growth factor from the chamber."""
         V, f, mr, mi = self.unpack(x)
-        g = growth(kappa, rh_chamber, rh_to)
+        g = growth(kappa, rh_chamber, rh_to, shape)
         vol = V * ((1 - f) * g ** 3 + f)
         return dict(g=g, b_sca=self.scattering(x, g),
                     mr=np.array([n_water(lam) + (mr[ci] - n_water(lam)) / g ** 3 for ci, (_, lam) in enumerate(self.chan)]),
                     mi=mi / g ** 3, V_fine=float(vol[self._fine].sum()), V_coarse=float(vol[~self._fine].sum()))
 
     # -- one cycle ----------------------------------------------------------------------------------
-    def cycle(self, x, rh_chamber, f_meas, sig_f, rh_ambient, base, kappa_default=None):
+    def cycle(self, x, rh_chamber, f_meas, sig_f, rh_ambient, base, kappa_default=None, anchor=None):
         """All humidified products of one cycle with uncertainties.
 
         kappa_default: (kappa, sigma) used when the cycle has no valid f(RH) (source 'default').
+        anchor: (kappa at 80% per shape of water.SHAPES, sigma, source, rows) from water.DashAnchor. When
+        given, f(RH) is not fitted: the central shape gives the state and half the difference between
+        the two end shapes is added to the uncertainty.
 
         base: dict of the retrieved chamber-state products and their 1-sigma: b_sca, sig_b_sca, b_abs,
         ssa, sig_ssa, mr, sig_mr, sig_lnmi (arrays per channel), V_fine, sig_V_fine, V_coarse,
@@ -220,8 +236,24 @@ class Humidifier:
                         f"V_fine_{s}": np.nan, f"sig_V_fine_{s}": np.nan,
                         f"V_coarse_{s}": np.nan, f"sig_V_coarse_{s}": np.nan, f"gf_{s}": np.nan})
         out["water_flag"] = -1
-        kappa, src = self.fit_kappa(x, rh_chamber, f_meas)
         dk, dr = 0.01, 1.0
+        shape, ends = None, ()
+        if anchor is not None:
+            # DASH-SP kappa at 80% with a sulfate shape: no dependence on f(RH) or on the retrieved state
+            k_s, sig_f, src, out["dash_rows"] = anchor
+            if not np.isfinite(rh_chamber):
+                src = "none"
+            k_s = np.clip(k_s, KAPPA_MIN, KAPPA_MAX)
+            kappa, shape = float(k_s[1]), wt.SHAPES[1]
+            ends = ((float(k_s[0]), wt.SHAPES[0]), (float(k_s[2]), wt.SHAPES[2]))
+            kp, km = min(kappa + dk, KAPPA_MAX), max(kappa - dk, KAPPA_MIN)
+            dkdf, dkdr = 1.0, 0.0
+            out.update(sig_kappa=sig_f if src != "none" else np.nan, kappa_chamber=np.nan, f_implied=np.nan)
+            if src != "none":
+                out["kappa_chamber"] = kappa * float(shape(rh_chamber))
+                out["f_implied"] = self.f_model(x, kappa, rh_chamber, shape=shape)
+        else:
+            kappa, src = self.fit_kappa(x, rh_chamber, f_meas)
         if src == "none" and kappa_default is not None and np.isfinite(rh_chamber):
             # no f(RH) in this cycle: a typical kappa with its spread; no dependence on f or on the fit
             kappa, src = float(np.clip(kappa_default[0], KAPPA_MIN, KAPPA_MAX)), "default"
@@ -232,7 +264,7 @@ class Humidifier:
         if src == "none":
             return out
         out["kappa"] = kappa
-        if src != "default":
+        if src != "default" and anchor is None:
             out["kappa_nocut"] = self.fit_kappa(x, rh_chamber, f_meas, cut=False)[0]
             # sensitivity of kappa to f and to the chamber RH (implicit differentiation of the fit)
             kp, km = min(kappa + dk, KAPPA_MAX), max(kappa - dk, KAPPA_MIN)
@@ -250,12 +282,16 @@ class Humidifier:
         for s, rh_to in targets.items():
             if not np.isfinite(rh_to):
                 continue
-            p0 = self.state(x, kappa, rh_chamber, rh_to)
-            dP_dk = (flat(self.state(x, kp, rh_chamber, rh_to)) - flat(self.state(x, km, rh_chamber, rh_to))) / (kp - km)
-            dP_dr = (flat(self.state(x, kappa, rh_chamber + dr, rh_to))
-                     - flat(self.state(x, kappa, rh_chamber - dr, rh_to))) / (2 * dr)
+            p0 = self.state(x, kappa, rh_chamber, rh_to, shape)
+            dP_dk = (flat(self.state(x, kp, rh_chamber, rh_to, shape))
+                     - flat(self.state(x, km, rh_chamber, rh_to, shape))) / (kp - km)
+            dP_dr = (flat(self.state(x, kappa, rh_chamber + dr, rh_to, shape))
+                     - flat(self.state(x, kappa, rh_chamber - dr, rh_to, shape))) / (2 * dr)
             # sigma(f) acts through kappa; sigma(RH_chamber) acts directly and through kappa
             hum = np.hypot(dP_dk * dkdf * sig_f, (dP_dr + dP_dk * dkdr) * SIGMA_RH_CHAMBER)
+            if ends:        # unknown salt: half the difference between the two end shapes
+                lo_, hi_ = (flat(self.state(x, k, rh_chamber, rh_to, s_)) for k, s_ in ends)
+                hum = np.hypot(hum, 0.5 * np.abs(hi_ - lo_))
             g3 = p0["g"] ** 3
             ret = np.r_[p0["b_sca"] * base["sig_b_sca"] / base["b_sca"], base["sig_mr"] / g3,
                         p0["V_fine"] * base["sig_V_fine"] / base["V_fine"],
@@ -319,7 +355,7 @@ def aux_inputs(day, t_start, t_end, lag, base=ingest.SEAC4RS_DIR):
     return fm_, fs_, ra_
 
 
-def process_file(path, hum=None, fm=None):
+def process_file(path, hum=None, fm=None, water=WATER_DEFAULT):
     from . import forward, instruments, run as _run
     z = np.load(path, allow_pickle=True)
     if "t_start" not in z.files or z["x"].ndim < 2:
@@ -339,6 +375,13 @@ def process_file(path, hum=None, fm=None):
         tsi = sampling.chamber_filter(opt["UTC_mid"], opt["Sc550_total"] * ingest.PI_NEPH_PER_LARGE)
         lag = np.full(n, sampling.find_lag(pin[532], opt["UTC_mid"], tsi)[0])
     f_meas, sig_f, rh_amb = aux_inputs(day, z["t_start"], z["t_end"], lag)
+    anchors = [None] * n
+    if water == "dash":
+        dash_rows = wt.read_dash(day)
+        none = (np.full(len(wt.SHAPES), np.nan), np.nan, "none", 0)
+        src = wt.DashAnchor(dash_rows) if dash_rows is not None else None
+        anchors = [src.at(z["t_start"][i] + lag[i] - sampling.TAU_CH, z["t_end"][i] + lag[i]) if src else none
+                   for i in range(n)]
     imr = [lay.index[f"mr:{c}"] for c in ch]
     imi = [lay.index[f"lnmi:{c}"] for c in ch]
     rows, bases = [], []
@@ -351,9 +394,10 @@ def process_file(path, hum=None, fm=None):
                     sig_V_coarse=z["sig_V:coarse"][i])
         bases.append(base)
         try:
-            rows.append(hum.cycle(z["x"][i], float(z["RH"][i]), f_meas[i], sig_f[i], rh_amb[i], base))
+            rows.append(hum.cycle(z["x"][i], float(z["RH"][i]), f_meas[i], sig_f[i], rh_amb[i], base, anchor=anchors[i]))
         except Exception as e:          # noqa: BLE001 - keep the batch going, mark the cycle
-            r = hum.cycle(z["x"][i], float(z["RH"][i]), np.nan, np.nan, np.nan, base)
+            r = hum.cycle(z["x"][i], float(z["RH"][i]), np.nan, np.nan, np.nan, base,
+                          anchor=None if water == "frh" else (np.full(len(wt.SHAPES), np.nan), np.nan, "none", 0))
             r["kappa_source"] = "error:" + type(e).__name__
             rows.append(r)
     # cycles without f(RH): the flight's median fitted kappa (the campaign default if the flight has
@@ -362,7 +406,7 @@ def process_file(path, hum=None, fm=None):
     kd = ((float(np.median(fitted)), float(max(np.std(fitted), KAPPA_DEFAULT[1])))
           if fitted.size >= MIN_FLIGHT_KAPPA else KAPPA_DEFAULT)
     for i, r in enumerate(rows):
-        if r["kappa_source"] == "none":
+        if water == "frh" and r["kappa_source"] == "none":
             try:
                 rows[i] = hum.cycle(z["x"][i], float(z["RH"][i]), np.nan, np.nan, rh_amb[i], bases[i], kappa_default=kd)
             except Exception as e:      # noqa: BLE001
@@ -370,7 +414,9 @@ def process_file(path, hum=None, fm=None):
     out = {k: np.array([r[k] for r in rows]) for k in rows[0]} if rows else {}
     out.update(t_start=z["t_start"], rh_chamber=z["RH"], rh_ambient=rh_amb, sig_f_meas=sig_f,
                channels=np.array(ch), dry_rh=DRY_RH, wet_rh=WET_RH)
-    dst = Path(path).with_name("hum_" + Path(path).name)
+    if water != "frh":
+        out["water"] = water
+    dst = Path(path).with_name(HUM_PREFIX[water] + Path(path).name)
     np.savez_compressed(dst, **out)
     return dst, n
 
@@ -384,8 +430,8 @@ def _worker_init():
     _HUM["h"] = Humidifier(fm)
 
 
-def _worker(path):
-    r = process_file(path, _HUM["h"])
+def _worker(path, water=WATER_DEFAULT):
+    r = process_file(path, _HUM["h"], water=water)
     return f"{Path(path).name}: {r[1]} cycles -> {r[0].name}" if r else f"{Path(path).name}: no cycles"
 
 
@@ -393,18 +439,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run_dir")
     ap.add_argument("--workers", type=int, default=1)
+    ap.add_argument("--water", choices=sorted(HUM_PREFIX), default=WATER_DEFAULT,
+                    help=f"source of the water content (default {WATER_DEFAULT})")
     a = ap.parse_args()
     files = sorted(Path(a.run_dir).glob("seac4rs_2013????.npz"), key=lambda f: -f.stat().st_size)
+    work = partial(_worker, water=a.water)
     if a.workers > 1:
         from multiprocessing import get_context
         with get_context("fork").Pool(a.workers, initializer=_worker_init) as pool:
-            for line in pool.imap_unordered(_worker, files):
+            for line in pool.imap_unordered(work, files):
                 print(line)
                 sys.stdout.flush()
     else:
         _worker_init()
         for f in files:
-            print(_worker(f))
+            print(work(f))
             sys.stdout.flush()
 
 
