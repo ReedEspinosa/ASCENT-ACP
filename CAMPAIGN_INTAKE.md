@@ -33,6 +33,7 @@ F = (P/1013.25 hPa)(273.15 K/T), static P and T. Numbers are medians
 | SEAC4RS (LAS) | 1.65 | LAS downward mis-sizing above ~0.3-0.4 um (Mie-resonance onset of its calibration curve); number conserved | number conservation, NOAA UHSAS, Moore et al. (2021) | high |
 | ACTIVATE 2021/22 (LAS) | 1.33-1.40 | sea salt reaching the "submicron" nephelometers: the header's 1 um cyclone behaves like a ~3-3.5 um aerodynamic cut | amplitude by coarse share; effective-cut fit | high (cause of the cut shift open) |
 | ACTIVATE 2020 (LAS, total) | 0.92 | near closure | - | - |
+| FIREX-AQ 2019 (LAS) | 1.22 | not decomposed yet; flight medians 1.03-1.94. Effective nephelometer cut 2.25 um (header 1 um, names total); heated LAS bins archived as unheated on four flights | closure by coarse share; LAS hot/cold bin sums (`CAMPAIGN_NOTES_FIREXAQ.md`) | cut: moderate; LAS swap: high |
 
 ### 1.2 Cross-cutting
 
@@ -285,6 +286,14 @@ AMS-derived RI as a retrieval constraint; uncertainty sigmas from measured
 window means.
 
 ## 5. Pitfalls found on the way
+
+- **A dilution system breaks the counting-noise basis test (B1).** On FIREX-AQ
+  it returned a slope of -1.37 ("ambient") for STP data, because the dilution
+  factor varies with altitude. Use the value of a single count in undiluted
+  air instead: it is constant in F for STP data.
+- **Check each sizer file's bins against its own total count, flight by
+  flight.** On four FIREX-AQ flights the sum was 6-8% of the total: the file
+  held another instrument's bins. No header or unit check shows this.
 
 - Header text can be copied between campaigns; a label is evidence, not
   proof (DAQ 2013TX/2014 optics).

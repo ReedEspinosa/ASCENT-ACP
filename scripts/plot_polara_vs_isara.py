@@ -47,6 +47,10 @@ from plot_version_comparison import binned, density, finish, hists, page  # noqa
 C_I, C_P, C_M = nw.C_BLUE, nw.C_ORANGE, nw.C_AQUA      # ISARA, POLARA, measured / archived
 R_FINE = 0.5                                           # um, POLARA's fine / coarse split
 KAPPA_MIN = 0.03                                       # kappa ratios only above this ISARA kappa
+# kappa_source values that are a measurement of the cycle itself, not a flight
+# median or a bound: "frh" up to POLARA 0.3, DASH-SP within 5 min from 0.4
+KAPPA_FITTED = ("frh", "dash", "dash_300s")
+KAPPA_FROM = "from f(RH)"   # set from the file when it is read
 
 
 def polara_fine_moments(p):
@@ -98,6 +102,8 @@ def run(path, out, label=None):
     label = label or Path(path).stem
     w = nw.load(path)
     p = nw.load_polara(path)
+    global KAPPA_FROM
+    KAPPA_FROM = "from DASH-SP" if np.isin(p["kappa_source"], ("dash", "dash_300s")).any() else "from f(RH)"
     if p is None:
         raise SystemExit(f"{path} has no POLARA group")
     lam = p["wavelength"]
@@ -137,7 +143,7 @@ def run(path, out, label=None):
     gf_dry = p["growth_factor_dry"]
     with np.errstate(invalid="ignore", divide="ignore"):
         check_int = np.nanmedian(Vp / p["volume_fine"])
-    kap_ok = np.where(p["kappa_source"][c] == "frh", p["kappa"][c], np.nan)
+    kap_ok = np.where(np.isin(p["kappa_source"][c], KAPPA_FITTED), p["kappa"][c], np.nan)
 
     head = f"{label}: POLARA ({p['version']}) against ISARA"
     n_note = (f"{n_pairs} pairs of a POLARA cycle (quality_flag 0) with the retrieved ISARA window that holds its "
@@ -177,7 +183,7 @@ def run(path, out, label=None):
                   rng=(0.6, 2.0), vline=1)
         S["rri"] = density(ax[1, 0], I("rri"), P("refractive_index_real_dry", kg, "refractive_index_real"),
                            "ISARA dry real RI", "POLARA real RI at 20% RH, 532 nm", title="Real refractive index")
-        S["kappa"] = density(ax[1, 1], I("kappa"), kap_ok, "ISARA kappa", "POLARA kappa (fitted to f(RH))",
+        S["kappa"] = density(ax[1, 1], I("kappa"), kap_ok, "ISARA kappa", f"POLARA kappa ({KAPPA_FROM})",
                              title="Hygroscopicity kappa")
         S["ssa_dry"] = density(ax[1, 2], I("ssa_dry", 532), P("ssa_dry", kg, "ssa"), "ISARA dry SSA, modeled, 532 nm",
                                "POLARA SSA at 20% RH, 532 nm", title="Dry SSA, 532 nm")
@@ -380,7 +386,7 @@ def run(path, out, label=None):
             binned(ax[0, j], x, r_iri, xl, "imaginary RI 532 nm, POLARA / ISARA", log=lg, ref=1.0, color=C_P,
                    label="dry state (20% RH)")
             binned(ax[1, j], x, r_k, xl, "kappa, POLARA / ISARA", log=lg, ref=1.0, color=C_P)
-            ax[1, j].set_ylim(0.9, 1.6)
+            ax[1, j].set_ylim(0.8, max(1.6, 1.05 * float(np.nanquantile(r_k, 0.9))))
             ax[0, j].set_title(title, loc="left")
         binned(ax[0, 0], xs[0][0], r_iri_raw, xs[0][1], "imaginary RI 532 nm, POLARA / ISARA", log=False, ref=None,
                color=C_M, label="as retrieved (chamber RH)")
@@ -412,7 +418,7 @@ def run(path, out, label=None):
                 ("imaginary RI\n532 nm", w["iri"][mw],
                  pol("refractive_index_imag_dry", kg, "refractive_index_imag") if has_dry else
                  pol("refractive_index_imag", kg, "refractive_index_imag") * gf_dry[mc] ** -3, True),
-                ("kappa", w["kappa"][mw], np.where(p["kappa_source"][mc] == "frh", p["kappa"][mc], np.nan), False),
+                ("kappa", w["kappa"][mw], np.where(np.isin(p["kappa_source"][mc], KAPPA_FITTED), p["kappa"][mc], np.nan), False),
                 ("dry SSA\n532 nm", w.at("ssa_dry", 532)[mw], pol("ssa_dry", kg, "ssa"), False),
                 ("dry real RI", w["rri"][mw], pol("refractive_index_real_dry", kg, "refractive_index_real"), False),
                 ("dry scattering\n532 nm (Mm$^{-1}$)", w.at("sca_dry", 532)[mw], pol("scattering_dry", kg, "scattering"),

@@ -1,7 +1,6 @@
 # ASCENT-ACP netCDF Output v2–v10 + Single-Pass Driver — Design Spec
 
-Status: **implemented; v9 files produced 2026-12-12. v10 is in the code and
-configs (below) and has not been run.**
+Status: **implemented; v9 files produced 2026-12-12, v10 files 2026-12-15.**
 
 ## v10 addendum (2026-12-12): dry reference of the kappa-Kohler growth
 
@@ -45,6 +44,19 @@ reference"; `isara.kappa_dry_reference`, default `nephelometer`):
 - Variable names lose whitespace (`Sulfate_lt_ 1um_MCIC` in the header);
   `ug std m-3` is written as `ug m-3` with the basis in
   `measurement_conditions`.
+
+### v10: FIREX-AQ, POLARA 0.4.0, optical-sizer flag (2026-12-15)
+
+- New campaign file `ISARA_FIREXAQ_2019_PM2_60s_V10.nc`
+  (`CAMPAIGN_NOTES_FIREXAQ.md`). No POLARA group yet.
+- SEAC4RS `/windowed/retrievals/polara` is POLARA 0.4.0: the water content
+  of its dry, wet and ambient states comes from DASH-SP, no longer from the
+  LARGE f(RH). Values at the chamber RH are unchanged. New `kappa_chamber`
+  and `frh550_implied`; `kappa_nocut` is gone. Its kappa is therefore not
+  the same measurement as ISARA's (LARGE f(RH)) and is larger.
+- `window_qc_flag` has a new bit 8, `no_optical_sizer_data_in_window`
+  (declared in the FIREX-AQ file; no retrieved window of any other V10 file
+  lacks the optical sizer).
 
 ### v10: missing values and detection-limit flags (2026-12-14)
 
