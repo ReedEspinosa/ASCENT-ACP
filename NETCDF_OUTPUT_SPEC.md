@@ -24,13 +24,26 @@ PACE-PAX v10 2026-12-18.**
 | PACE-PAX 2024 | V10 | 2026-12-18 | new campaign |
 
 Waiting for a V10.1: FIREX-AQ (POLARA from the LiNeph); KORUS-AQ (how to treat
-its coarse particles, `CAMPAIGN_SCOUTING_2026-12.md`; coarse share, next line).
+its coarse particles, `CAMPAIGN_SCOUTING_2026-12.md`); ACTIVATE 2020 and 2022
+(faults 2 and 3 below).
 
-Known fault of the V10 files: `coarse_scattering_fraction` is missing, instead
-of small, where the coarse sizer counted nothing in the bins that matter: 4520
-of 5365 retrieved windows in KORUS-AQ, 1490 of 2786 in DISCOVER-AQ 2013TX, under
-10% elsewhere. A diagnostic only; no retrieved value depends on it. Fixed in
-the code 2026-12-18.
+Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
+
+1. `coarse_scattering_fraction` is missing, instead of small, where the coarse
+   sizer counted nothing in the bins that matter: 4520 of 5365 retrieved windows
+   in KORUS-AQ, 1490 of 2786 in DISCOVER-AQ 2013TX, under 10% elsewhere. A
+   diagnostic only; no retrieved value depends on it.
+2. ACTIVATE 2022 stores four flights (2022-01-11 and 01-12, L1 and L2) as two
+   rows each, the first and second half of the flight: two revisions of their
+   SUMMARY files are on disk and each gave an envelope. No data are lost or
+   repeated. V7-V9 have it too.
+3. Two windows in ACTIVATE 2020 (02-28) and ten in ACTIVATE 2022 (two each on
+   01-18, 01-24, 01-26; one each on 02-15, 02-16, 03-13, 03-29) hold
+   interpolated optics. The merge engine drew straight lines between the two
+   flights of a day when less than 72 min lay between them; the export drops
+   those seconds except next to take-off and landing. It now fills at most 10 s,
+   or one missed sample of a slow instrument. No other V10 file has such
+   windows.
 
 ### v10: PACE-PAX (2026-12-18)
 

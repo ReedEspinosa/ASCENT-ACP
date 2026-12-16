@@ -2,8 +2,8 @@
  "campaign": "PACEPAX",
  "year": "2024",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V1.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V1_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V2.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V2_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",

@@ -111,3 +111,15 @@ def test_rows_trailing_a_landing_after_midnight_are_not_a_flight(tmp_path):
     idx2 = idx.append(pd.date_range("2021-05-16 12:00", periods=600, freq="1s", tz="UTC"))
     g2 = flights.build(pd.DataFrame({"v": 1.0}, index=idx2), cfg)
     assert g2.date == ["2021-05-13", "2021-05-16"]
+
+
+def test_two_revisions_of_a_marker_file_are_one_flight(tmp_path):
+    """ACTIVATE 2022 keeps SUMMARY R3 and R4 of four flights on disk."""
+    from ASCENT_ACP import icartt_headers
+    for name, t0 in (("X-NAV_P_20220111_R3_L1.ict", 1000), ("X-NAV_P_20220111_R4_L1.ict", 1010),
+                     ("X-NAV_P_20220111_R4_L2.ict", 9000)):
+        (tmp_path / name).write_text("2, 1001\nt, x\n" + "".join(f"{t0 + i}, 1\n" for i in range(50)))
+    rx = r"^X-(?P<instr>[A-Z]+)_P_(?P<date>\d{8})_R\d+(_L\d)?\.ict$"
+    spans = icartt_headers.flight_spans(str(tmp_path), rx, "NAV")
+    assert [s.flight_id for s in spans] == ["20220111_L1", "20220111_L2"]
+    assert spans[0].path.endswith("R4_L1.ict")

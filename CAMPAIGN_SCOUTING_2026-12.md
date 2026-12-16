@@ -6,7 +6,7 @@ product on 2026-12-18 (V10); the other two are not. Scripts and full outputs: `p
 
 | | ASIA-AQ 2024, DC-8 | PACE-PAX 2024, CIRPAS Twin Otter | AEROMMA 2023, DC-8 |
 |---|---|---|---|
-| Data | on disk, merged (V2), 16 science flights | downloaded (0.8 GB), merged (V1), 17 flights | one flight with aerosol data in the public NCEI archive; the rest only at NOAA CSL, behind a data-policy form |
+| Data | on disk, merged (V2), 16 science flights | downloaded (0.8 GB), merged (V2), 17 flights | one flight with aerosol data in the public NCEI archive; the rest only at NOAA CSL, behind a data-policy form |
 | Scattering | 450/550/700 nm, submicron and total | 450/550/700 nm, total only, at RH_Sc (median 38%, 29% of the time > 45%) | none; 405/532/664 nm extinction (PM2.5) |
 | Absorption | PSAP 470/532/660 | TAP filter photometer 465/520/640 | photoacoustic only |
 | Hygroscopicity | gamma 550 nm | gamma 550 nm, present 42% of the time | extinction at ~79% and ~84% RH, 664 nm |
@@ -102,15 +102,17 @@ unchanged to the last digit (28 V10 windows refitted).
 
 ### V10 product (2026-12-18)
 
-`ISARA_PACEPAX_2024_total_60s_V10.nc`: 2181 of 2186 windows retrieved on 14
+`ISARA_PACEPAX_2024_total_60s_V10.nc`: 2123 of 2128 windows retrieved on 14
 days, 1560 with kappa, 1447 with ambient products. Closure at 450/550/700 nm
-0.98/1.01/1.00, amplitude 1.46 (1.42-1.58 across coarse share), imaginary index
+0.98/1.01/1.00, amplitude 1.45, imaginary index
 0.008, kappa 0.074 (3% negative).
 
 The sizers sample at the nephelometer's RH, so the scattering is used as sampled
 and not adjusted to 40% RH. The test runs above still adjusted it; the change
 adds 293 windows (humid seconds without gamma were lost) and raises the
-amplitude above 50% RH from 1.26 to 1.34. The index of the "dry" state can
+amplitude above 50% RH from 1.26 to 1.34. A first run of the same day
+held 58 windows of interpolated data between the two flights of 09-06; the merge
+engine was fixed and the file remade. The index of the "dry" state can
 therefore include water, and for wet sea salt it would lie below the 1.47 the
 real index is confined to.
 

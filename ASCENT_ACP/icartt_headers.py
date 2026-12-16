@@ -410,12 +410,16 @@ def flight_spans(icartt_dir, filename_regex, marker_token, date_format="%Y%m%d")
     icartt_dir = Path(icartt_dir) if icartt_dir else None
     if not icartt_dir or not icartt_dir.is_dir() or not marker_token:
         return []
+    # newest revision only, as the merge reads them: two revisions of one
+    # flight on disk would give two envelopes and split it in the export
+    from .merge import latest_revisions  # noqa: PLC0415 (merge imports this module)
     rx = re.compile(filename_regex)
+    found = {p.name: (p, m) for p in sorted(icartt_dir.iterdir())
+             for m in [rx.match(p.name)] if m and m.group("instr") == marker_token}
+    keep, _ = latest_revisions([(marker_token, m.group("date"), n) for n, (_, m) in found.items()])
     spans = []
-    for p in sorted(icartt_dir.iterdir()):
-        m = rx.match(p.name)
-        if not m or m.group("instr") != marker_token:
-            continue
+    for _, _, name in keep:
+        p, m = found[name]
         try:
             n_header = int(open(p).readline().split(",")[0])
         except (ValueError, OSError):
