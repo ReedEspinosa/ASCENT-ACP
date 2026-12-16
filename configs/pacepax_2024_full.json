@@ -1,0 +1,132 @@
+{
+ "campaign": "PACEPAX",
+ "year": "2024",
+ "paths": {
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V1.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/merged1sec_PACEPAX_2024_V1_meta.pickle",
+  "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/isara_output",
+  "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
+  "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
+  "optical_dataset_dir": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/optical_dataset/",
+  "scratch_dir": "/tmp/ascent_acp_scratch"
+ },
+ "channels": {
+  "sca_suffixes": {
+   "450": "Sc450_total",
+   "550": "Sc550_total",
+   "700": "Sc700_total"
+  },
+  "abs_suffixes": {
+   "465": "Abs465_total",
+   "520": "Abs520_total",
+   "640": "Abs640_total"
+  },
+  "ssa_suffixes": {
+   "450": "SSA_450nm",
+   "550": "SSA_550nm",
+   "700": "SSA_700nm"
+  },
+  "rh_sc_suffix": "RH_Sc",
+  "rh_sc_assumed_percent": 30.0,
+  "rh_ambient_suffix": "Relative_Humidity_Ambient",
+  "rh_ambient_fallback_suffixes": [],
+  "rh_ambient_h2o_ppmv_suffix": "",
+  "rh_ambient_temp_c_suffix": "Temp_Ambient",
+  "rh_ambient_press_hpa_suffix": "Press_Ambient",
+  "gamma_suffix": "gamma550",
+  "frh_suffix": "fRH550_RH20to80",
+  "ae_suffix": "AEscat_450to700nm",
+  "inlet_flag_suffix": "",
+  "lat_suffix": "Latitude",
+  "lon_suffix": "Longitude",
+  "alt_suffix": "GPS_Altitude",
+  "dry_wvl_sca": [
+   450,
+   550,
+   700
+  ],
+  "dry_wvl_abs": [
+   465,
+   520,
+   640
+  ],
+  "wet_wvl_sca": [
+   550
+  ],
+  "val_wvl": [],
+  "n_cdp_suffix": "CIP_DNCN",
+  "lwc_cdp_suffix": "LWC_PVM"
+ },
+ "filters": {
+  "use_fcdp": false,
+  "require_inlet_flag_zero": false,
+  "cloud_lwc_max_gm3": 0.01,
+  "dry_ref_rh": 100.0
+ },
+ "psd": {
+  "variant_name": "total",
+  "smps_bins_csv": "",
+  "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/PACEPAX_UHSAS_bins.csv",
+  "stitch_dp_um": 0.0,
+  "psd_max_um": 5.0,
+  "impactor_d50_aero_um": 0.0,
+  "impactor_gsd": 1.15,
+  "impactor_rho_gcm3": 1.77,
+  "optical_cal_ri": 1.52,
+  "optical_instrument_tag": "UHSAS",
+  "optical_lambda_nm": 1054.0,
+  "inlet_cutoff_um": 5.0,
+  "coarse_instrument_tag": "APS",
+  "coarse_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/PACEPAX_APS_bins.csv",
+  "coarse_diameter": "aerodynamic",
+  "aero_instrument_tag": "APS",
+  "aero_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/PACEPAX_APS_bins.csv",
+  "aero_effective_density": 1.8,
+  "aero_density_sigma_ln": 0.15,
+  "aero_count_sigma_ln": 0.2,
+  "aero_handoff_um": 0.9456,
+  "optical_caveat": "PACE-PAX: the UHSAS, APS and nephelometer air is dried only passively, so the 'dry' state is the sampled one at rh_dry_reference (median about 40%, 5% of seconds above 59%) and its refractive index can include water; the real index is confined to 1.47-1.56 all the same. The archived UHSAS scatters a median 1.3-1.4 times less than the nephelometer measures where fine particles dominate; its last bin (0.95-1.05 um) reads a quarter of its neighbour and is replaced by the APS"
+ },
+ "isara": {
+  "sizing_correction": true,
+  "psd_correction_form": "anchored",
+  "sizing_residual_lnd": 0.1,
+  "n_scale_sigma": 0.2
+ },
+ "merge": {
+  "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/PACE-PAX_2024/",
+  "instruments": [
+   "LARGE-OPTICAL",
+   "LARGE-UHSAS",
+   "LARGE-APS",
+   "LARGE-POPS",
+   "LARGE-MICROPHYSICAL",
+   "PCASP",
+   "CAS",
+   "MetNav"
+  ],
+  "filename_regex": "^PACEPAX-(?P<instr>[A-Za-z0-9\\-]+)_CIRPAS-TO_(?P<date>\\d{8})_R\\d+(_L\\d+)?\\.ict$",
+  "flight_marker_instrument": "MetNav",
+  "n_workers": 6,
+  "basis_overrides": [],
+  "valid_ranges": []
+ },
+ "output": {
+  "version": "V10"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Press_Ambient",
+  "temp_c_suffix": "Temp_Ambient",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient; 0 degC, 1013.25 mb). Used only where the MetNav P or T is missing"
+   }
+  ]
+ }
+}

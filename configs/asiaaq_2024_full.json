@@ -2,8 +2,8 @@
  "campaign": "ASIAAQ",
  "year": "2024",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024/merged1sec_ASIAAQ_2024_V1.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024/merged1sec_ASIAAQ_2024_V1_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024/merged1sec_ASIAAQ_2024_V2.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024/merged1sec_ASIAAQ_2024_V2_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
@@ -55,9 +55,7 @@
   "wet_wvl_sca": [
    550
   ],
-  "val_wvl": [
-   532
-  ]
+  "val_wvl": []
  },
  "filters": {
   "use_fcdp": false,
@@ -65,20 +63,26 @@
  },
  "psd": {
   "variant_name": "submicron",
-  "smps_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/DISCOVERAQ_SMPS30_10to282_bins.csv",
-  "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/DISCOVERAQ_UHSAS25_bins.csv",
-  "stitch_dp_um": 0.095,
+  "smps_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/ASIAAQ_SMPS_bins.csv",
+  "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/ASIAAQ_UHSAS_bins.csv",
+  "stitch_dp_um": 0.0943,
   "psd_max_um": 2.0,
   "impactor_d50_aero_um": 1.0,
   "impactor_gsd": 1.15,
   "impactor_rho_gcm3": 1.77,
   "optical_cal_ri": 1.52,
   "optical_instrument_tag": "UHSAS",
-  "optical_lambda_nm": 1054.0
+  "optical_lambda_nm": 1054.0,
+  "inlet_cutoff_um": 5.0,
+  "coarse_instrument_tag": "APS",
+  "coarse_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/ASIAAQ_APS_bins.csv",
+  "coarse_diameter": "aerodynamic"
  },
  "isara": {
   "sizing_correction": true,
-  "psd_correction_form": "anchored"
+  "psd_correction_form": "anchored",
+  "sizing_residual_lnd": 0.1,
+  "n_scale_sigma": 0.2
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ASIA-AQ_2024",
@@ -90,16 +94,35 @@
    "LARGE-MICROPHYSICAL",
    "LARGE-CDP",
    "LARGE-CCN",
+   "LARGE-SP2",
    "AMS-60s",
+   "SAGA-AERO",
    "DLH-H2O",
-   "MetNav",
-   "SAGA-AERO"
+   "DACOM",
+   "MetNav"
   ],
   "filename_regex": "^[Aa][Ss][Ii][Aa][Aa][Qq]-(?P<instr>[A-Za-z0-9\\-]+)_DC8_(?P<date>\\d{8})_R\\d+(_L\\d+)?\\.ict$",
   "flight_marker_instrument": "MetNav",
-  "n_workers": 6
+  "n_workers": 6,
+  "basis_overrides": [],
+  "valid_ranges": []
  },
  "output": {
-  "version": "V8"
+  "version": "V10"
+ },
+ "basis": {
+  "target": "ambient",
+  "press_hpa_suffix": "Static_Pressure",
+  "temp_c_suffix": "Static_Air_Temp",
+  "max_gap_s": 10,
+  "stp_references": [],
+  "noise_floor": "scaled",
+  "archived_factor_variables": [
+   {
+    "variable": "stdPT",
+    "relation": "inverse",
+    "note": "LARGE's own conversion factor (header: divide by stdPT to get back to ambient; 0 degC, 1013.25 mb). Used only where the MetNav P or T is missing"
+   }
+  ]
  }
 }

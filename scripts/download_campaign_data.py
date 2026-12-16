@@ -30,6 +30,7 @@ import netrc
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -116,11 +117,30 @@ def check_netrc():
                  "  machine urs.earthdata.nasa.gov login <user> password <pass>")
 
 
-def download_one(url, dest, clobber=False):
+def download_one(url, dest, clobber=False, tries=5):
     """Fetch one file. Returns (status, dest) with status in
-    {'ok', 'skipped', 'failed'}."""
+    {'ok', 'skipped', 'failed'}. Server errors (5xx) and dropped
+    connections are retried with a growing pause; the login redirect of the
+    ASDC sometimes answers 502 for hours on and off."""
     if dest.exists() and dest.stat().st_size > 0 and not clobber:
         return "skipped", dest
+    for k in range(tries):
+        try:
+            return _fetch(url, dest)
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", None)
+            transient = (code is not None and code >= 500) or isinstance(
+                e, (requests.ConnectionError, requests.Timeout))
+            if transient and k < tries - 1:
+                time.sleep(5 * 2 ** k)
+                continue
+            # The failing URL can carry a one-time login code: leave it out.
+            msg = str(e).split(" for url")[0]
+            print(f"  FAILED {dest.name}: {msg}", file=sys.stderr)
+            return "failed", dest
+
+
+def _fetch(url, dest):
     tmp = dest.with_suffix(dest.suffix + ".part")
     # Fresh session per worker thread: requests.Session is not thread-safe,
     # and each session picks up ~/.netrc for the Earthdata login redirect.
@@ -140,10 +160,9 @@ def download_one(url, dest, clobber=False):
                     f.write(chunk)
         tmp.rename(dest)
         return "ok", dest
-    except Exception as e:
+    except Exception:
         tmp.unlink(missing_ok=True)
-        print(f"  FAILED {dest.name}: {e}", file=sys.stderr)
-        return "failed", dest
+        raise
 
 
 def dest_dir(base, filename, by_year):

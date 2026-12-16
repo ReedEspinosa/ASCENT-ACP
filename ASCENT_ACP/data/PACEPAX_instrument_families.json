@@ -1,0 +1,28 @@
+{
+ "_comment": "PACE-PAX (September 2024, NPS CIRPAS Twin Otter) family map; longest-prefix match of column names.",
+ "family_order": [
+  "optical",
+  "microphysical",
+  "aerosol_composition",
+  "ccn",
+  "cloud_probes",
+  "trace_gas",
+  "state_nav"
+ ],
+ "family_long_name": {
+  "optical": "In-situ aerosol optical measurements (TSI-3563 nephelometer, Brechtel TAP)",
+  "microphysical": "In-situ aerosol size distributions (LARGE DMT UHSAS, TSI APS, Handix POPS; CIRPAS PCASP)",
+  "cloud_probes": "Cloud and coarse-aerosol size distributions (CIRPAS CAS)",
+  "state_nav": "Aircraft state and navigation (CIRPAS facility)",
+  "other": "Unclassified instruments"
+ },
+ "family_comment": {},
+ "title_to_family": {
+  "In-situ_optical_aerosol_measurements_from_the_NPS_CIRPAS_Twin_Otter": "optical",
+  "In-situ_Particle_Size_Distributions": "microphysical",
+  "In-situ_microphysical_aerosol_measurements": "microphysical",
+  "PCASP_on_the_NPS_Twin_Otter": "microphysical",
+  "CAS_on_the_NPS_Twin_Otter": "cloud_probes",
+  "Meteorological_and_Navigational": "state_nav"
+ }
+}

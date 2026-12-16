@@ -31,6 +31,7 @@
   "In-situ_Cloud_Condensation_Nuclei": "ccn",
   "In-situ_Cloud_Size_Distributions_From_the_DMT_Cloud_Droplet_Probe": "cloud_probes",
   "DLH": "trace_gas",
-  "N817NA_Meteorological_and_Navigation_Facility_Instrumentation": "state_nav"
+  "N817NA_Meteorological_and_Navigation_Facility_Instrumentation": "state_nav",
+  "In-situ_black_carbon_aerosol_measurements": "aerosol_composition"
  }
 }
