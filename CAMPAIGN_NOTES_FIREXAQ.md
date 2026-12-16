@@ -30,12 +30,28 @@ product `ISARA_FIREXAQ_2019_PM2_60s_V10.nc`. Evidence and scripts:
 2. **Effective nephelometer cut 2.25 um aerodynamic** (variant PM2). The
    header puts a 1 um cyclone upstream, the variable names say total; the
    sizers support neither (`impactor_note`).
-3. **Absorption is the PSAP's.** It reads 0.80 of NOAA's photoacoustic at 532
-   nm (746 windows; 0.94 undiluted, 0.71 diluted), so the retrieved
-   imaginary index may be low by a similar factor. Modeled extinction is
-   1.05 of NOAA's cavity ringdown (1992 windows, r 0.98).
-4. **Kappa is slightly negative in dense smoke** because LARGE's gamma is,
-   and it is missing where gamma is (45% of the retrieved windows).
+3. **Absorption is the PSAP's, which is taken as the better measurement**
+   (photoacoustic absorption is hard to make on an aircraft). For the record,
+   the PSAP reads 0.80 of NOAA's photoacoustic at 532 nm (746 windows; 0.94
+   undiluted, 0.71 diluted). The cause of the difference, and of its change
+   with dilution, is not known; it is not read as a low bias of the PSAP or
+   of the imaginary index. Modeled extinction is 1.05 of NOAA's cavity
+   ringdown (1992 windows, r 0.98).
+4. **Kappa is negative in 64% of the windows that have one** (1289 of 2337;
+   the rest lack LARGE's gamma): 0.33-0.46 of them below 50 Mm-1 of dry
+   scattering, 0.83-0.99 above. Wet and ambient products exist only for the
+   non-negative ones. LARGE's gamma550 follows the AMS inorganic fraction as
+   on SEAC4RS and KORUS-AQ (slope 0.54 against 0.63 and 0.59, r 0.75) but
+   from a lower level (intercept -0.09 against -0.03 and +0.14). NOAA's
+   humidified extinction (AOP, 664 nm, PM2.5) is higher at every composition
+   by 0.13-0.37 and close to KORUS-AQ. Which is right is open. LARGE's
+   gamma700 is below gamma550 on 15 of 16 flights, where Mie puts it about
+   8% above and KORUS-AQ has it above on 21 of 22. Where gamma550 exceeds
+   0.05 the difference is -0.04 instead of +0.01, worth 5-11% or 2-3 Mm-1 of
+   the humidified 700 nm scattering. On matched seconds the two correlate
+   with r 0.78 (0.94 above 200 Mm-1); compare them on the same seconds, or
+   r drops to 0.52. The wavelength itself explains at most 0.03 of the gap
+   to the AOP (`processing_logs/firex_gamma_20261217/`, local).
 5. **The sizers read low:** the median PSD amplitude is 1.22 (flight medians
    1.03-1.94; worst on 07-17, 07-22, 07-24 and 08-23).
 6. **Plumes are shorter than the 60 s window.** Scattering varies by more

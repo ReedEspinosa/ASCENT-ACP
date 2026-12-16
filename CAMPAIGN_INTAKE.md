@@ -295,6 +295,12 @@ window means.
   flight.** On four FIREX-AQ flights the sum was 6-8% of the total: the file
   held another instrument's bins. No header or unit check shows this.
 
+- **The ratio of a submicron to a total nephelometer is not a clean test of
+  the cyclone.** Angular truncation makes the total instrument miss coarse
+  scattering too (a 3 um particle sends 44% outside 7-170 degrees), which
+  looks like a larger cut. Model it first
+  (`processing_logs/coarse_coverage_20261217/coarse_transmission.py`).
+- **Do not select scans or windows on the ratio being tested.**
 - Header text can be copied between campaigns; a label is evidence, not
   proof (DAQ 2013TX/2014 optics).
 - LARGE `*_amb` optical columns are at ambient RH but on the dry columns'
@@ -311,9 +317,12 @@ window means.
 - The ~1.44 PSL-to-ammonium-sulfate volume factor from the literature is
   not what the pipeline applies (~1.13-1.14 on the DAQ UHSAS); use the
   pipeline's own remap in mass closures.
-- PI-Neph PSD retrievals are not independent of its scattering; the NOAA
-  photoacoustic absorption on SEAC4RS is not used (considered unreliable
-  in flight); cavity ringdown is fine.
+- PI-Neph PSD retrievals are not independent of its scattering; cavity
+  ringdown is fine.
+- Where PSAP and photoacoustic absorption disagree and nothing else decides
+  between them, trust the PSAP: photoacoustic absorption is hard to measure
+  in flight (not used on SEAC4RS or FIREX-AQ). Report the difference, but
+  not as a PSAP bias.
 - Same-aircraft HSRL controls need pressure range; 2013CA (F 0.80-1.00) has
   too little.
 - A factor shipped with an archive is evidence too, and can be wrong: the

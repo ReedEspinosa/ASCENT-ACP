@@ -1,6 +1,46 @@
 # ASCENT-ACP netCDF Output v2–v10 + Single-Pass Driver — Design Spec
 
-Status: **implemented; v9 files produced 2026-12-12, v10 files 2026-12-15.**
+Status: **implemented; v9 files produced 2026-12-12, v10 files 2026-12-15,
+PACE-PAX v10 2026-12-18.**
+
+## File versions
+
+- **The whole number is the method.** Files with the same one share the
+  algorithm, its conventions and the file layout, and can be used together. It
+  goes up for all campaigns at once, when a change moves results everywhere.
+- **The decimal is one file's revision.** When a campaign's file is replaced
+  within a version (corrected inputs, a new group such as POLARA, a changed
+  setting for that campaign), only that file becomes V10.1, V10.2 and so on;
+  the others keep their number. The config's `output.version` carries it and
+  the old file is kept.
+- A campaign that joins later starts at the current whole number, as FIREX-AQ
+  and PACE-PAX did with V10. Code that leaves the existing campaigns unchanged
+  needs no new number.
+- Every revision is listed here with what changed and why.
+
+| file | version | date | change |
+|---|---|---|---|
+| nine files of V9, FIREX-AQ 2019 | V10 | 2026-12-15 | below |
+| PACE-PAX 2024 | V10 | 2026-12-18 | new campaign |
+
+Waiting for a V10.1: FIREX-AQ (POLARA from the LiNeph); KORUS-AQ (how to treat
+its coarse particles, `CAMPAIGN_SCOUTING_2026-12.md`; coarse share, next line).
+
+Known fault of the V10 files: `coarse_scattering_fraction` is missing, instead
+of small, where the coarse sizer counted nothing in the bins that matter: 4520
+of 5365 retrieved windows in KORUS-AQ, 1490 of 2786 in DISCOVER-AQ 2013TX, under
+10% elsewhere. A diagnostic only; no retrieved value depends on it. Fixed in
+the code 2026-12-18.
+
+### v10: PACE-PAX (2026-12-18)
+
+- New campaign file `ISARA_PACEPAX_2024_total_60s_V10.nc` (CIRPAS Twin Otter,
+  14 flight days with retrievals; `CAMPAIGN_SCOUTING_2026-12.md`).
+- First file whose retrieval size distribution has an aerodynamic sizer (APS
+  above 0.95 um; `psd_instrument` and its comment) and no mobility sizer.
+- Its "dry" state is the sampled one at `rh_dry_reference` (median 40%): the
+  sizers sample at the nephelometer's RH, so scattering is not adjusted to 40%
+  RH as it is elsewhere (`filters.dry_ref_rh = 100`).
 
 ## v10 addendum (2026-12-12): dry reference of the kappa-Kohler growth
 
