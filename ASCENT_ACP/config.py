@@ -376,6 +376,11 @@ class MergeConfig:
     # remove (ISSUES.md). Entries: {"column_regex", "min", "max" (either
     # optional), "reason"}; values outside the range become missing.
     valid_ranges: list = field(default_factory=list)
+    # Columns set to missing on whole flights, for archive files that hold
+    # the wrong data. Entries: {"column_regex", "dates": [takeoff days,
+    # "YYYY-MM-DD"], "reason"}. Example: the FIREX-AQ files of the unheated
+    # LAS hold the heated LAS's bins on four flights.
+    date_masks: list = field(default_factory=list)
     # Measurement-basis overrides for source files whose ICARTT header is
     # known to state the wrong STP/ambient basis. Each entry:
     # {"instrument_regex": <regex on the filename instrument token>,

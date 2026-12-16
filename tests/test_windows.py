@@ -81,3 +81,12 @@ def test_sparse_psd_bin_naned():
     out, grid = run(df, cfg)
     i = grid.columns.index(col)
     assert np.isnan(out[windows.psd_col_name(grid.dpg_um[i])]).all()
+
+
+def test_window_without_optical_sizer_is_flagged():
+    """SMPS bins alone do not make a retrievable window."""
+    df = add_psd_columns(make_df(n=120))
+    las = [c for c in df.columns if "_LAS_Bin" in c]
+    df.loc[df.index[:60], las] = np.nan
+    out, _ = run(df)
+    assert out["window_qc_flag"].tolist() == [windows.FLAG_MISSING_SIZER, 0]

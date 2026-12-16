@@ -12,11 +12,13 @@ import pandas as pd
 FLAG_TOO_FEW_POINTS = 1
 FLAG_AE_UNSTABLE = 2
 FLAG_MISSING_OPTICS = 4
+FLAG_MISSING_SIZER = 8
 
 FLAG_MEANINGS = {
     FLAG_TOO_FEW_POINTS: "fewer_valid_1Hz_points_than_min_valid_points",
     FLAG_AE_UNSTABLE: "scattering_angstrom_exponent_std_dev_above_threshold",
     FLAG_MISSING_OPTICS: "window_mean_scattering_or_absorption_missing",
+    FLAG_MISSING_SIZER: "no_optical_sizer_data_in_window",
 }
 
 
@@ -94,6 +96,11 @@ def aggregate(df, optical, masks, grid, cfg):
     needed = [f"Sc{wvl}_dry_mean" for wvl in cfg.channels.sca_suffixes]
     needed += [f"Abs{wvl}_mean" for wvl in cfg.channels.abs_suffixes]
     flag[out[needed].isna().any(axis=1)] |= FLAG_MISSING_OPTICS
+    # SMPS bins alone hold little of the scattering: no retrieval without
+    # the optical sizer
+    opc = [psd_col_name(d) for d, i in zip(grid.dpg_um, grid.instrument) if i != "SMPS"]
+    if opc:
+        flag[out[opc].isna().all(axis=1)] |= FLAG_MISSING_SIZER
     out["window_qc_flag"] = flag
 
     half = pd.Timedelta(seconds=w.window_s / 2)

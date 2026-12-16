@@ -1,0 +1,37 @@
+{
+ "_comment": "FIREX-AQ (2019, NASA DC-8) family map; longest-prefix match of column names (ICARTT line-4 titles, underscored).",
+ "family_order": [
+  "optical",
+  "microphysical",
+  "aerosol_composition",
+  "cloud_probes",
+  "trace_gas",
+  "state_nav"
+ ],
+ "family_long_name": {
+  "optical": "In-situ aerosol optical measurements (LARGE TSI-3563 nephelometer, PSAP and TAP; NOAA cavity ringdown extinction and photoacoustic absorption)",
+  "microphysical": "In-situ aerosol microphysics: number concentrations and dry size distributions (LARGE CPCs; SMPS, unheated TSI LAS [AmmSO4]; sampling-system state)",
+  "aerosol_composition": "In-situ aerosol composition (AMS 60 s, SAGA bulk ions and mist chamber, NOAA SP2 black carbon)",
+  "cloud_probes": "Cloud flag and coarse-particle number concentrations (University of Vienna CAPS)",
+  "trace_gas": "Trace-gas and water-vapor measurements (DLH H2O; DACOM CO, CH4)",
+  "state_nav": "Aircraft state and navigation (DC-8 housekeeping)",
+  "other": "Unclassified instruments"
+ },
+ "family_comment": {},
+ "title_to_family": {
+  "In-situ_aerosol_optical_measurements_from_the_NASA_DC-8": "optical",
+  "NOAA_AOP_instrument": "optical",
+  "In-situ_Submicron_Particle_Size_Distributions_from_a_SMPS_on_the_NASA_DC-8": "microphysical",
+  "In-situ_Particle_Size_Distributions_from_the_TSI_LAS_on_the_NASA_DC-8": "microphysical",
+  "In_situ_aerosol_and_cloud_concentration_measurements": "microphysical",
+  "Diagnostic_and_system_information_for_the_aerosol_isokinetic_inlet_system_operated_by_the_Langley_Aerosol_Research_Group__LARGE_": "microphysical",
+  "Second-generation_Cloud__Aerosol__and_Precipitation_Spectrometer__CAPS_": "cloud_probes",
+  "Chemically_speciated_submicron_non-refractory_particulate_mass__60_s_resolution": "aerosol_composition",
+  "Bulk_aerosol_ionic_composition_from_NASA_DC-8": "aerosol_composition",
+  "Nitrous_acid__Nitric_acid__and_submicron_NO3_aerosol__and_fine_aerosol_sulfate_from_NASA_DC-8": "aerosol_composition",
+  "NOAA_Single-Particle_Soot_Photometer__SP2_": "aerosol_composition",
+  "Diode_Laser_Hygrometer_measurements_of_H2O_v_": "trace_gas",
+  "N817NA_Meteorological_and_Navigation_Facility_Instrumentation": "state_nav",
+  "Diode_laser_spectrometer_measurements_of_CO__CH4": "trace_gas"
+ }
+}

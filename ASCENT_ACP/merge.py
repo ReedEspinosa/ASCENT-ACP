@@ -321,6 +321,25 @@ def apply_valid_ranges(df, valid_ranges):
     return out
 
 
+def apply_date_masks(df, date_masks):
+    """Set the columns each entry's ``column_regex`` selects to NaN on its
+    ``dates`` (takeoff days); returns the number masked per (column regex,
+    date). A row belongs to the UTC date 8 h before it, which keeps the hours
+    after midnight with the flight that took off the evening before."""
+    out = {}
+    day = (df.index - pd.Timedelta(hours=8)).strftime("%Y-%m-%d")
+    for e in date_masks or []:
+        rx = re.compile(e["column_regex"])
+        cols = [c for c in df.columns if rx.search(c)]
+        if not cols:
+            raise ValueError(f"date_masks: no column matches {e['column_regex']!r}")
+        for d in e["dates"]:
+            rows = day == d
+            out[(e["column_regex"], d)] = int(df.loc[rows, cols].notna().sum().sum())
+            df.loc[rows, cols] = float("nan")
+    return out
+
+
 def flag_residue(df):
     """{column: count} of cells that still hold a missing-data indicator or
     a detection-limit flag as a number: -7777, -8888 or an all-nines value
@@ -344,6 +363,8 @@ def _apply_masks(df, cfg, year):
         print(f"[{year}] valid range: {n} values of {col} set to missing")
     for col, n in apply_flag_masks(df, cfg.merge.flag_masks).items():
         print(f"[{year}] flag mask: {n} values of {col} set to missing")
+    for (rx, d), n in apply_date_masks(df, cfg.merge.date_masks).items():
+        print(f"[{year}] date mask: {n} values of {rx} on {d} set to missing")
     for col, n in flag_residue(df).items():
         print(f"!!!!! [{year}] {n} values of {col} equal a missing-data or detection-limit "
               "code; its files use a code their headers do not declare")

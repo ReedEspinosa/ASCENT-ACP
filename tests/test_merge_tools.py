@@ -257,3 +257,14 @@ def test_flag_residue_reports_codes_left_as_numbers():
     df = pd.DataFrame({"a": [1.0, -8888.0, -7777.0, 2.0], "b": [-999.0, 0.0, -9.0, -99.0],
                        "c": [1.0, 2.0, 3.0, 4.0], "d": ["x", "y", "z", "w"]})
     assert merge.flag_residue(df) == {"a": 2, "b": 1}
+
+
+def test_date_masks_take_whole_flights_including_the_hours_after_midnight():
+    idx = pd.DatetimeIndex(["2019-08-26 20:00", "2019-08-27 02:00", "2019-08-27 20:00"], tz="UTC")
+    df = pd.DataFrame({"T_LAScold_bin00_stdPT": [1.0, 2.0, 3.0], "T_nLAScold_stdPT": [4.0, 5.0, 6.0]}, index=idx)
+    e = {"column_regex": r"_LAScold_bin\d+_stdPT$", "dates": ["2019-08-26"], "reason": "x"}
+    assert merge.apply_date_masks(df, [e]) == {(e["column_regex"], "2019-08-26"): 2}
+    assert df["T_LAScold_bin00_stdPT"].isna().tolist() == [True, True, False]
+    assert df["T_nLAScold_stdPT"].notna().all()
+    with pytest.raises(ValueError):
+        merge.apply_date_masks(df, [{"column_regex": "nothing", "dates": ["2019-08-26"]}])
