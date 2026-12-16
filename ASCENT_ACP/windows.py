@@ -97,10 +97,11 @@ def aggregate(df, optical, masks, grid, cfg):
     needed += [f"Abs{wvl}_mean" for wvl in cfg.channels.abs_suffixes]
     flag[out[needed].isna().any(axis=1)] |= FLAG_MISSING_OPTICS
     # SMPS bins alone hold little of the scattering: no retrieval without
-    # the optical sizer
-    opc = [psd_col_name(d) for d, i in zip(grid.dpg_um, grid.instrument) if i != "SMPS"]
-    if opc:
-        flag[out[opc].isna().all(axis=1)] |= FLAG_MISSING_SIZER
+    # the optical sizer; nor without the aerodynamic one where it carries the
+    # supermicron part of the retrieval PSD
+    for tag in sorted(set(grid.instrument) - {"SMPS"}):
+        bins = [psd_col_name(d) for d, i in zip(grid.dpg_um, grid.instrument) if i == tag]
+        flag[out[bins].isna().all(axis=1)] |= FLAG_MISSING_SIZER
     out["window_qc_flag"] = flag
 
     half = pd.Timedelta(seconds=w.window_s / 2)

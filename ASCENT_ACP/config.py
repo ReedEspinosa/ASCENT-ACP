@@ -126,7 +126,10 @@ class FilterConfig:
     min_dry_sc450_Mm: float = 10.0  # drop rows with dry Sc450 <= this (Mm-1)
     min_ssa: float = 0.7  # drop rows with SSA <= this
     ssa_filter_wvl: str = "550"  # which SSA channel the min_ssa test uses
-    dry_ref_rh: float = 40.0  # gamma-correct Sc to this RH when RH_Sc exceeds it
+    # gamma-correct Sc to this RH when RH_Sc exceeds it; 100 = never, for
+    # sizers that sample at the nephelometer's own RH (PACE-PAX), where an
+    # adjusted scattering would no longer match the size distribution
+    dry_ref_rh: float = 40.0
     wet_rh: float = 80.0  # RH of the synthesized humidified scattering
     # Ambient-state RH ceiling: rows with RHw above this get NaN ambient values
     # (no capping). 96% matches the effective ceiling of LARGE's own ambient
@@ -147,6 +150,8 @@ class WindowConfig:
 
 @dataclass
 class PSDConfig:
+    # "" = no mobility sizer on board: the PSD grid is the optical sizer's
+    # bins alone (PACE-PAX Twin Otter) and no overlap ratio exists.
     smps_bins_csv: str = str(_PACKAGE_DATA / "ACTIVATE_SMPS_bins.csv")
     las_bins_csv: str = str(_PACKAGE_DATA / "ACTIVATE_LAS_bins.csv")
     variant_name: str = "submicron"  # label recorded in output
@@ -209,6 +214,27 @@ class PSDConfig:
     # deserve less trust. "" = no caveat.
     optical_caveat: str = ""
     fallback_caveat: str = ""
+    # Supermicron section of the RETRIEVAL size distribution from an
+    # aerodynamic sizer (APS), for campaigns whose optical sizer stops near
+    # 1 um while the scattering is measured without a size cut. "" = none.
+    # The archived aerodynamic diameters (unit density, spheres) become
+    # volume-equivalent ones with one effective density rho_p/chi (particle
+    # density over dynamic shape factor): D = D_a / sqrt(rho_p/chi). 1.8 +-
+    # 15% spans dry sea salt (2.2/1.08 = 2.0), mineral dust (2.6/1.4 = 1.9)
+    # and salt that still holds water at 50% RH (1.55). Bins below the
+    # hand-off are dropped. Needs psd_correction_form
+    # "anchored": the fitted correction is the optical sizer's and is not
+    # applied to these bins; their count and diameter uncertainties enter as
+    # two held modes of their own.
+    aero_instrument_tag: str = ""
+    aero_bins_csv: str = ""          # bin table in AERODYNAMIC um
+    # Geometric hand-off diameter: optical-sizer bins that end above it are
+    # dropped. 0 = the optical sizer's last edge. Use it when the last
+    # optical bins read low (a sizer's top bin often does).
+    aero_handoff_um: float = 0.0
+    aero_effective_density: float = 1.8     # rho_p/chi [g cm-3]
+    aero_density_sigma_ln: float = 0.15
+    aero_count_sigma_ln: float = 0.20
     # Coarse sizer for the supermicron-share diagnostic (V8
     # coarse_scattering_fraction; not a retrieval input): column tag (APS,
     # or the optical sizer itself on ACTIVATE), an optional bin table

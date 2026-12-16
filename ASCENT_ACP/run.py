@@ -115,7 +115,8 @@ def prepare_frame(df, meta, cfg):
     inputs = [varmap.resolve(df, s) for s in (*cfg.channels.sca_suffixes.values(),
                                               *cfg.channels.abs_suffixes.values())]
     psd_cols = []
-    for tag in ("SMPS", cfg.psd.optical_instrument_tag, cfg.psd.fallback_instrument_tag):
+    for tag in ("SMPS", cfg.psd.optical_instrument_tag, cfg.psd.fallback_instrument_tag,
+                cfg.psd.aero_instrument_tag):
         try:
             psd_cols += varmap.resolve_bins(df, tag) if tag else []
         except (KeyError, ValueError):
@@ -133,7 +134,8 @@ def prepare_frame(df, meta, cfg):
     optical = filtering.derive_optical_columns(df, cfg)
     optical["stp_factor"] = 1.0 / state.factor
     optical["basis_factor"] = state.applied(inputs[0])
-    opt_cols = [c for c in psd_cols if c not in varmap.resolve_bins(df, "SMPS")] if psd_cols else []
+    smps_cols = varmap.resolve_bins(df, "SMPS") if psd_cols and cfg.psd.smps_bins_csv else []
+    opt_cols = [c for c in psd_cols if c not in smps_cols]
     optical["basis_factor_psd"] = state.applied(opt_cols[0]) if opt_cols else 1.0
     return optical, masks, state
 
@@ -215,7 +217,9 @@ def _coarse_windows(df, masks, wdf, cfg):
             d.append(float(m.group(1)) * (1e-3 if m.group(2) == "nm" else 1.0))
         d = np.array(d)
     d = np.asarray(d, float)
-    geo = d / np.sqrt(cfg.psd.impactor_rho_gcm3) if cfg.psd.coarse_diameter == "aerodynamic" else d
+    rho = (cfg.psd.aero_effective_density if tag == cfg.psd.aero_instrument_tag
+           else cfg.psd.impactor_rho_gcm3)
+    geo = d / np.sqrt(rho) if cfg.psd.coarse_diameter == "aerodynamic" else d
     names = [f"coarse_{i:02d}" for i in range(len(cols))]
     cw = windows.aggregate_columns(df, cols, masks, cfg, names)
     print(f"  coarse sizer {tag}: {len(cols)} bins {d.min():.3g}-{d.max():.3g} um "
@@ -235,6 +239,9 @@ def _overlap_windows(df, masks, wdf, cfg):
 
     if cfg.isara.psd_correction_form != "anchored":
         return wdf
+    if not cfg.psd.smps_bins_csv:
+        print("  no mobility sizer configured; overlap ratio 1", flush=True)
+        return wdf.assign(smps_opc_ratio=1.0)
     lo, hi = (float(x) for x in cfg.psd.overlap_band_um)
     sb = sizebins.load_bins(cfg.psd.smps_bins_csv)
     S = windows.aggregate_columns(df, varmap.resolve_bins(df, "SMPS"), masks, cfg).reindex(wdf.index)

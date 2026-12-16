@@ -980,6 +980,15 @@ def _dedupe_shorts(entries):
     for col, title, short in entries:
         name = f"{short}_{_title_tag(title)}" if counts[short] > 1 else short
         out.append((col, title, short, name))
+    # titles of one platform may share their tag (PACE-PAX: the UHSAS title
+    # names no instrument); add the words that only this title has
+    again = Counter(n for *_, n in out)
+    words = {t: re.findall(r"[A-Za-z0-9]+", t or "") for _, t, _, _ in out}
+    for i, (col, title, short, name) in enumerate(out):
+        if again[name] > 1:
+            others = {w for _, t, _, n in out if n == name and t != title for w in words[t]}
+            own = "".join(w[:1].upper() + w[1:] for w in words[title] if w not in others)
+            out[i] = (col, title, short, f"{name}_{own or i}")
     return out
 
 
@@ -1380,7 +1389,8 @@ def _write_windowed_parent(w, results_df, grid, cfg, win_idx):
               attrs={"units": "um", "long_name": "retrieval PSD bin upper-bound diameter"})
     w.raw_var(gp, "psd_instrument", ("dp_mid",),
               np.array(grid.instrument), dtype=str,
-              attrs={"long_name": "source instrument of each retrieval PSD bin"})
+              attrs={"long_name": "source instrument of each retrieval PSD bin",
+                     **({"comment": _aero_note(cfg)} if cfg.psd.aero_instrument_tag else {})})
     if grid.penetration is not None:
         w.raw_var(gp, "impactor_penetration", ("dp_mid",),
                   np.asarray(grid.penetration, float), dtype=np.float64, attrs={
@@ -1485,9 +1495,11 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
             {x: f"Sc{x}_dry_mean" for x in ch.dry_wvl_sca},
             {"units": "Mm-1", "cell_methods": cm, "measurement_conditions": b_sca,
              "ancillary_variables": "channel_measured",
-             "long_name": (f"window-mean dry ({cfg.psd.variant_name}) scattering "
-                           f"coefficient, gamma-adjusted to "
-                           f"{cfg.filters.dry_ref_rh:.0f}% RH where measured above it")})
+             "long_name": (f"window-mean dry ({cfg.psd.variant_name}) scattering coefficient, "
+                           + ("as sampled at the nephelometer RH (rh_scattering)"
+                              if cfg.filters.dry_ref_rh >= 100 else
+                              f"gamma-adjusted to {cfg.filters.dry_ref_rh:.0f}% RH where "
+                              "measured above it"))})
     add_wvl(go, "scattering_dry_measured_std",
             {x: f"Sc{x}_dry_std" for x in ch.dry_wvl_sca},
             {"units": "Mm-1", "cell_methods": cm,
@@ -1538,9 +1550,12 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
     for name, col, units, long_name in [
         ("rh_scattering", "RH_Sc_mean", "percent", "window-mean nephelometer sample RH"),
         *([("rh_dry_reference", "RH_dry_ref_mean", "percent",
-            "window-mean RH of the measured dry state: the nephelometer sample RH, capped at "
-            f"{cfg.filters.dry_ref_rh:.0f}% where the dry scattering is adjusted down to it. "
-            "The kappa-Kohler growth of the wet and ambient states is counted from this state")]
+            "window-mean RH of the measured dry state: the nephelometer sample RH"
+            + (" (the sizers sample at the same RH; nothing is adjusted). "
+               if cfg.filters.dry_ref_rh >= 100 else
+               f", capped at {cfg.filters.dry_ref_rh:.0f}% where the dry scattering is "
+               "adjusted down to it. ")
+            + "The kappa-Kohler growth of the wet and ambient states is counted from this state")]
           if cfg.isara.kappa_dry_reference == "nephelometer" else []),
         ("rh_ambient", "RH_amb_mean", "percent",
          "window-mean ambient RH over liquid water used for the ambient "
@@ -1571,7 +1586,8 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
 
     _write_sizer_flag(w, go, results_df, cfg, win_idx, cm)
 
-    psd_instr = "SMPS+" + cfg.psd.optical_instrument_tag + (
+    psd_instr = ("SMPS+" if "SMPS" in grid.instrument else "") + cfg.psd.optical_instrument_tag + (
+        f"+{cfg.psd.aero_instrument_tag}" if cfg.psd.aero_instrument_tag else "") + (
         f" (with {cfg.psd.fallback_instrument_tag} filling windows where the "
         f"{cfg.psd.optical_instrument_tag} is absent; see "
         "psd_optical_fallback_fraction)"
@@ -1781,6 +1797,17 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
                            "no curvature term: fewer than three scattering "
                            "channels (or 550 nm not measured), so there is no "
                            "hold-out")})
+
+
+def _aero_note(cfg):
+    """How the aerodynamic sizer's bins enter the retrieval PSD."""
+    p = cfg.psd
+    return (f"{p.aero_instrument_tag} bins are archived on aerodynamic diameter and placed here "
+            "on the volume-equivalent diameter D = D_a / sqrt(rho_p/chi) with one effective "
+            f"density (particle density over dynamic shape factor) of {p.aero_effective_density:g} "
+            f"g cm-3 (ln sigma {p.aero_density_sigma_ln:g}); they are treated as spheres in the "
+            "optics. The fitted PSD correction is the optical sizer's and is not applied to them; "
+            f"their number carries a ln sigma of {p.aero_count_sigma_ln:g}")
 
 
 def _psd_prior_note(cfg):

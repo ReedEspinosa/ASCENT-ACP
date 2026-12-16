@@ -194,3 +194,17 @@ def test_kappa_dry_reference_recovers_kappa_and_anchors_the_ambient_state():
     dry, _ = fs.fit_window(_item(TRUTH, kappa=k_true, rh_dry=40.0, rh_amb=15.0))
     assert dry["amb_gf_unitless"] < 1.0
     assert dry["amb_cal_sca_coef_550_m-1"] < dry["dry_cal_sca_coef_550_m-1"]
+
+
+def test_coarse_share_with_empty_bins_beyond_the_grid():
+    """Zero counts above the retrieval grid mean no extra scattering, not a missing share."""
+    it = _item({})
+    it.update(d50=0.0, coarse_dpg_geo=np.geomspace(0.5, 6.0, 12))
+    P = {"dry_cal_sca_coef_550_m-1": 50.0}
+    n = np.where(it["coarse_dpg_geo"] > DPG[-1], 0.0, 1.0)
+    share = fs.coarse_fraction(dict(it, coarse_dnd=n), DPG, _raw(), 1.52, 0.008, 1.0, P)
+    assert np.isfinite(share) and share >= 0
+    more = fs.coarse_fraction(dict(it, coarse_dnd=n + 1.0), DPG, _raw(), 1.52, 0.008, 1.0, P)
+    assert more > share
+    # behind a size cut with an empty coarse sizer
+    assert fs.coarse_fraction(dict(it, d50=1.0, coarse_dnd=0.0 * n), DPG, _raw(), 1.52, 0.008, 1.0, P) == 0.0

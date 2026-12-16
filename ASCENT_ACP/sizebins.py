@@ -125,17 +125,39 @@ def window_sizer_codes(fallback_fraction):
     return np.where(np.isfinite(frac), codes, np.nan)
 
 
+def aero_bins(psd_cfg, handoff_um):
+    """Aerodynamic-sizer bins above ``handoff_um`` on volume-equivalent diameters.
+
+    Returns (bins dict, index of the kept bins). A bin cut by the hand-off
+    keeps its part above it (lower edge at the hand-off) when that is at
+    least a quarter of its log width, and is dropped otherwise.
+    """
+    rho = float(psd_cfg.aero_effective_density)
+    if not rho > 0:
+        raise ValueError("psd.aero_effective_density must be positive")
+    b = {k: v / np.sqrt(rho) for k, v in load_bins(psd_cfg.aero_bins_csv).items()}
+    lo = np.maximum(b["dpl"], handoff_um)
+    left = np.log(b["dpu"] / lo) / np.log(b["dpu"] / b["dpl"])
+    keep = np.flatnonzero(left >= 0.25)
+    cut = b["dpl"] < handoff_um
+    mid = np.where(cut, np.sqrt(lo * b["dpu"]), b["dpg"])
+    return {"dpl": lo[keep], "dpg": mid[keep], "dpu": b["dpu"][keep]}, keep
+
+
 def build_grid(df, psd_cfg):
-    """Concatenate SMPS and LAS bins (ascending) and truncate to the variant cut.
+    """Concatenate SMPS, optical-sizer and (where configured) aerodynamic-sizer
+    bins (ascending) and truncate to the variant cut.
 
     ``df`` is the merged DataFrame (used only to resolve bin column names).
     Truncation keeps bins whose *center* falls at or below ``psd_max_um``
     (and above ``smps_min_dp_um``), never beyond ``inlet_cutoff_um``.
     """
-    smps = load_bins(psd_cfg.smps_bins_csv)
+    has_smps = bool(psd_cfg.smps_bins_csv)
+    smps = (load_bins(psd_cfg.smps_bins_csv) if has_smps
+            else {k: np.empty(0) for k in ("dpl", "dpg", "dpu")})
     las = load_bins(psd_cfg.las_bins_csv)
     tag = getattr(psd_cfg, "optical_instrument_tag", "LAS")
-    smps_cols = varmap.resolve_bins(df, "SMPS")
+    smps_cols = varmap.resolve_bins(df, "SMPS") if has_smps else []
     las_cols = varmap.resolve_bins(df, tag)
     if len(smps_cols) != len(smps["dpg"]) or len(las_cols) != len(las["dpg"]):
         raise ValueError(
@@ -152,15 +174,28 @@ def build_grid(df, psd_cfg):
         k = las["dpg"] > psd_cfg.stitch_dp_um
         las = {key: v[k] for key, v in las.items()}
         las_cols = [c for c, keep in zip(las_cols, k) if keep]
-    if smps["dpu"][-1] > las["dpl"][0] + 1e-9:
+    if len(smps["dpu"]) and smps["dpu"][-1] > las["dpl"][0] + 1e-9:
         raise ValueError("SMPS and LAS bins overlap; set psd.stitch_dp_um "
                          "to choose the hand-off diameter")
 
-    dpl = np.concatenate([smps["dpl"], las["dpl"]])
-    dpg = np.concatenate([smps["dpg"], las["dpg"]])
-    dpu = np.concatenate([smps["dpu"], las["dpu"]])
+    if psd_cfg.aero_instrument_tag and psd_cfg.aero_handoff_um > 0:
+        k = las["dpu"] <= psd_cfg.aero_handoff_um * (1 + 1e-6)
+        las = {key: v[k] for key, v in las.items()}
+        las_cols = [c for c, keep in zip(las_cols, k) if keep]
+    parts = [smps, las]
     cols = smps_cols + las_cols
-    instr = np.array(["SMPS"] * len(smps_cols) + [tag] * len(las_cols))
+    instr = ["SMPS"] * len(smps_cols) + [tag] * len(las_cols)
+    aero_tag = psd_cfg.aero_instrument_tag
+    if aero_tag:
+        aero_cols = varmap.resolve_bins(df, aero_tag)
+        aero, k = aero_bins(psd_cfg, las["dpu"][-1])
+        if len(aero_cols) != len(load_bins(psd_cfg.aero_bins_csv)["dpg"]):
+            raise ValueError(f"{aero_tag} bin table does not match its {len(aero_cols)} columns")
+        parts.append(aero)
+        cols = cols + [aero_cols[i] for i in k]
+        instr += [aero_tag] * len(k)
+    dpl, dpg, dpu = (np.concatenate([p[key] for p in parts]) for key in ("dpl", "dpg", "dpu"))
+    instr = np.array(instr)
 
     if not np.all(np.diff(dpg) > 0):
         raise ValueError("Merged bin centers are not strictly increasing")

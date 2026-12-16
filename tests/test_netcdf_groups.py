@@ -254,3 +254,13 @@ def test_header_var_matches_names_with_whitespace():
     assert ne._header_var(hdr, "Sulfate_lt_ 1um_MCIC") is v
     assert ne._header_var(hdr, "Sulfate_lt_1um_MCIC") is v
     assert ne._header_var(hdr, "absent") is None
+
+
+def test_names_stay_unique_when_titles_share_their_tag():
+    """PACE-PAX: two titles reduce to the same instrument tag."""
+    T = ["In-situ_microphysical_aerosol_measurements_from_the_NPS_CIRPAS_Twin_Otter",
+         "In-situ_Particle_Size_Distributions_from_the_TSI_APS_on_the_NPS_CIRPAS_Twin_Otter",
+         "In-situ_Particle_Size_Distributions_from_the_NPS_CIRPAS_Twin_Otter"]
+    names = [n for *_, n in netcdf_export._dedupe_shorts([(t + "_stdPT", t, "stdPT") for t in T])]
+    assert len(set(names)) == 3 and all(n.startswith("stdPT_") for n in names)
+    assert names[0] == "stdPT_NPSCIRPAS_MicrophysicalAerosolMeasurements"

@@ -46,3 +46,12 @@ def test_no_smps_las_overlap_in_shipped_tables():
     smps = sizebins.load_bins(cfg.smps_bins_csv)
     las = sizebins.load_bins(cfg.las_bins_csv)
     assert smps["dpu"][-1] <= las["dpl"][0]
+
+
+def test_grid_without_mobility_sizer(fake_df):
+    cfg = PSDConfig(smps_bins_csv="")
+    cfg.psd_max_um = 5.0
+    grid = sizebins.build_grid(fake_df, cfg)
+    full = sizebins.build_grid(fake_df, PSDConfig(psd_max_um=5.0))
+    assert set(grid.instrument) == {"LAS"}
+    assert grid.columns == [c for c, i in zip(full.columns, full.instrument) if i == "LAS"]

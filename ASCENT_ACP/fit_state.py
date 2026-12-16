@@ -93,6 +93,10 @@ def psd_state(phys, base):
     curv       curvature c: N x exp(s x + c x^2), x = ln(D_nom/D0), on optical
                bins with D_nom > D0 (hinged; c = 0 is the V8 power law)
     ln_anchor  held mode of the anchored form: N x exp(ln_anchor), all bins
+               but the aerodynamic sizer's
+    aero_lnN, aero_lnD  held modes of the aerodynamic-sizer bins ('aero'
+               mask): N x exp(aero_lnN), D x exp(aero_lnD) (its counting
+               and its effective density); lnD does not move these bins
 
     ``base['anchor']`` (anchored form; None otherwise) is the fixed per-bin
     factor C x (R on optical bins), applied in every state.
@@ -119,9 +123,13 @@ def psd_state(phys, base):
         dnd = dnd * np.where(hinge, np.exp(s * x + c * x * x), 1.0)
     if base.get("anchor") is not None:
         dnd = dnd * base["anchor"]
-    if phys.get("ln_anchor", 0.0):
-        dnd = dnd * np.exp(phys["ln_anchor"])
-    return base["dpg"] * np.exp(phys.get("lnD", 0.0)), dnd
+    aero = base.get("aero")
+    if aero is None or not np.any(aero):
+        if phys.get("ln_anchor", 0.0):
+            dnd = dnd * np.exp(phys["ln_anchor"])
+        return base["dpg"] * np.exp(phys.get("lnD", 0.0)), dnd
+    dnd = dnd * np.exp(np.where(aero, phys.get("aero_lnN", 0.0), phys.get("ln_anchor", 0.0)))
+    return base["dpg"] * np.exp(np.where(aero, phys.get("aero_lnD", 0.0), phys.get("lnD", 0.0))), dnd
 
 
 def spectral_k(iri_ref, wvls, w, ref_nm):
@@ -151,7 +159,8 @@ def _base(it, sizing, cri):
         d, r = dpg_nom, raw
     anchor = it.get("anchor")
     return {"dpg": d, "raw": r, "pen": it["pen"][fin], "dpg_nom": dpg_nom,
-            "opt": it["opt_mask"][fin], "pen_params": (it["d50"], it["gsd"], it["rho"]),
+            "opt": it["opt_mask"][fin], "aero": it["aero_mask"][fin] if "aero_mask" in it else None,
+            "pen_params": (it["d50"], it["gsd"], it["rho"]),
             "anchor": None if anchor is None else np.asarray(anchor)[fin]}
 
 
@@ -267,7 +276,9 @@ def fit_window(it):
         # per-candidate RI remap: both are per-bin factors on nominal bins)
         adj = {"dpg": it["dpg"][it["fin"]], "raw": it["dnd_raw"][it["fin"]],
                "pen": it["pen"][it["fin"]], "dpg_nom": it["dpg"][it["fin"]],
-               "opt": it["opt_mask"][it["fin"]], "pen_params": (it["d50"], it["gsd"], it["rho"]),
+               "opt": it["opt_mask"][it["fin"]],
+               "aero": it["aero_mask"][it["fin"]] if "aero_mask" in it else None,
+               "pen_params": (it["d50"], it["gsd"], it["rho"]),
                "anchor": None if it.get("anchor") is None else np.asarray(it["anchor"])[it["fin"]]}
         _, sd_adj = psd_state(_phys(it, p), adj)
         cri = _retr_cri(it, sd_adj, sizing, p[2], S_meas, gate=False)
@@ -472,19 +483,24 @@ def coarse_fraction(it, d_st, n_st, rri, iri, w, P):
     d_aero = cd * np.sqrt(rho)
     wv = 550 if 550 in it["wvls"] else it["sca_w"][len(it["sca_w"]) // 2]
     k550 = spectral_k(iri, [wv], w, it["iri_ref_nm"])
+
+    def sca(d, n):
+        # no particles scatter nothing (Mie returns 0/0 = NaN for them)
+        return up._coeffs(d, n, rri, k550, [wv])[wv][0] if np.any(n > 0) else 0.0
+
     modeled = P.get(f"dry_cal_sca_coef_{wv}_m-1", np.nan)
     if it["d50"] > 0:
         pen = up._pen(cd, it["d50"], it["gsd"], it["rho"])
-        coarse = up._coeffs(cd, cn * (1.0 - pen), rri, k550, [wv])[wv][0]
+        coarse = sca(cd, cn * (1.0 - pen))
         tot = coarse + modeled
     else:
         # total inlet: supermicron part of the modeled state, plus coarse
         # sizer bins beyond the retrieval grid
         top = np.nanmax(it["dpg"][it["fin"]])
         beyond = (cd > top) & (d_aero > 1.0)
-        extra = up._coeffs(cd, np.where(beyond, cn, 0.0), rri, k550, [wv])[wv][0] if beyond.any() else 0.0
+        extra = sca(cd, np.where(beyond, cn, 0.0))
         mask = d_st * np.sqrt(rho) > 1.0
-        inside = up._coeffs(d_st, np.where(mask, n_st, 0.0), rri, k550, [wv])[wv][0] if mask.any() else 0.0
+        inside = sca(d_st, np.where(mask, n_st, 0.0))
         coarse = inside + extra
         tot = modeled + extra
     return float(coarse / tot) if tot > 0 else np.nan
@@ -497,8 +513,9 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
     """Joint Laplace covariance of fitted + held modes, contracted with the products.
 
     Parameters (order): ln_scale, slope, w [prior-sigma units]; IRI_ref,
-    RRI, kappa [physical]; then the held modes lnD and (with an impactor)
-    d50, gsd, rho [prior-sigma units, N(0,1)]. The IRI_ref conditional
+    RRI, kappa [physical]; then the held modes lnD, (with an impactor) d50,
+    gsd, rho, the anchor, and (with an aerodynamic sizer in the PSD) its
+    count and density [prior-sigma units, N(0,1)]. The IRI_ref conditional
     variance is replaced by the grid-posterior conditional variance (Q1).
     """
     sdv = np.array([it["prior_m0"], it["prior_slope"], it["prior_w"]])
@@ -506,18 +523,21 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
     have_k = bool(np.isfinite(kappa) and kappa >= 0)
     if have_k:
         names.append("kappa")
-    held = ["lnD"] + (["d50", "gsd", "rho"] if it["d50"] > 0 else []) + (["anchor"] if _anchored(it) else [])
+    has_aero = base.get("aero") is not None and bool(np.any(base["aero"]))
+    held = (["lnD"] + (["d50", "gsd", "rho"] if it["d50"] > 0 else [])
+            + (["anchor"] if _anchored(it) else []) + (["aero_n", "aero_d"] if has_aero else []))
     names += held
     n = len(names)
     x0 = {"ln_scale": p_fit[0] / sdv[0], "slope": p_fit[1] / sdv[1], "w": p_fit[2] / sdv[2],
           "iri": iri, "rri": rri, "kappa": kappa if have_k else 0.0,
-          "lnD": 0.0, "d50": 0.0, "gsd": 0.0, "rho": 0.0, "anchor": 0.0}
+          "lnD": 0.0, "d50": 0.0, "gsd": 0.0, "rho": 0.0, "anchor": 0.0, "aero_n": 0.0, "aero_d": 0.0}
     rri_sd = (it["rri_max"] - it["rri_min"]) / np.sqrt(12.0)
     prec = {"ln_scale": 1.0, "slope": 1.0, "w": 1.0, "iri": 0.0, "rri": 1.0 / rri_sd ** 2,
-            "kappa": 0.0, "lnD": 1.0, "d50": 1.0, "gsd": 1.0, "rho": 1.0, "anchor": 1.0}
+            "kappa": 0.0, "lnD": 1.0, "d50": 1.0, "gsd": 1.0, "rho": 1.0, "anchor": 1.0,
+            "aero_n": 1.0, "aero_d": 1.0}
     steps = {"ln_scale": 0.02 / sdv[0], "slope": 0.05 / sdv[1], "w": 0.05 / sdv[2],
              "iri": max(2e-4, 0.05 * iri), "rri": 0.005, "kappa": 0.01,
-             "lnD": 0.5, "d50": 0.5, "gsd": 0.5, "rho": 0.5, "anchor": 0.5}
+             "lnD": 0.5, "d50": 0.5, "gsd": 0.5, "rho": 0.5, "anchor": 0.5, "aero_n": 0.5, "aero_d": 0.5}
     wet_w = it["wet_wvl"]
     keys = sorted(k for k in P0 if np.isfinite(P0[k]))
     sca_w, abs_w = it["sca_w"], it["abs_w"]
@@ -526,6 +546,9 @@ def joint_uncertainty(it, sizing, base, rri, iri, w, p_fit, kappa, S_meas, P0, v
         phys = _phys(it, [x["ln_scale"] * sdv[0], x["slope"] * sdv[1]])
         phys.update({"lnD": x["lnD"] * it["lnd_sigma"], "d50": x["d50"], "gsd": x["gsd"], "rho": x["rho"],
                      "ln_anchor": x["anchor"] * it.get("anchor_sigma", 0.0)})
+        if has_aero:     # D = D_a / sqrt(rho_eff): half the density's ln sigma
+            phys.update(aero_lnN=x["aero_n"] * it["aero_count_sigma"],
+                        aero_lnD=-0.5 * x["aero_d"] * it["aero_density_sigma"])
         d, nn = psd_state(phys, base)
         Pv = products(d, nn, x["rri"], max(x["iri"], 0.0), x["w"] * sdv[2],
                       x["kappa"] if have_k else np.nan, it)
@@ -667,12 +690,19 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
         "rho": cfg.psd.impactor_rho_gcm3, "kappa_objective": isa.kappa_objective,
         "coarse_rho": cfg.psd.impactor_rho_gcm3,
     }
+    aero = np.asarray(grid.instrument == cfg.psd.aero_instrument_tag) if cfg.psd.aero_instrument_tag \
+        else np.zeros(len(grid), bool)
+    if aero.any():
+        if isa.psd_correction_form != "anchored":
+            raise ValueError("psd.aero_instrument_tag needs isara.psd_correction_form = 'anchored'")
+        it.update(aero_mask=aero, aero_count_sigma=float(cfg.psd.aero_count_sigma_ln),
+                  aero_density_sigma=float(cfg.psd.aero_density_sigma_ln))
     if isa.psd_correction_form == "anchored":
         r = row.get("smps_opc_ratio_fallback" if fb else "smps_opc_ratio", np.nan)
         r = float(r) if pd.notna(r) and r > 0 else 1.0
         cf = float(cfg.psd.common_factor)
         it.update(overlap_ratio=r, common_factor=cf, anchor_sigma=float(cfg.psd.anchor_sigma_ln),
-                  anchor=cf * np.where(it["opt_mask"], r, 1.0))
+                  anchor=np.where(aero, 1.0, cf * np.where(it["opt_mask"], r, 1.0)))
     drop = dropped_channels(ts, cfg)
     if drop:
         it["sca_w"] = [w for w in it["sca_w"] if w not in drop]
