@@ -12,6 +12,7 @@ from scipy.linalg import cho_factor, cho_solve, solve_triangular
 from scipy.optimize import nnls
 
 from . import kernels as kn
+from .instruments import ri_weights
 
 
 @dataclass
@@ -176,6 +177,13 @@ def global_start(fm, y, S, mask, mr_nodes=range(2, 21, 2), mi_nodes=range(1, 14)
                     rows.append((k12[m_d] + dm[m_d][:, None] * k11[m_d])
                                 / (x11m[m_d] * full_sig[sl_d][m_d])[:, None])
                     rhs.append(np.zeros(m_d.sum()))
+                for si, a in enumerate(fm.instrument.scattering):
+                    i = fm.s_sca.start + si
+                    if not mask[i]:
+                        continue
+                    ks = fm._mix(fm.sca_tables[a.name].tsca[:, :, im, iu], f)[0]
+                    rows.append((ks / (np.exp(y[i]) * full_sig[i]))[None, :])       # observed as ln b_sca
+                    rhs.append(np.array([1.0 / full_sig[i]]))
                 for ai, a in enumerate(fm.instrument.absorption):
                     i = fm.ny - na + ai
                     if not mask[i]:
@@ -271,7 +279,7 @@ def solve_two_pass(fm, y, cov_model, mask=None, prior=None, npass=2, model_error
         p = fm.products(res.x)
         kw = dict(cov_kwargs)
         if na and "b_sca" not in kw:
-            kw["b_sca"] = [p[a.ri_from]["b_sca"] for a in fm.instrument.absorption]
+            kw["b_sca"] = [sum(w * p[c]["b_sca"] for c, w in ri_weights(a)) for a in fm.instrument.absorption]
         try:
             S = cov_model.build(fm, ym, mask=mask, **kw)
         except TypeError:
@@ -351,6 +359,9 @@ def propagate(fm, res, h=1e-5, covs=None):
             vals.append(v)
         for g, v in p["sph"].items():
             keys.append(f"sph:{g}")
+            vals.append(v)
+        for g, v in p["reff"].items():
+            keys.append(f"reff:{g}")
             vals.append(v)
         return keys, np.array(vals)
 

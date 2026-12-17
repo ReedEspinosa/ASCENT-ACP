@@ -100,8 +100,11 @@ class SizeCut:
 
 
 class Humidifier:
-    def __init__(self, fm, cut=SizeCut(), kernel_path=kn.KERNEL_V5, lng_range=(-0.45, 1.30), lng_step=0.01):
+    def __init__(self, fm, cut=SizeCut(), kernel_path=kn.KERNEL_V5, lng_range=(-0.45, 1.30), lng_step=0.01,
+                 dry_rh=DRY_RH, wet_rh=WET_RH, sigma_rh=SIGMA_RH_CHAMBER):
+        """dry_rh, wet_rh: RH [%] of the states 'dry' and 'wet'; sigma_rh: 1 sigma of the chamber RH [%]."""
         self.fm = fm
+        self.dry_rh, self.wet_rh, self.sigma_rh = dry_rh, wet_rh, sigma_rh
         self.cut = cut
         lay = fm.layout
         self.chan = [(c.name, c.wavelength_um) for c in fm.instrument.phase]
@@ -122,7 +125,8 @@ class Humidifier:
         lo, hi = fm.basis.support_lnr()
         self._lnr = np.linspace(lo, hi, 3000)
         self._hat = fm.basis.evaluate(self._lnr)
-        i5, i6 = lay.channels.index("g532"), lay.channels.index("r671")
+        i5 = lay.channels.index("g532")           # the two channels around 550 nm
+        i6 = i5 + 1
         self._i550 = (i5, i6, (LAM_TSI - self.chan[i5][1]) / (self.chan[i6][1] - self.chan[i5][1]))
 
     # -- kernels ---------------------------------------------------------------------------------
@@ -185,7 +189,7 @@ class Humidifier:
         return float(np.sum(ts * (1 - f) * V * g ** 3 * sph + tn * f * V * nsp))
 
     def f_model(self, x, kappa, rh_chamber, cut=True, shape=None):
-        g20, g80 = growth(kappa, rh_chamber, DRY_RH, shape), growth(kappa, rh_chamber, WET_RH, shape)
+        g20, g80 = growth(kappa, rh_chamber, self.dry_rh, shape), growth(kappa, rh_chamber, self.wet_rh, shape)
         return self.tsi_scattering(x, g80, g20, cut) / self.tsi_scattering(x, g20, g20, cut)
 
     def fit_kappa(self, x, rh_chamber, f_meas, cut=True):
@@ -272,8 +276,8 @@ class Humidifier:
             dfdr = (self.f_model(x, kappa, rh_chamber + dr) - self.f_model(x, kappa, rh_chamber - dr)) / (2 * dr)
             dkdf = 1.0 / dfdk if dfdk > 0 else np.nan
             dkdr = -dfdr * dkdf
-            out["sig_kappa"] = float(np.hypot(dkdf * sig_f, dkdr * SIGMA_RH_CHAMBER))
-        targets = {"dry": DRY_RH, "wet": WET_RH, "ambient": rh_ambient}
+            out["sig_kappa"] = float(np.hypot(dkdf * sig_f, dkdr * self.sigma_rh))
+        targets = {"dry": self.dry_rh, "wet": self.wet_rh, "ambient": rh_ambient}
 
         def flat(p):
             return np.r_[p["b_sca"], p["mr"], p["V_fine"], p["V_coarse"], np.log(p["mi"])]
@@ -288,7 +292,7 @@ class Humidifier:
             dP_dr = (flat(self.state(x, kappa, rh_chamber + dr, rh_to, shape))
                      - flat(self.state(x, kappa, rh_chamber - dr, rh_to, shape))) / (2 * dr)
             # sigma(f) acts through kappa; sigma(RH_chamber) acts directly and through kappa
-            hum = np.hypot(dP_dk * dkdf * sig_f, (dP_dr + dP_dk * dkdr) * SIGMA_RH_CHAMBER)
+            hum = np.hypot(dP_dk * dkdf * sig_f, (dP_dr + dP_dk * dkdr) * self.sigma_rh)
             if ends:        # unknown salt: half the difference between the two end shapes
                 lo_, hi_ = (flat(self.state(x, k, rh_chamber, rh_to, s_)) for k, s_ in ends)
                 hum = np.hypot(hum, 0.5 * np.abs(hi_ - lo_))

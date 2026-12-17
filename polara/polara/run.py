@@ -97,14 +97,14 @@ def _init(day):
                   prior=PRIOR, coated=coatedbc.CoatedBC(fm, amplitude=COATED_AMPLITUDE) if USE_COATED else None)
 
 
-def coated_error(fm, coated, bc_vol, info):
+def coated_error(fm, coated, bc_vol, info, default=BC_FRACTION_DEFAULT):
     """model_error callable for solve_two_pass; fills info with the BC fraction and its source."""
     def terms(x):
         v = bc_vol
         info["bc_source"] = "sp2"
         if not np.isfinite(v):
             jf = coated.jf
-            v = BC_FRACTION_DEFAULT * float(np.exp(np.asarray(x)[fm.layout.s_lnV])[jf].sum())
+            v = default * float(np.exp(np.asarray(x)[fm.layout.s_lnV])[jf].sum())
             info["bc_source"] = "default"
         mu, cols, f = coated.terms(x, v)
         info["bc_frac"] = f
@@ -120,7 +120,8 @@ def retrieve_cycle(cyc):
         if not cyc.mask.any():
             raise ValueError("no valid observations")
         cinfo = dict(bc_frac=np.nan, bc_source="off")
-        me = (coated_error(fm, _STATE["coated"], cyc.metrics.get("bc_vol", np.nan), cinfo)
+        me = (coated_error(fm, _STATE["coated"], cyc.metrics.get("bc_vol", np.nan), cinfo,
+                           _STATE.get("bc_default", BC_FRACTION_DEFAULT))
               if _STATE.get("coated") is not None else None)
         res, S = retrieve.solve_two_pass(fm, cyc.y, cov, mask=cyc.mask, prior=prior, model_error=me,
                                          T=cyc.T, P=cyc.P)

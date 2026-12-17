@@ -9,8 +9,8 @@ mixing state is not retrieved. Instead the difference enters the error budget:
 its angular signature, scaled by the SP2 BC volume, is a low-rank term of the
 measurement covariance with a mean (a data correction) and a variance.
 
-Signature: s = y(coated population) - y(homogeneous reference), ln F11 and
-DoLP only, where the reference has the same size distribution, the same bulk
+Signature: s = y(coated population) - y(homogeneous reference) for ln F11, DoLP
+and, where an integrating nephelometer sets the level, ln b_sca; the reference has the same size distribution, the same bulk
 (volume-mixed) real index and the same absorption coefficient. The absorption
 rows are zero: the PSAP measures absorption whatever the morphology, and the
 retrieved mi is the effective value that reproduces it.
@@ -39,6 +39,7 @@ import numpy as np
 
 from . import coated as _coated
 from . import mie
+from .instruments import ri_weights
 
 M_BC = complex(1.95, 0.79)            # Bond & Bergstrom (2006), wavelength-independent
 RHO_BC = 1.8                          # g cm^-3 (the SP2 archive's assumption)
@@ -49,7 +50,7 @@ _DN, _DK = 0.005, 0.005
 
 
 def particle(r, wl, theta, m_shell, fc=0.0, m_core=M_BC):
-    """Per unit particle volume [1/um]: C_abs/V, and the angular kernels X11, X12."""
+    """Per unit particle volume [1/um]: C_abs/V, the angular kernels X11, X12, and C_sca/V."""
     k = 2.0 * np.pi / wl
     vol = 4.0 / 3.0 * np.pi * r ** 3
     area = np.pi * r ** 2
@@ -57,7 +58,8 @@ def particle(r, wl, theta, m_shell, fc=0.0, m_core=M_BC):
         qe, qs, s11, s12 = _coated.coated(k * r * fc ** (1.0 / 3.0), k * r, m_core, m_shell, theta)
     else:
         qe, qs, s11, s12 = mie.mie(k * r, m_shell, theta)
-    return (qe - qs) * area / vol, 4.0 * np.pi * s11 / (k ** 2 * vol), 4.0 * np.pi * s12 / (k ** 2 * vol)
+    return ((qe - qs) * area / vol, 4.0 * np.pi * s11 / (k ** 2 * vol), 4.0 * np.pi * s12 / (k ** 2 * vol),
+            qs * area / vol)
 
 
 def _grid(basis, n_per_bin):
@@ -77,6 +79,8 @@ def build_tables(fm, n_per_bin=16, m_core=M_BC):
     abs_c (j, ns, fc): coated absorption; dn11, dn12 (j, ns, angle) and
     dk11, dk12 (j, ns, angle), dkabs (j, ns): derivatives of the homogeneous
     kernels with respect to n and k at (n_s, 0).
+    Scattering channels have ds, dns, dks (the same for C_sca, no angle axis)
+    in place of the angular tables. Phase channels without angles are skipped.
     """
     jf, lnr, B = _grid(fm.basis, n_per_bin)
     r = np.exp(lnr)
@@ -92,6 +96,8 @@ def build_tables(fm, n_per_bin=16, m_core=M_BC):
     out = {}
     for c in fm.instrument.phase:
         wl, th = c.wavelength_um, c.angles_deg
+        if not th.size:
+            continue
         shp = (jf.size, NS_GRID.size)
         t = dict(d11=np.zeros(shp + (FC_GRID.size, th.size)), d12=np.zeros(shp + (FC_GRID.size, th.size)),
                  abs_c=np.zeros(shp + (FC_GRID.size,)), dn11=np.zeros(shp + (th.size,)),
@@ -109,6 +115,24 @@ def build_tables(fm, n_per_bin=16, m_core=M_BC):
                 ca, c11, c12 = pop(wl, th, complex(ns, 0.0), fc)
                 t["d11"][:, i, q], t["d12"][:, i, q], t["abs_c"][:, i, q] = c11 - h11, c12 - h12, ca
         out[c.name] = t
+
+    def coef(wl, m, fc=0.0):
+        rows = [particle(ri, wl, np.array([90.0]), m, fc, m_core) for ri in r]
+        return integ(np.array([q[0] for q in rows])), integ(np.array([q[3] for q in rows]))
+
+    for c in fm.instrument.scattering:
+        wl, shp = c.wavelength_um, (jf.size, NS_GRID.size)
+        t = dict(ds=np.zeros(shp + (FC_GRID.size,)), abs_c=np.zeros(shp + (FC_GRID.size,)),
+                 dns=np.zeros(shp), dks=np.zeros(shp), dkabs=np.zeros(shp))
+        for i, ns in enumerate(NS_GRID):
+            h = coef(wl, complex(ns, 0.0))[1]
+            t["dns"][:, i] = (coef(wl, complex(ns + _DN, 0.0))[1] - coef(wl, complex(ns - _DN, 0.0))[1]) / (2 * _DN)
+            ka, ks = coef(wl, complex(ns, _DK))
+            t["dkabs"][:, i], t["dks"][:, i] = ka / _DK, (ks - h) / _DK
+            for q, fc in enumerate(FC_GRID):
+                ca, cs = coef(wl, complex(ns, 0.0), fc)
+                t["ds"][:, i, q], t["abs_c"][:, i, q] = cs - h, ca
+        out[c.name] = t
     return jf, out
 
 
@@ -119,6 +143,8 @@ def _key(fm, n_per_bin, m_core):
     h.update("|".join(fm.basis.groups).encode())
     for c in fm.instrument.phase:
         h.update(np.asarray([c.wavelength_um], float).tobytes() + np.asarray(c.angles_deg, float).tobytes())
+    for c in fm.instrument.scattering:
+        h.update(b"sca" + np.asarray([c.wavelength_um], float).tobytes())
     return h.hexdigest()[:12]
 
 
@@ -127,7 +153,7 @@ def load_tables(fm, n_per_bin=16, m_core=M_BC, build=True):
     f = CACHE / f"coated_{_key(fm, n_per_bin, m_core)}.npz"
     if f.exists():
         z = np.load(f)
-        names = [c.name for c in fm.instrument.phase]
+        names = [c.name for c in fm.instrument.phase if len(c.angles_deg)] + [c.name for c in fm.instrument.scattering]
         return z["jf"], {n: {k.split(":", 1)[1]: z[k].astype(float) for k in z.files if k.startswith(n + ":")}
                          for n in names}
     if not build:
@@ -161,8 +187,8 @@ class CoatedBC:
         self.jf, self.tables = load_tables(self.fm, self.n_per_bin, self.m_core)
         self._lnfc = np.log(FC_GRID)
 
-    def _delta(self, t, V, ns, f, w):
-        """dX11, dX12 (angle) of state (f, w) against the homogeneous reference."""
+    def _delta(self, t, V, ns, f, w, parts=(("d11", "dn11", "dk11"), ("d12", "dn12", "dk12"))):
+        """dX11, dX12 (angle) of state (f, w) against the homogeneous reference; parts names the tables."""
         fc = f / w
         i, a0, a1 = _lin(NS_GRID, ns)
         q, b0, b1 = _lin(self._lnfc, np.log(max(fc, 1e-12)))
@@ -179,9 +205,7 @@ class CoatedBC:
 
         dn = f * (self.m_core.real - ns)
         k_eff = (V @ (w * at("abs_c"))) / (V @ hom("dkabs"))
-        d11 = V @ (w * at("d11") - dn * hom("dn11") - k_eff * hom("dk11"))
-        d12 = V @ (w * at("d12") - dn * hom("dn12") - k_eff * hom("dk12"))
-        return d11, d12, k_eff
+        return tuple(V @ (w * at(d) - dn * hom(n) - k_eff * hom(k)) for d, n, k in parts) + (k_eff,)
 
     def signatures(self, x, bc_vol):
         """Full-length observation-space signatures of states A and B at state x.
@@ -202,6 +226,8 @@ class CoatedBC:
         off = 0
         for ci, c in enumerate(fm.instrument.phase):
             na = fm.n_obs_phase[ci]
+            if not na:
+                continue
             il, idd = slice(off, off + na), slice(n_ph + off, n_ph + off + na)
             x11, D = np.exp(y0[il]), y0[idd]
             ns = (x[lay.s_mr][ci] - f * self.m_core.real) / (1.0 - f)
@@ -210,6 +236,12 @@ class CoatedBC:
                 s[il] = d11 / x11
                 s[idd] = (-d12 - D * d11) / x11
             off += na
+        node = {c.name: x[lay.s_mr][ci] for ci, c in enumerate(fm.instrument.phase)}
+        for k, c in zip(range(fm.s_sca.start, fm.s_sca.stop), fm.instrument.scattering):
+            mr = sum(w * node[n] for n, w in ri_weights(c))
+            ns = (mr - f * self.m_core.real) / (1.0 - f)
+            for s, w in ((sA, 1.0), (sB, self.w_conc)):
+                s[k] = self._delta(self.tables[c.name], V, ns, f, w, parts=(("ds", "dns", "dks"),))[0] / np.exp(y0[k])
         return sA, sB, f
 
     def terms(self, x, bc_vol):

@@ -11,8 +11,8 @@ State (see StateLayout):
                 (laser power / calibration level nuisance; DoLP unaffected)
 
 Observables, concatenated in this order: for each phase channel ln X11 on its
-angles, then for each phase channel DoLP = -X12/X11, then b_abs per absorption
-channel [Mm^-1]. X11 = b_sca * F11 with 0.5 * int(F11 sin) = 1, i.e. the PI-Neph
+angles, then for each phase channel DoLP = -X12/X11, then ln b_sca per scattering
+channel (none for the PI-Neph), then b_abs per absorption channel [Mm^-1]. X11 = b_sca * F11 with 0.5 * int(F11 sin) = 1, i.e. the PI-Neph
 archive's SCAT * P11.
 """
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import kernels as kn
+from .instruments import ri_weights
 
 
 def _sigmoid(z):
@@ -75,12 +76,19 @@ class ForwardModel:
         self._angle_pos = {c.name: np.searchsorted(kf.angles, c.angles_deg) for c in instrument.phase}
         self.tables = {c.name: kf.channel(c.wavelength_um, basis) for c in instrument.phase}
         self.abs_tables = {a.name: kf.channel(a.wavelength_um, basis) for a in instrument.absorption}
+        self.sca_tables = {a.name: kf.channel(a.wavelength_um, basis) for a in instrument.scattering}
         group_names = tuple(dict.fromkeys(basis.groups))
         self.layout = StateLayout(basis.names, basis.groups, group_names,
                                   tuple(c.name for c in instrument.phase), fit_gain, shape == "linear")
+        lnr = np.linspace(np.log(1e-3), np.log(100.0), 6000)
+        shape = basis.evaluate(lnr)
+        self._reff = shape.sum(1) / (shape * np.exp(-lnr)).sum(1)      # effective radius of each size function
         self._gidx = np.array([group_names.index(g) for g in basis.groups])
         self.n_obs_phase = [len(c.angles_deg) for c in instrument.phase]
-        self.ny = 2 * sum(self.n_obs_phase) + len(instrument.absorption)
+        ns, na = len(instrument.scattering), len(instrument.absorption)
+        self.ny = 2 * sum(self.n_obs_phase) + ns + na
+        self.s_abs = slice(self.ny - na, self.ny)
+        self.s_sca = slice(self.ny - na - ns, self.ny - na)
         self.obs_labels = self._labels()
 
     def _labels(self):
@@ -88,6 +96,7 @@ class ForwardModel:
         for kind in ("lnF11", "DoLP"):
             for c in self.instrument.phase:
                 lab += [(kind, c.name, float(a)) for a in c.angles_deg]
+        lab += [("lnbsca", a.name, np.nan) for a in self.instrument.scattering]
         lab += [("babs", a.name, np.nan) for a in self.instrument.absorption]
         return lab
 
@@ -153,31 +162,43 @@ class ForwardModel:
             jl.append(jlnf)
             jd.append((-J12 - D[:, None] * J11) / x11[:, None])
 
-        babs, ja = [], []
-        for a in self.instrument.absorption:
-            ci = ri[a.ri_from]
-            o = self.abs_tables[a.name].evaluate(mr[ci], mi[ci])
-            ka, dka = self._mix(o["abs"], fns)                       # (j,)
-            babs.append(V @ ka)
-            if jacobian:
-                row = np.zeros(lay.n)
-                row[lay.s_lnV] = V * ka
-                for gi in range(ng):
-                    sel = self._gidx == gi
-                    row[lay.s_zns.start + gi] = dfns[gi] * (V[sel] @ dka[sel])
-                row[lay.s_mr.start + ci] = V @ self._mix(o["dabs_dmr"], fns)[0]
-                row[lay.s_lnmi.start + ci] = mi[ci] * (V @ self._mix(o["dabs_dmi"], fns)[0])
-                ja.append(row)
+        def integrated(channels, tables, key):
+            """Coefficients that are integrals over angle, with their rows of the Jacobian."""
+            val, rows = [], []
+            for a in channels:
+                nodes = [(ri[c], w) for c, w in ri_weights(a)]
+                mr_a = sum(w * mr[ci] for ci, w in nodes)
+                mi_a = (mi[nodes[0][0]] if len(nodes) == 1 else
+                        float(np.exp(sum(w * x[lay.s_lnmi.start + ci] for ci, w in nodes))))
+                o = tables[a.name].evaluate(mr_a, mi_a)
+                ka, dka = self._mix(o[key], fns)                     # (j,)
+                val.append(V @ ka)
+                if jacobian:
+                    row = np.zeros(lay.n)
+                    row[lay.s_lnV] = V * ka
+                    for gi in range(ng):
+                        sel = self._gidx == gi
+                        row[lay.s_zns.start + gi] = dfns[gi] * (V[sel] @ dka[sel])
+                    dr = V @ self._mix(o[f"d{key}_dmr"], fns)[0]
+                    di = mi_a * (V @ self._mix(o[f"d{key}_dmi"], fns)[0])
+                    for ci, w in nodes:
+                        row[lay.s_mr.start + ci] = w * dr
+                        row[lay.s_lnmi.start + ci] = w * di
+                    rows.append(row)
+            return np.asarray(val), rows
 
-        y = np.concatenate(lnf + dolp + [np.asarray(babs)])
+        babs, ja = integrated(self.instrument.absorption, self.abs_tables, "abs")
+        bsca, js = integrated(self.instrument.scattering, self.sca_tables, "sca")
+        y = np.concatenate(lnf + dolp + [np.log(bsca), babs])
         if not jacobian:
             return y
-        J = np.vstack(jl + jd + ([np.vstack(ja)] if ja else []))
+        js = [r / b for r, b in zip(js, bsca)]
+        J = np.vstack(jl + jd + ([np.vstack(js)] if js else []) + ([np.vstack(ja)] if ja else []))
         return y, J
 
     def products(self, x):
         """Derived optics per phase channel: b_sca, b_abs, b_ext, SSA; plus
-        volume per group and SPH per group."""
+        volume, SPH and effective radius per group."""
         lay = self.layout
         V = np.exp(x[lay.s_lnV])
         fns, _ = self.shape_fraction(x)
@@ -191,4 +212,6 @@ class ForwardModel:
                                mr=mr[ci], mi=mi[ci])
         out["volume"] = {g: float(V[self._gidx == gi].sum()) for gi, g in enumerate(lay.group_names)}
         out["sph"] = {g: float(1.0 - fns[gi]) for gi, g in enumerate(lay.group_names)}
+        out["reff"] = {g: float(V[self._gidx == gi].sum() / (V / self._reff)[self._gidx == gi].sum())   # um
+                       for gi, g in enumerate(lay.group_names)}
         return out
