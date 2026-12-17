@@ -370,6 +370,11 @@ Code: `polara/coatedbc.py`, entering through `retrieve.solve_two_pass(model_erro
   - SSA, mi and χ²/n are unchanged in every case.
 - **Off-centre cores are inside the bracket** (A.14 MSTM grid `feasibility/kernels/D1_eccentric_BB-1p95.nc`, V_coat/V_core 4-16, integrated over the same size distributions). Off-centre minus concentric is anti-parallel to the concentric signature (cosine −0.9 to −0.98 for V_coat/V_core ≥ 8): it removes 10-27% of it for a random offset and up to 50-60% for a core touching the surface, and adds almost nothing in other directions (rms ≤ 0.005 in ln F11 for a random offset). So eccentricity is a lower amplitude a, not a new signature. The grid stops at V_coat/V_core = 16 (core fraction ≥ 6%), so this covers the BC-rich particles of state B, not thin cores in every particle.
 - **Not covered:** non-spherical or aggregated cores (A.14: negligible below BC/OA ≈ 0.15), absorbing shells (brown carbon), BC in the coarse mode, and the wavelength dependence of the BC index.
+- **Li-Neph, FIREX-AQ (2026-12-16; not retrieved there either, same a = 0.5 ± 0.5 and c = 0.5 ± 0.5).** Tables at 405 and 660 nm from the NOAA SP2 (90-550 nm, 273 K and 1013 hPa, the basis of the retrieval). The level comes from the LARGE nephelometer, so the signature also has ln b_sca rows at 450, 550 and 700 nm (up to 0.03 at 2.6% BC). Records without SP2 data use f = 0.8%, the campaign median.
+  - BC is 0.84% of the fine volume (median), 2.6% on 2019-08-30, at most 4.7%.
+  - Effect on 1302 records: mr −0.001 / −0.002 / −0.003 at 405 / 532 / 660 nm, SSA(532) +0.0002, r_eff +0.0015 µm (medians); |Δmr(532)| at most 0.026, rms 0.13 σ; σ and χ²/n unchanged.
+  - One record narrows a from ± 0.5 to ± 0.45-0.49, so the coated fraction cannot be retrieved.
+  - Absorbing (brown) shells: putting the absorption that BC leaves unexplained into the shell changes the signature by less than 8% in rms and not in direction (2.6% BC, 405 nm), so the clear-shell tables are kept.
 
 ### 6.1e Information fractions and prior-dominated flags (2026-12-11)
 
@@ -498,6 +503,34 @@ From the SEAC4RS V9 file (submicronUHSAS variant, 2147 cycle/window pairs, quali
     - The state implies an f(RH) 15% above the measured one in the median (p10 to p90 +2 to +34%, r 0.55): the two instruments disagree and this option sides with DASH-SP.
     - Limits: solution at every RH (no crystallization, also in the 20% dry state); one dry size (0.2 to 0.28 um) stands for all; the organic part of kappa is given the salt shape (a flat one gives less water at low RH, towards the bisulfate end); SEAC4RS only, DISCOVER-AQ has no DASH-SP.
   - LARGE archive (SEAC4RS `LARGE-OPTICAL` R3): `gamma550` and `fRH550_RH20to80` only, no nephelometer RH or temperature. Header: sample dried to below 40% RH, humidified to 80%, gamma reported for wet RH 80 +/- 6%, f(RH) computed from gamma between 20 and 80%.
+
+### 6.1i Structural error of the Li-Neph products (2026-12-17)
+
+Code: `scripts/lineph_structural.py`, `data/lineph/structural_error.json`, `lineph.add_structural`. Tests: `tests/test_lineph.py`. Applies to the FIREX-AQ Li-Neph records; the same test has not been run for the PI-Neph on SEAC4RS.
+
+- **Why.** The persistent errors are residuals of fits. An instrument or model error that a fit can take up in size or index never appears in them, so the retrieval 1σ misses it. Putting a broad error into the covariance mostly pulled the index to the prior, so the estimate is reported beside the retrieval and the retrieval is unchanged.
+- **Output.** `sigma` / `sig_*`: retrieval 1σ, as before. `struct_*`: structural 1σ. `total_*`: both in quadrature. NaN where there is no estimate. The structural part is common to the records of a flight and does not shrink when records are averaged.
+- **Data splits** (index, ln k, absorption). Leaving data out of an optimal estimate changes it by d with variance s_split² − s_all². Splits: ln P11 | DoLP and 405 | 660 nm, four fits for 16 records on each of 10 flights, less the same on simulated data. Structural 1σ: mr 0.040 / 0.036 / 0.034 at 405 / 532 / 660 nm (bootstrap ± 0.004), ln k 0.09 to 0.11, absorption 5 to 6%; none for SSA, scattering and sphericity. Nearly all of the index term comes from the fits without DoLP: P11 and DoLP do not agree on the index.
+- **Sizers** (fine r_eff and volume). LARGE SMPS and LAS on 8 flights, diameters moved from ammonium sulfate to an index of 1.58 + 0.01i, volumes at equal 550 nm scattering. POLARA is 15% lower in r_eff (10 to 20% by flight) and 37% higher in volume.
+- **The sizers have errors too** (corrected 2026-12-17; the first version charged the whole difference to POLARA). Their variance is now subtracted along with the retrieval's own:
+  - LAS diameters ± 10%: Moore et al. (2021, AMT 14, 4517, the LARGE group) give 10 to 20% for submicron atmospheric aerosol with ammonium sulfate calibration. In their FIREX-AQ comparison the LAS mode is about 10% larger than those of the SMPS and UHSAS, the direction of our difference. It is not corrected for: on 08-03 the UHSAS and the LAS agree in r_eff here (0.149 and 0.150 µm).
+  - SMPS against LAS number ± 20% (archive headers), index ± 0.04 for the scattering per volume. Dilution, number and nephelometer level cancel at equal scattering. For the same reason the retrieval part of the volume is the 1σ of volume per scattering, without the 15% of the level.
+  - 1σ of the sizers: 10% in r_eff, 19% in volume.
+  - **Structural 1σ: 10% in r_eff and 19% in volume** (14% and 25% before). The assumed LAS accuracy matters: with ± 5% it is 13% in r_eff and 22% in volume; with ± 15% the data splits set it (6% and 14%), and the sizers alone explain the r_eff difference.
+  - The sizers set the size of an error only, never a value.
+- **Result** (medians of 1302 records, run `lineph_v7`): mr(532) ± 0.036 → ± 0.051, r_eff ± 0.011 → ± 0.016 µm, volume ± 19 → ± 26%.
+- **The difference has one sign** on every flight with sizer data. A symmetric 1σ does not say that, so it is stated in the product, as a difference between two measurements and not as a known error of either.
+- **Not covered.** Errors common to all splits: the nephelometer level (15% in the retrieval 1σ) and the PSAP. SSA(532) is about 0.03 above the NOAA AOP, mostly PSAP against photoacoustic absorption. The structural terms of scattering and SSA are therefore written as missing, not as zero.
+
+### 6.1j Humidified states of the Li-Neph records (2026-12-17)
+
+Code: `polara/lineph_water.py`, `humidify.Humidifier`. Tests: `tests/test_lineph_water.py`.
+
+- **Source.** NOAA AOP extinction at 664 nm, dry and at about 80% RH. Both channels share the dilution, so its error (± 30% by the header) cancels. The LARGE f(RH) is not used: gamma is negative in 96% of the records that have it, against 10% for the AOP, and the two are not correlated here. No AMS data and no ISARA output is used.
+- **kappa.** The constant kappa that gives the measured scattering ratio (extinction less photoacoustic absorption) for the retrieved state, per record. Negative values are kept, down to a volume growth of 0.4. Median 0.039, 5 to 95% −0.009 to 0.094.
+- **1σ** (median 0.031): calibration (2% dry, 5% humid, header), scatter in the record, and the flight median of the difference between the 80% and the 85% channel (0.02; the 85% channel gives the lower kappa). Records without a ratio take the flight median (112), 08-16 the median over flights (21).
+- **States.** 20% RH, 85% RH (the pair of the LARGE f(RH) of this campaign, as in ASCENT-ACP) and ambient (DLH). Chamber RH is not archived: 15 ± 10% assumed, which changes the radius by 0.1%.
+- **Sigmas** of the states hold the structural part of Sect. 6.1i.
 
 ### 6.2 Calibrating the magnitudes from the archive
 

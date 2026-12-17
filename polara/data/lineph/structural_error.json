@@ -1,0 +1,178 @@
+{
+ "note": "Structural 1 sigma of the LiNeph products, see scripts/lineph_structural.py and ERROR_MODEL.md 6.1i",
+ "run": "lineph_v6",
+ "n_records": 160,
+ "sizer_flights": {
+  "20190725": [
+   -0.096,
+   0.27,
+   0.064,
+   0.123,
+   0.098,
+   0.194,
+   0.418
+  ],
+  "20190729": [
+   -0.126,
+   0.284,
+   0.05,
+   0.138,
+   0.091,
+   0.2,
+   0.23
+  ],
+  "20190802": [
+   -0.185,
+   0.376,
+   0.061,
+   0.205,
+   0.094,
+   0.197,
+   0.167
+  ],
+  "20190803": [
+   -0.191,
+   0.293,
+   0.075,
+   0.152,
+   0.096,
+   0.173,
+   0.253
+  ],
+  "20190807": [
+   -0.163,
+   0.313,
+   0.083,
+   0.184,
+   0.1,
+   0.188,
+   0.131
+  ],
+  "20190808": [
+   -0.126,
+   0.262,
+   0.126,
+   0.164,
+   0.122,
+   0.163,
+   0.305
+  ],
+  "20190815": [
+   -0.176,
+   0.395,
+   0.119,
+   0.244,
+   0.1,
+   0.203,
+   0.119
+  ],
+  "20190816": [
+   -0.221,
+   0.329,
+   0.062,
+   0.139,
+   0.097,
+   0.202,
+   0.14
+  ]
+ },
+ "products": {
+  "reff:fine": {
+   "kind": "rel",
+   "sigma": 0.1009,
+   "basis": "sizers",
+   "difference_to_sizers": -0.1483
+  },
+  "V:fine": {
+   "kind": "rel",
+   "sigma": 0.1877,
+   "basis": "sizers",
+   "difference_to_sizers": 0.3705
+  },
+  "sph:fine": {
+   "kind": "abs",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "mr:b405": {
+   "kind": "abs",
+   "sigma": 0.0404,
+   "basis": "splits"
+  },
+  "mr:g532": {
+   "kind": "abs",
+   "sigma": 0.0359,
+   "basis": "splits"
+  },
+  "mr:r660": {
+   "kind": "abs",
+   "sigma": 0.034,
+   "basis": "splits"
+  },
+  "lnmi:b405": {
+   "kind": "abs",
+   "sigma": 0.0871,
+   "basis": "splits"
+  },
+  "lnmi:g532": {
+   "kind": "abs",
+   "sigma": 0.0983,
+   "basis": "splits"
+  },
+  "lnmi:r660": {
+   "kind": "abs",
+   "sigma": 0.1059,
+   "basis": "splits"
+  },
+  "ssa:b405": {
+   "kind": "abs",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "ssa:g532": {
+   "kind": "abs",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "ssa:r660": {
+   "kind": "abs",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "b_sca:b405": {
+   "kind": "rel",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "b_sca:g532": {
+   "kind": "rel",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "b_sca:r660": {
+   "kind": "rel",
+   "sigma": 0.0,
+   "basis": "splits"
+  },
+  "b_abs:b405": {
+   "kind": "rel",
+   "sigma": 0.0618,
+   "basis": "splits"
+  },
+  "b_abs:g532": {
+   "kind": "rel",
+   "sigma": 0.0479,
+   "basis": "splits"
+  },
+  "b_abs:r660": {
+   "kind": "rel",
+   "sigma": 0.0469,
+   "basis": "splits"
+  },
+  "fns:fine": {
+   "kind": "abs",
+   "sigma": 0.0,
+   "basis": "splits"
+  }
+ }
+}
