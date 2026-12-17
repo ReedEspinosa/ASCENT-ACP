@@ -58,19 +58,20 @@
   "require_inlet_flag_zero": false
  },
  "psd": {
-  "variant_name": "total",
+  "variant_name": "PM2p5",
   "smps_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/KORUSAQ_SMPS_bins.csv",
   "las_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/KORUSAQ_LAS_bins.csv",
   "stitch_dp_um": 0.095,
   "psd_max_um": 5.0,
   "inlet_cutoff_um": 5.0,
-  "impactor_d50_aero_um": 0.0,
+  "impactor_d50_aero_um": 2.5,
   "optical_cal_ri": 1.58,
   "optical_instrument_tag": "LAS",
   "optical_lambda_nm": 633.0,
   "coarse_instrument_tag": "LAS",
   "coarse_bins_csv": "/Users/wrespino/Synced/Local_Code_MacBook/ASCENT-ACP/ASCENT_ACP/data/KORUSAQ_LAS_bins.csv",
-  "coarse_diameter": "optical"
+  "coarse_diameter": "optical",
+  "impactor_note": "The LARGE-OPTICAL header calls the scattering 'Total Aerosols' and names no size cut, but the nephelometers see only a third to a half of the coarse scattering the LAS reports, in all dust flights. The LAS coarse mode is supported by the APS, by filter calcium (rank correlation 0.83) and by 4STAR layer optical depth at 1020 nm. 2.5 um aerodynamic is an effective D50 inferred from closure: the retrieved size-distribution amplitude is independent of the coarse share within flights for 2.55 um (95% over flights 1.9-3.1). It also takes up the angular truncation error, and a flat loss at all coarse sizes fits about as well. The choice within 2.25-3.25 um moves the imaginary index by less than 0.35 of its uncertainty in 90% of windows and leaves kappa unchanged. The retrieval and the products refer to particles behind this cut; the reported windowed size distribution is not cut."
  },
  "isara": {
   "sizing_correction": true,
@@ -109,7 +110,7 @@
   ]
  },
  "output": {
-  "version": "V10"
+  "version": "V10.1"
  },
  "basis": {
   "target": "ambient",

@@ -97,8 +97,49 @@ unchanged to the last digit (28 V10 windows refitted).
 - **Sensitivity.** Densities of 1.55 and 2.1 move the imaginary index by -5 and
   +4% (median; -9 and +8% where the coarse share exceeds 0.2), against a
   stated uncertainty of 31%.
-- **Against the archived ISARA product (R4):** kappa 0.069 here, 0.102 there
-  (r 0.54); imaginary index 0.0085 and 0.0039 (r 0.49). Not yet explained.
+- **Against the archived ISARA product (R4):** explained 2026-12-16 by the
+  differences between the stock algorithm and this one; see "The archived
+  ISARA product" below.
+
+### The archived ISARA product (2026-12-16)
+
+R4 (30 s, stock algorithm) holds its own inputs, so it can be rebuilt. The stock
+rules applied to them give its kappa with r 0.99 and the same median
+(0.100/0.098), its imaginary index with r 0.86 (0.0060/0.0062), and its modeled
+scattering within 1%.
+
+| kappa (1067 samples) | median |
+|---|---|
+| stock: modeled wet scattering must equal the measured, RH 0 to 80% | 0.100 |
+| fit the wet/dry ratio instead | 0.072 |
+| ... and start the growth at the RH of the measurement, not at 0% | 0.058 |
+| ... and our size distribution and index | 0.057 |
+| V10, matched minutes | 0.067 |
+
+| imaginary index (1357 samples) | median |
+|---|---|
+| stock | 0.0060 |
+| our estimator, no 20% / 1 Mm-1 acceptance gates | 0.0060 |
+| ... and the amplitude of the optical sizer fitted | 0.0060 |
+| ... and an APS density of 1.8 instead of 1.0 | 0.0079 |
+| ... and scattering as sampled instead of at 0% RH | 0.0075 |
+| V10, matched minutes | 0.0082 |
+
+- **Kappa:** the stock fit matches absolute wet scattering, so where the sizers
+  read low (modeled over measured dry scattering 0.93 in the median) kappa makes
+  up for it. It also takes gamma's extrapolation to 0% RH as measured growth.
+- **Index:** R4 uses aerodynamic APS diameters as geometric ones. Its `dry_rho`
+  is 1.0 in all 7674 samples. The published density routine starts at the 78th
+  bin of the optical sizer; with the 25 archived UHSAS bins nothing is left and
+  it returns its default of 1.0. Coarse particles are then too large, carry 29%
+  of the modeled scattering instead of 16%, and need less absorption. That R4
+  ran this version of the routine is inferred from the constant value.
+- **Correction:** the 0.0039 first quoted here for R4 was wrong. The file holds
+  0, not a missing value, in `dry_IRI` where nothing was retrieved, and those
+  zeros were averaged in. The median is 0.0062.
+- Its metadata give 20% as the dry RH; the stored values are at 0%.
+- Not explained: minute-to-minute scatter (r 0.46 for kappa and 0.66 for the
+  index against V10; 0.65 and 0.77 with our rules on their inputs).
 
 ### V10 product (2026-12-18)
 
@@ -148,15 +189,73 @@ scattering above the last bin used, median (90th percentile).
 So no V10 file lacks significant scattering for want of larger bins; ACTIVATE
 2020 is the only one without a direct measurement of it.
 
-**KORUS-AQ has the opposite problem.** Its "total" nephelometer sees 0.33
-[0.14, 0.49] of the scattering the LAS reports above 1 um (ACTIVATE 2020, same
-test: 0.84 [0.75, 0.92]). The APS reports as much as the LAS or more, and angular
-truncation does not explain it. The value is soft: most coarse-rich windows
-come from four flights (05-03, 05-04, 05-06, 05-30), and it moves by 0.14 for a
-5% change of the fine part. In V10 the coarse share exceeds 0.2 in 796 of 5365
-windows (15%), 551 of them on those flights. There the fit pulls the PSD down:
-amplitude 0.90 at a share of 0.2-0.3 and 0.73 above, against 1.29 below 0.1.
-With an effective cut of 2.5 um the amplitude is 1.17 and the imaginary index
-6% higher (stated uncertainty about 40%); scattering and kappa do not change
-(80 windows). The cut is not pinned down (closure 2.5 um, 550-700 nm slope 1.2
-um), so V10 stays as it is; asked of LARGE.
+**KORUS-AQ has the opposite problem: its "total" nephelometer misses most of the
+coarse particles (2026-12-16).** The header gives no size cut. Evidence, none of
+it from LARGE:
+
+- **The coarse mode is real.** In 35 layers where the LAS is coarse-dominated at
+  1020 nm, the 4STAR optical depth across the layer (no inlet involved) needs a
+  median 3-4 times the coarse extinction the LAS reports, and at least as much
+  in 83% of them. Filter calcium follows the LAS coarse volume (rank
+  correlation 0.83, 971 filters) and is a plausible 9% of its mass. The APS
+  agrees with the LAS. So the LAS does not overcount; large particles are lost
+  before it too.
+- **The nephelometer sees a third to a half of it** (0.2-0.5 is the range to
+  defend). A complete nephelometer would give about 0.76, not 1, after the
+  standard truncation correction; the same test gives 0.84 in ACTIVATE 2020.
+  Calcium cannot test this: the nephelometer residual per Ca is 0.33 of the
+  LAS's, but [-0.07, 1.48] over flights.
+- **The loss looks like a size cut, the same everywhere.** Sizers and
+  nephelometer agree at 550 and 700 nm with a cut at 2.0-2.25 um geometric
+  (flight bootstrap 2.0-2.5), about 2.7-3.0 um aerodynamic at density 1.77. It
+  is 1.75-2.5 um on 11 of 12 flights with enough coarse windows (3.0 on 05-12),
+  2.0-2.25 for every class of coarse share, 1.75-2.25 for every altitude. A
+  loss of 60% at all coarse sizes fits equally well, so the shape of the cut is
+  open. The cut is an effective one that also takes up the truncation error; a
+  hardware cut would be larger.
+- **Likely hardware cause, not confirmed.** The headers of FIREX-AQ name the
+  cyclone in front of the nephelometers: BGI SCC 2.654 at 22 L/min, a 1 um cut.
+  The maker's chart gives 1.0 um at 21.8 L/min, 2.5 at 10, 4.0 at 6.6. Our
+  effective cuts (FIREX-AQ 2.25, ACTIVATE 2021 and 2022 3.25, KORUS-AQ 2.7) are
+  what it does at about 11, 8 and 9 L/min, as when one flow is shared by two
+  nephelometers. The KORUS-AQ header mentions no cyclone.
+- **Earlier numbers.** The 0.33 of the coarse scattering quoted on 2026-12-17
+  stands (now 0.4 with both wavelengths); the 1.2 um cut from the 550-700 nm
+  slope does not.
+
+In V10 the coarse share exceeds 0.2 in 796 of 5365 windows (15%), 551 of them on
+05-03, 05-04, 05-06 and 05-30. There the fit pulls the PSD down: amplitude 0.90
+at a share of 0.2-0.3 and 0.73 above, against 1.29 below 0.1.
+
+**Full retrievals with a cut (2026-12-17, test folders).** D50 in um aerodynamic:
+
+| | V10 | 3.25 | 2.7 | 2.25 | 1.75 | 1.5 |
+|---|---|---|---|---|---|---|
+| windows retrieved of 5606 | 5365 | 5508 | 5538 | 5579 | 5582 | 5593 |
+| d ln(amplitude) / d share, within flights | -0.78 | -0.35 | -0.09 | 0.20 | 0.45 | 0.56 |
+| amplitude, coarse-rich / coarse-poor | 0.65 | 0.77 | 0.83 | 0.90 | 0.98 | 1.02 |
+
+The amplitude is independent of the coarse share for 2.55 um (95% over flights
+1.9-3.1). Misfit falls all the way to 1.5 um and cannot choose. Kappa, SSA and
+ambient scattering do not change; the imaginary index rises 1-4% (median) and
+moves by under 0.35 of its uncertainty between 2.25 and 3.25 um in 90% of
+windows. Released as V10.1 on 2026-12-17 with 2.5 um, variant `PM2p5`.
+
+**Could the aircraft inlet be the cause? (2026-12-17)** Not if the sizers and the
+nephelometers share it, as they normally do; the headers do not say. An inlet
+loss is common to both, and the gap is between them.
+
+- The nephelometer's share of the LAS coarse scattering is 0.24-0.38 in every
+  altitude band from 0 to 8 km (1403 dust-rich dry windows), without a trend.
+- In ACTIVATE 2020 (another aircraft) the same test gives 0.84.
+- So the loss is after the split: cyclone, flow split, tubing or the drier in the
+  nephelometer line. Which one is open.
+- The inlet does limit what all cabin instruments see. Against the CPSPD wing
+  probe, relative to 2 um, the LAS falls to 0.3 at 3.2 um and 0.06 at 4 um; the
+  APS falls more slowly. Shape only: the absolute level of the CPSPD is not
+  usable, and LAS sizing contributes.
+
+Against 4STAR at 550 nm the nephelometer + PSAP extinction is low in the dust
+layers (4STAR 1.75 times it, 1.22 in layers with little coarse), but most of that
+contrast comes from the conversion to ambient RH: against dry scattering the
+ratios are 2.01 and 1.84. Do not quote it as the size of the coarse loss.

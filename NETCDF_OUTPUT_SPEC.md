@@ -22,10 +22,13 @@ PACE-PAX v10 2026-12-18.**
 |---|---|---|---|
 | nine files of V9, FIREX-AQ 2019 | V10 | 2026-12-15 | below |
 | PACE-PAX 2024 | V10 | 2026-12-18 | new campaign |
+| KORUS-AQ 2016 | V10.1 | 2026-12-17 | effective nephelometer cut of 2.5 um; file name changes from `total` to `PM2p5` (below) |
+| ACTIVATE 2020, 2022 | V10.1 | 2026-12-17 | re-merged: no interpolated windows, 79 flights in 2022 (below) |
 
-Waiting for a V10.1: FIREX-AQ (POLARA from the LiNeph); KORUS-AQ (how to treat
-its coarse particles, `CAMPAIGN_SCOUTING_2026-12.md`); ACTIVATE 2020 and 2022
-(faults 2 and 3 below).
+Waiting for a V10.1:
+
+- FIREX-AQ: POLARA from the LiNeph. The exporter reads it
+  (`polara.instrument = "LiNeph"`) and a trial file is checked; not released.
 
 Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
 
@@ -44,6 +47,42 @@ Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
    those seconds except next to take-off and landing. It now fills at most 10 s,
    or one missed sample of a slow instrument. No other V10 file has such
    windows.
+
+### v10.1: ACTIVATE 2020 and 2022 (2026-12-17)
+
+`ISARA_ACTIVATE_2020_total_60s_V10.1.nc`, `ISARA_ACTIVATE_2022_PM3_60s_V10.1.nc`.
+Same method, settings and variables; new merged frames (2020 V4, 2022 V3)
+correct faults 2 and 3, and the new files carry the fix of fault 1. ACTIVATE
+2021 does not have faults 2 and 3 and stays at V10.
+
+| | windows retrieved in the file, V10 | V10.1 | in both | of these unchanged |
+|---|---|---|---|---|
+| 2020 | 1957 | 1956 | 1955 | 1948 |
+| 2022 | 6241 | 6234 | 6228 | 6078 |
+
+- All archived scattering samples are in the new frames (391135 and 890128).
+- Flights: 44 in 2020, 79 in 2022 (V10: 83 rows).
+- Clock lags are found again from the new frames. The AMS lag moves by 1-4 s on
+  19 days. On 2022-02-05 the optical data are now shifted by -5 s (V10: 0); the
+  correlation peak is flat (0.36 either way), so the lag of that day is poorly
+  known. It accounts for 107 of the 150 changed windows in 2022: scattering 1%,
+  imaginary index 5%, kappa 2% (median change).
+
+### v10.1: KORUS-AQ (2026-12-17)
+
+`ISARA_KORUSAQ_2016_PM2p5_60s_V10.1.nc` replaces `ISARA_KORUSAQ_2016_total_60s_V10.nc`
+(kept). Same code, inputs and variables; one setting changes,
+`psd.impactor_d50_aero_um` from none to 2.5 (`CAMPAIGN_SCOUTING_2026-12.md`).
+
+- Retrieved properties and modeled optics refer to the aerosol behind that cut,
+  not to the total aerosol. The reported size distribution is not cut.
+- The cut is inferred from closure, not documented by the data provider.
+- 5573 windows retrieved (V10: 5365; 30 of those are lost), 5397 with kappa.
+  Medians V10 / V10.1: amplitude 1.23 / 1.31, imaginary index 0.009 / 0.009,
+  kappa 0.333 / 0.330.
+- The stated uncertainty of the dry scattering changes too: a configured cut
+  selects the submicron error model of the nephelometer (`isara.neph_regime`
+  auto), as in ACTIVATE 2021 and 2022 and FIREX-AQ.
 
 ### v10: PACE-PAX (2026-12-18)
 

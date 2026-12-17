@@ -2,23 +2,25 @@
 
 POLARA (POLar nephelometer Aerosol Retrieval Algorithm, package ``polara/``)
 retrieves size distribution, spectral complex refractive index and coarse-mode
-shape from the PI-Neph phase matrix plus PSAP absorption, once per PI-Neph
-cycle (44-47 s). It is independent of ISARA. ``python -m polara.export``
-writes one record per cycle; this module puts that file into the campaign
-netCDF:
+shape from a polar nephelometer's phase matrix plus PSAP absorption. A record
+is one "cycle": one PI-Neph measurement cycle (44-47 s), or four LiNeph rows
+(about 10 s). ``polara.instrument`` names the instrument and selects the texts
+(INSTRUMENTS). It is independent of ISARA. ``python -m polara.export`` writes
+one record per cycle; this module puts that file into the campaign netCDF:
 
 * ``/windowed/retrievals/polara``: values, information fractions and flags,
   on a group-local ``cycle`` dimension (plus ``wavelength_polara``, ``radius``);
 * ``/windowed_uncertainty/retrievals/polara``: the 1-sigma uncertainties under
   the names of the values they belong to (``<name>``, ``<name>_random``,
-  ``<name>_systematic``).
+  ``<name>_systematic``, and ``<name>_structural`` where the file has it).
 
 Each cycle is mapped onto the campaign's flights and 60 s windows from the
 merged frame itself (``flight_number``, ``time_start``/``time_end`` on the
 file's time convention, ``window_index`` at the cycle midpoint). Nothing is
 averaged onto the windows.
 
-Basis. POLARA runs at the PI-Neph standard state (273.15 K, 1000 hPa). With
+Basis. POLARA runs at a standard state (``polara.T_ref_K``, ``P_ref_hPa``:
+273.15 K and 1000 hPa for the PI-Neph, 1013.25 hPa for the LiNeph). With
 ``basis.target = 'ambient'`` every extensive value and its absolute
 uncertainty is multiplied by the cycle-mean factor (P/P_ref)(T_ref/T) of the
 aircraft static state, the same rule as for every STP-archived column of the
@@ -26,7 +28,7 @@ file (ASCENT_ACP.basis). Uncertainties therefore scale with their values.
 
 Names. A polara variable is ``<base>[_<state>][_<kind>]``: state in (dry,
 wet, ambient; none = the state retrieved at the chamber RH), kind in (unc,
-unc_random, unc_systematic, unc_ln, info, prior_dominated). Bases that are
+unc_random, unc_systematic, unc_structural, unc_ln, info, prior_dominated). Bases that are
 the same quantity as an ISARA product take its name (BASE); everything else
 keeps the name polara gave it, so fields added there come through without a
 change here.
@@ -65,6 +67,41 @@ BASE = {
     "mi_ak": "refractive_index_imag_averaging_kernel",
     "mr_level_ak": "refractive_index_real_level_response",
 }
+# Texts that depend on the instrument. ``date_name``: output name of the source
+# file's date; ``notes``: sentences added to the group comment; ``wavelength``:
+# None = the long_name of the per-cycle file.
+INSTRUMENTS = {
+    "PI-Neph": {
+        "record": "PI-Neph measurement cycle",
+        "cycle": "PI-Neph cycle",
+        "length": "44-47 s",
+        "per_window": ("a window holds one or two cycles, and a cycle can extend up to "
+                       "about 22 s beyond its window"),
+        "wavelength": "PI-Neph wavelength",
+        "date_name": "pineph_file_date",
+        "stp_source": "PI-Neph reduction, inephConstants.m",
+        "notes": "",
+    },
+    "LiNeph": {
+        "record": "set of four consecutive LiNeph rows",
+        "cycle": "four consecutive LiNeph rows",
+        "length": "about 10 s",
+        "per_window": ("a window can hold several records, and a record can extend a few "
+                       "seconds beyond its window"),
+        "wavelength": None,
+        "date_name": "lineph_file_date",
+        "stp_source": "the basis of the LARGE scattering that sets the level",
+        "notes": ("The scattering level and the absorption are those of the LARGE "
+                  "nephelometer and PSAP, which ISARA uses too: the two retrievals differ "
+                  "in their size and refractive-index information, not in those inputs. "
+                  "kappa, and with it every _wet and _ambient product, comes from the NOAA "
+                  "AOP wet and dry extinction at 664 nm; the kappa of "
+                  "/windowed/retrievals/isara comes from the LARGE f(RH). They are "
+                  "different measurements and disagree. relative_humidity_chamber is "
+                  "assumed, and temperature_chamber and pressure_chamber are the reference "
+                  "state: the LiNeph archive has no sample state. "),
+    },
+}
 # products that exist once per humidity state (the others are per cycle only)
 STATE_BASES = {"mr", "mi", "ssa", "b_sca", "b_abs", "V_fine", "V_coarse", "dVdlnr",
                "sph_coarse", "growth_factor"}
@@ -75,6 +112,7 @@ STATES = ("dry", "wet", "ambient")
 KINDS = (
     ("_unc_systematic", "systematic", G_UNC, "_systematic"),
     ("_unc_random", "random", G_UNC, "_random"),
+    ("_unc_structural", "structural", G_UNC, "_structural"),
     ("_unc_ln", "ln", G_UNC, ""),
     ("_unc", "total", G_UNC, ""),
     ("_prior_dominated", "flag", G_VAL, "_prior_dominated"),
@@ -101,16 +139,24 @@ def parse(name):
     return name, state, kind
 
 
-def target(name):
+def texts(cfg):
+    """INSTRUMENTS entry of the configured polar nephelometer."""
+    name = cfg.polara.instrument
+    if name not in INSTRUMENTS:
+        raise ValueError(f"polara.instrument = '{name}' is not one of {sorted(INSTRUMENTS)}")
+    return INSTRUMENTS[name]
+
+
+def target(name, date_name=BASE["flight_date"]):
     """(group, output name, extensive, kind) of a polara variable."""
     base, state, kind = parse(name)
-    out = BASE.get(base, base) + ("_" + state if state else "")
+    out = (date_name if base == "flight_date" else BASE.get(base, base)) + ("_" + state if state else "")
     group, sfx = G_VAL, ""
     for _, k, g, s in KINDS:
         if k == kind:
             group, sfx = g, s
     # a sigma in ln units is relative: no basis factor
-    ext = base in EXTENSIVE and kind in ("value", "total", "random", "systematic")
+    ext = base in EXTENSIVE and kind in ("value", "total", "random", "systematic", "structural")
     return group, out + sfx, ext, kind
 
 
@@ -153,7 +199,7 @@ def map_cycles(cyc, df, fgrid, win_idx, cfg, basis_state=None):
 
     Returns a dict of per-cycle arrays: flight (index into the flight
     dimension, -1 none), flight_number, time_start/time_end/time_mid (s since
-    UTC midnight of the flight's takeoff day; of the PI-Neph file date where
+    UTC midnight of the flight's takeoff day; of the source file date where
     no flight matches), window_index (-1 none), factor (x_ambient =
     x_polara * factor; 1 when the file stays on the POLARA basis; NaN where
     the static state is missing), stp_factor (x_STP(273.15 K, 1013.25 hPa) =
@@ -227,7 +273,7 @@ def map_cycles(cyc, df, fgrid, win_idx, cfg, basis_state=None):
     return out
 
 
-def _state_note(state, src=None):
+def _state_note(state, src=None, instrument="PI-Neph"):
     """Text of the ``state`` attribute; the dry and wet RH come from the
     global attributes of the cycles file (dry_rh, wet_rh) when it has them."""
     src = src or {}
@@ -238,7 +284,8 @@ def _state_note(state, src=None):
         except (KeyError, TypeError, ValueError):
             return ""
     return {
-        "": "state retrieved at the PI-Neph chamber relative humidity (relative_humidity_chamber)",
+        "": (f"state retrieved at the {instrument} chamber relative humidity "
+             "(relative_humidity_chamber)"),
         "dry": "dry state" + at("dry_rh") + " (the dry reference of the measured f(RH))",
         "wet": "humidified state" + at("wet_rh"),
         "ambient": ("state at the ambient relative humidity of the aircraft "
@@ -251,6 +298,8 @@ def write(w, cyc, m, cfg):
     v = cyc["vars"]
     n = cyc["n"]
     pc = cfg.polara
+    tx = texts(cfg)
+    inst = pc.instrument
     conv = bool(m["converted"])
     wl = np.asarray(v["wavelength"][1], float)
     rad = np.asarray(v["radius"][1], float)
@@ -259,14 +308,15 @@ def write(w, cyc, m, cfg):
         w.dim("wavelength_polara", len(wl), gpath=g)
         w.dim("radius", len(rad), gpath=g)
         w.raw_var(g, "cycle", ("cycle",), np.arange(n, dtype=np.int32), dtype=np.int32, attrs={
-            "long_name": "POLARA retrieval record (one PI-Neph measurement cycle)"})
+            "long_name": f"POLARA retrieval record (one {tx['record']})"})
         w.raw_var(g, "wavelength_polara", ("wavelength_polara",), wl, dtype=np.float64, attrs={
-            "units": "nm", "long_name": "PI-Neph wavelength", "standard_name": "radiation_wavelength"})
+            "units": "nm", "standard_name": "radiation_wavelength",
+            "long_name": tx["wavelength"] or v["wavelength"][2].get("long_name", f"{inst} wavelength")})
         w.raw_var(g, "radius", ("radius",), rad, dtype=np.float64, attrs=dict(
             v["radius"][2], units="um"))
 
     basis_txt = ("Extensive values (scattering, absorption, volume, dV/dln r) and their "
-                 "absolute uncertainties were retrieved at the PI-Neph standard state "
+                 f"absolute uncertainties were retrieved at the {inst} standard state "
                  f"({pc.T_ref_K:g} K, {pc.P_ref_hPa:g} hPa) and "
                  + ("converted to ambient temperature and pressure with the cycle-mean "
                     "factor (P/P_ref)(T_ref/T) of the aircraft static state; they are fill "
@@ -276,22 +326,22 @@ def write(w, cyc, m, cfg):
     w.group_attrs(G_VAL, {
         "long_name": ("POLARA: size distribution, spectral complex refractive index and "
                       "coarse-mode shape from the polar-nephelometer phase matrix and "
-                      "filter absorption, one record per PI-Neph cycle"),
+                      "filter absorption, one record per "
+                      + ("PI-Neph cycle" if inst == "PI-Neph" else tx["cycle"])),
         "comment": (
             "Independent of ISARA: no sizer PSD and no ISARA output is used. One record "
-            "per PI-Neph cycle (44-47 s) on the group-local dimension 'cycle'; "
+            f"per {tx['cycle']} ({tx['length']}) on the group-local dimension 'cycle'; "
             "flight_number, time_start, time_end and time_mid place it on the file's "
             "(flight, time) grid, and window_index is the 60 s window that contains the "
-            "cycle midpoint (/windowed/observations/window_index; a window holds one or "
-            "two cycles, and a cycle can extend up to about 22 s beyond its window). "
+            f"cycle midpoint (/windowed/observations/window_index; {tx['per_window']}). "
             "Nothing is averaged onto the windows. Variables without a state suffix are "
-            "the " + _state_note("") + "; _dry, _wet and _ambient, where present, are "
+            "the " + _state_note("", instrument=inst) + "; _dry, _wet and _ambient, where present, are "
             "derived from it with one kappa growth step (" + _state_note("dry", src)
             + "; " + _state_note("wet", src) + "; " + _state_note("ambient", src)
             + "). <name>_info is the share of a "
             "product that comes from the data (1 - posterior variance / prior variance); "
             "<name>_prior_dominated = 1 marks values to treat as the prior. "
-            "Uncertainties: " + G_UNC + ". " + basis_txt),
+            "Uncertainties: " + G_UNC + ". " + tx["notes"] + basis_txt),
         "algorithm": "POLARA (package polara)",
         "algorithm_version": str(src.get("product_version", "")),
         "source_file": Path(cyc["path"]).name,
@@ -308,13 +358,19 @@ def write(w, cyc, m, cfg):
         if k not in ("Conventions", "title", "institution", "source", "history",
                      "product_version", "comment", "ascent_reference"):
             w.group_attrs(G_VAL, {f"source_{k}": str(val)})
+    structural = any(parse(k)[2] == "structural" for k in v)
     w.group_attrs(G_UNC, {
         "long_name": "1-sigma uncertainties of the POLARA products",
         "comment": (
             "Same names and dimensions as in " + G_VAL + ": <name> is the total 1-sigma "
-            "uncertainty, <name>_random and <name>_systematic its two parts (the "
-            "systematic part is common to neighbouring cycles and does not average "
-            "down). The uncertainties of refractive_index_imag and dvdlnr are in "
+            "uncertainty, <name>_random and <name>_systematic its "
+            + ("parts (the " if structural else "two parts (the ")
+            + "systematic part is common to neighbouring cycles and does not average "
+            "down). " + (
+                "<name>_structural is a third part, the error of the retrieval setup as "
+                "found by comparison with independent data; it is common to a flight, does "
+                "not average down, and is fill where it could not be tested, not where it "
+                "is zero. " if structural else "") + "The uncertainties of refractive_index_imag and dvdlnr are in "
             "logarithmic units (sigma of ln x); every variable states its scale in "
             "the attribute sigma_scale. " + basis_txt),
         "sigma_convention": "1-sigma, symmetric (in ln x where stated)",
@@ -322,7 +378,7 @@ def write(w, cyc, m, cfg):
 
     # ---- placement on the campaign grid --------------------------------
     tcm = ("seconds since UTC midnight of the takeoff day of the flight (the root time "
-           "convention; can exceed 86400); of the PI-Neph file date where no flight matches")
+           f"convention; can exceed 86400); of the {inst} file date where no flight matches")
     w.raw_var(G_VAL, "flight_number", ("cycle",), m["flight_number"], dtype=np.int32, fill=-1,
               attrs={"long_name": "flight (value of the root 'flight' coordinate) the cycle belongs to",
                      "comment": "fill: the cycle lies outside every flight envelope of this file"})
@@ -347,7 +403,7 @@ def write(w, cyc, m, cfg):
                                        "/ P)(T / 273.15 K), cycle mean"),
                          "comment": ("x_STP = x_ambient * ambient_to_stp_factor at 273.15 K and "
                                      "1013.25 hPa, as elsewhere in this file. To recover the "
-                                     f"values at the PI-Neph standard state ({pc.T_ref_K:g} K, "
+                                     f"values at the {inst} standard state ({pc.T_ref_K:g} K, "
                                      f"{pc.P_ref_hPa:g} hPa) multiply further by "
                                      f"{pc.P_ref_hPa:g}/1013.25.")})
 
@@ -357,7 +413,7 @@ def write(w, cyc, m, cfg):
     for name, (dims, a, attrs) in v.items():
         if name in SKIP or not dims or dims[0] != "cycle":
             continue
-        group, out_name, ext, kind = target(name)
+        group, out_name, ext, kind = target(name, tx["date_name"])
         base, state, _ = parse(name)
         if (group, out_name) in written:
             raise ValueError(f"POLARA export: two source variables map to {group}/{out_name}")
@@ -368,7 +424,7 @@ def write(w, cyc, m, cfg):
             w.raw_var(group, out_name, odims, a, dtype=str, attrs=attrs)
             continue
         if base in STATE_BASES:
-            attrs["state"] = _state_note(state, src)
+            attrs["state"] = _state_note(state, src, inst)
         if group == G_UNC:
             # a sigma in ln x says so in its attributes, whatever its name was
             is_ln = kind == "ln" or "ln" in str(attrs.get("units", "")).split("(")[-1]
@@ -386,7 +442,7 @@ def write(w, cyc, m, cfg):
             if conv:
                 attrs["source_measurement_conditions"] = "STP"
                 attrs["stp_reference"] = (f"{pc.T_ref_K:g} K, {pc.P_ref_hPa:g} hPa "
-                                          "(PI-Neph reduction, inephConstants.m)")
+                                          f"({tx['stp_source']})")
                 attrs["basis_conversion"] = (
                     "multiplied by the cycle-mean (P/P_ref)(T_ref/T) of the aircraft static "
                     "state" if ext else

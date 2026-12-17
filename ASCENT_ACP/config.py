@@ -475,8 +475,11 @@ class PolaraConfig:
     # stage, cycles_nc is used as it is.
     run_name: str = ""
     workers: int = 7                # processes of that build
-    # Standard state of the extensive values in that file (PI-Neph reduction,
-    # inephConstants.m). They are converted to ambient T, P at export when
+    # Polar nephelometer behind the file: "PI-Neph" or "LiNeph". Selects the
+    # texts of the group (ASCENT_ACP.polara.INSTRUMENTS).
+    instrument: str = "PI-Neph"
+    # Standard state of the extensive values in that file (default: PI-Neph
+    # reduction, inephConstants.m; the LiNeph files are at 1013.25 hPa). They are converted to ambient T, P at export when
     # basis.target = "ambient".
     T_ref_K: float = 273.15
     P_ref_hPa: float = 1000.0

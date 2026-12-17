@@ -14,7 +14,7 @@ from test_basis import _cfg, _frame, _headers, P_HPA, T_C
 from test_netcdf_groups import build_results
 
 
-def _cycles(path, t_start, date="20210513", humid=False):
+def _cycles(path, t_start, date="20210513", humid=False, structural=False):
     """A small polara-style per-cycle file. ``t_start`` in s since UTC midnight."""
     n = len(t_start)
     with netCDF4.Dataset(path, "w") as d:
@@ -58,6 +58,9 @@ def _cycles(path, t_start, date="20210513", humid=False):
         var("b_abs", cw, 2.0, "Mm-1")
         var("V_fine", ("cycle",), 10.0, "um3 cm-3")
         var("V_fine_unc", ("cycle",), 1.0)
+        if structural:
+            var("V_fine_unc_structural", ("cycle",), 0.8, "um3 cm-3")
+            var("mi_unc_structural", cw, 0.1, "1 (in ln mi)")
         var("dVdlnr", ("cycle", "size_bin"), 3.0, "um3 cm-3")
         var("dVdlnr_unc_ln", ("cycle", "size_bin"), 0.6)
         var("chi2n", ("cycle",), 1.1, "1")
@@ -80,6 +83,8 @@ def _cycles(path, t_start, date="20210513", humid=False):
     ("mr_unc", (polara.G_UNC, "refractive_index_real", False)),
     ("mr_unc_random", (polara.G_UNC, "refractive_index_real_random", False)),
     ("mr_unc_systematic", (polara.G_UNC, "refractive_index_real_systematic", False)),
+    ("mr_unc_structural", (polara.G_UNC, "refractive_index_real_structural", False)),
+    ("V_fine_unc_structural", (polara.G_UNC, "volume_fine_structural", True)),
     ("mr_prior_dominated", (polara.G_VAL, "refractive_index_real_prior_dominated", False)),
     ("mr_info", (polara.G_VAL, "refractive_index_real_info", False)),
     ("mr_level_ak", (polara.G_VAL, "refractive_index_real_level_response", False)),
@@ -228,3 +233,51 @@ def test_extensive_values_go_to_the_ambient_basis(tmp_path):
     assert np.isnan(float(p.scattering[1, 0])) and np.isnan(float(u.scattering[1, 0]))
     assert float(p.refractive_index_real[1, 0]) == pytest.approx(1.53)
     assert "20%" in p.scattering_dry.attrs["state"]
+
+
+def _all_text(dt):
+    out = []
+    for g in (polara.G_VAL, polara.G_UNC):
+        node = dt[g]
+        out += [str(v) for v in node.attrs.values()]
+        for x in node.variables.values():
+            out += [str(v) for v in x.attrs.values()]
+    return " ".join(out)
+
+
+def test_lineph_file_with_structural_uncertainties(tmp_path):
+    """Second instrument: own texts and standard state, and a third part of
+    the uncertainty that scales like the others."""
+    hd = tmp_path / "ict"
+    hd.mkdir()
+    _headers(hd)
+    cfg, df = _cfg(hd), _frame()
+    optical, masks, state = driver.prepare_frame(df, None, cfg)
+    grid = sizebins.build_grid(df, cfg.psd)
+    res = results.assemble(windows.aggregate(df, optical, masks, grid, cfg), pd.DataFrame(), grid, cfg)
+    t0 = 12 * 3600.0
+    cfg.polara.cycles_nc = str(_cycles(tmp_path / "rec.nc", [t0 + 5, t0 + 20], humid=True,
+                                       structural=True))
+    cfg.polara.instrument, cfg.polara.P_ref_hPa = "LiNeph", 1013.25
+    dt = xr.open_datatree(netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc",
+                                               basis_state=state))
+    p = dt[polara.G_VAL].to_dataset()
+    u = dt[polara.G_UNC].to_dataset()
+    F = (P_HPA / 1013.25) * (273.15 / (T_C + 273.15))
+    assert float(u.volume_fine_structural[0]) == pytest.approx(0.8 * F, rel=1e-5)
+    assert float(u.refractive_index_imag_structural[0, 0]) == pytest.approx(0.1)
+    assert u.refractive_index_imag_structural.attrs["sigma_scale"].startswith("logarithmic")
+    assert not [k for k in p if "structural" in k or "_unc" in k]
+    assert "lineph_file_date" in p and "pineph_file_date" not in p
+    text = _all_text(dt)
+    assert "PI-Neph" not in text and "LiNeph" in text
+    assert "_structural" in u.attrs["comment"] and "AOP" in p.attrs["comment"]
+
+
+def test_unknown_instrument_stops_the_export(tmp_path):
+    df, masks, res, grid, cfg = build_results()
+    cfg.polara.cycles_nc = str(_cycles(tmp_path / "cyc.nc", [12 * 3600.0]))
+    cfg.polara.instrument = "other"
+    cfg.basis.target = "native"
+    with pytest.raises(ValueError, match="polara.instrument"):
+        netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc")

@@ -2,15 +2,15 @@
  "campaign": "ACTIVATE",
  "year": "2020",
  "paths": {
-  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2020/merged1sec_allInstruments_2020_V3_timeShifted.pkl",
-  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2020/merged1sec_allInstruments_2020_V3_meta.pickle",
+  "input_pkl": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2020/merged1sec_allInstruments_2020_V4_timeShifted.pkl",
+  "meta_pickle": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2020/merged1sec_allInstruments_2020_V4_meta.pickle",
   "output_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/ACTIVATE_2020/isara_output",
   "isara_code_dir": "/Users/wrespino/Synced/Local_Code_MacBook/ISARA_code",
   "mopsmap_executable": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/mopsmap",
   "optical_dataset_dir": "/Users/wrespino/Synced/Resources/GeneralSoftware/MOPSMAP/mopsmap/optical_dataset/",
   "scratch_dir": "/tmp/ascent_acp_scratch",
   "shift_table_csv": "clock_alignment_results/variable_shift_table.csv",
-  "shift_diagnostics_csv": "clock_alignment_results/shift_diagnostics_merged1sec_allInstruments_2020_V3.csv"
+  "shift_diagnostics_csv": "clock_alignment_results/shift_diagnostics_merged1sec_allInstruments_2020_V4.csv"
  },
  "channels": {
   "sca_suffixes": {
@@ -129,7 +129,7 @@
   "basis_overrides": []
  },
  "output": {
-  "version": "V10"
+  "version": "V10.1"
  },
  "basis": {
   "target": "ambient",
