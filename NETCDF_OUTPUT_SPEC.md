@@ -24,11 +24,7 @@ PACE-PAX v10 2026-12-18.**
 | PACE-PAX 2024 | V10 | 2026-12-18 | new campaign |
 | KORUS-AQ 2016 | V10.1 | 2026-12-17 | effective nephelometer cut of 2.5 um; file name changes from `total` to `PM2p5` (below) |
 | ACTIVATE 2020, 2022 | V10.1 | 2026-12-17 | re-merged: no interpolated windows, 79 flights in 2022 (below) |
-
-Waiting for a V10.1:
-
-- FIREX-AQ: POLARA from the LiNeph. The exporter reads it
-  (`polara.instrument = "LiNeph"`) and a trial file is checked; not released.
+| FIREX-AQ 2019 | V10.1 | 2026-12-17 | POLARA group added, from the NOAA LiNeph (below) |
 
 Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
 
@@ -47,6 +43,38 @@ Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
    those seconds except next to take-off and landing. It now fills at most 10 s,
    or one missed sample of a slow instrument. No other V10 file has such
    windows.
+
+### v10.1: FIREX-AQ (2026-12-17)
+
+`ISARA_FIREXAQ_2019_PM2_60s_V10.1.nc` adds `/windowed/retrievals/polara` and
+`/windowed_uncertainty/retrievals/polara`. All 437 variables of V10 are
+unchanged (the bundle is the same); the V10 file is kept.
+
+- **Source:** POLARA 0.5.0 (commit 6623ed5) on the NOAA LiNeph, record file
+  `POLARA_FIREXAQ_2019_records_v10.nc` next to the product
+  (`polara.instrument = "LiNeph"`). 1302 records of about 10 s on 10 flights, in
+  424 windows (median 2 per window); smoke above 50 Mm-1 only. Nothing is
+  averaged onto the windows.
+- **Not independent of ISARA in level and absorption.** Both use the LARGE
+  nephelometer and PSAP. POLARA adds the angular shape at 405 and 660 nm; it
+  uses no sizer.
+- **Size.** Its fine effective radius is 15% below, and its fine volume at
+  equal scattering 37% above, the LARGE sizers, with the same sign on all 8
+  flights that can be compared. A difference between two measurements, not a
+  known error of either; the cause is open.
+- **Structural uncertainty.** `<name>_structural` in the uncertainty group
+  (median 10% of the fine effective radius, 19% of the fine volume) is common
+  to a flight and must not be reduced when records are averaged. It is fill for
+  scattering and SSA, where no test was possible.
+- **Kappa.** From the NOAA AOP extinction at 664 nm, not from the LARGE f(RH).
+  In 191 matched windows the medians are 0.04 (POLARA) and -0.03 (ISARA), rank
+  correlation -0.26. They are different measurements and disagree.
+- **Timing.** `clock_lag_flag` = 1 in 478 records (flights of 08-02, 08-03,
+  08-07 and 08-15): the LiNeph clock offset is uncertain there.
+- **Reference state.** Extensive values were retrieved at 273.15 K and
+  1013.25 hPa (`polara.T_ref_K`, `polara.P_ref_hPa`) and are converted to
+  ambient like the rest of the file. SEAC4RS (PI-Neph, 1000 hPa) is unchanged:
+  a re-export with this code gives all 440 variables of its V10 file.
 
 ### v10.1: ACTIVATE 2020 and 2022 (2026-12-17)
 
