@@ -123,7 +123,13 @@
   ]
  },
  "output": {
-  "version": "V10"
+  "version": "V10.1"
+ },
+ "polara": {
+  "cycles_nc": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/FIREX-AQ/isara_output/POLARA_FIREXAQ_2019_records_v10.nc",
+  "instrument": "LiNeph",
+  "T_ref_K": 273.15,
+  "P_ref_hPa": 1013.25
  },
  "basis": {
   "target": "ambient",
