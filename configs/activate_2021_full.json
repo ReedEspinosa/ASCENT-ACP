@@ -130,7 +130,7 @@
   "basis_overrides": []
  },
  "output": {
-  "version": "V10"
+  "version": "V10.2"
  },
  "basis": {
   "target": "ambient",

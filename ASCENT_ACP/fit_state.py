@@ -713,6 +713,43 @@ def _window_item(ts, row, grid, cfg, cri_grid, kappa_p, coarse):
     return it
 
 
+def modeled_psd(res, grid, cfg):
+    """The size distribution of every retrieved window's fit state.
+
+    Returns (dp, dnd), each (n_windows, n_bins) in the row order of ``res``
+    and NaN where a window has no retrieval or a bin no data: the diameters
+    (um; optical-sizer bins remapped to the window's retrieved CRI) and
+    dN/dlogDp (cm^-3) of the archived PSD after the PSD correction, built
+    by the functions the fit itself uses (``_base``, ``psd_state``) from the
+    stored fit parameters. The impactor penetration is NOT applied: Mie on
+    (dp, dnd x penetration) is what the *_modeled optics are computed from.
+    """
+    n = len(grid)
+    dp = np.full((len(res), n), np.nan)
+    dnd = np.full((len(res), n), np.nan)
+    anchored = cfg.isara.psd_correction_form == "anchored"
+    m0_col = "psd_correction_curvature" if anchored else "psd_correction_scale"
+    need = ["dry_RRI_unitless", "dry_IRI_unitless", "psd_correction_slope", m0_col]
+    if res.empty or any(c not in res for c in need):
+        return dp, dnd
+    sizing_state = isara_bridge.build_sizing_state(grid, cfg)
+    for i, (ts, row) in enumerate(res.iterrows()):
+        rri, iri, slope, m0 = (float(row[c]) if pd.notna(row[c]) else np.nan for c in need)
+        if not anchored:
+            m0 = np.log(m0) if m0 > 0 else np.nan
+        if not np.all(np.isfinite([rri, iri, slope, m0])):
+            continue
+        it = _window_item(ts, row, grid, cfg, None, None, None)
+        if int(np.sum(it["fin"])) < MIN_PSD_BINS:
+            continue
+        base = _base(it, isara_bridge.select_sizing(sizing_state, it["psd_source"]), (rri, iri))
+        base["pen"] = np.ones_like(base["pen"])
+        d, nn = psd_state(_phys(it, (m0, slope)), base)
+        dp[i, it["fin"]] = d
+        dnd[i, it["fin"]] = nn
+    return dp, dnd
+
+
 def dropped_channels(ts, cfg):
     """Scattering wavelengths removed from the fit at window time ``ts``
     (channels.channel_qc, CAMPAIGN_INTAKE.md K2)."""

@@ -1,4 +1,4 @@
-"""POLARA cycles -> /windowed/retrievals/polara (V9).
+"""POLARA records -> /windowed/retrievals/polara (V9; on the file's time grid from V10.2).
 
 POLARA (POLar nephelometer Aerosol Retrieval Algorithm, package ``polara/``)
 retrieves size distribution, spectral complex refractive index and coarse-mode
@@ -9,15 +9,19 @@ is one "cycle": one PI-Neph measurement cycle (44-47 s), or four LiNeph rows
 one record per cycle; this module puts that file into the campaign netCDF:
 
 * ``/windowed/retrievals/polara``: values, information fractions and flags,
-  on a group-local ``cycle`` dimension (plus ``wavelength_polara``, ``radius``);
+  on the file's (flight, time) grid (plus ``wavelength_polara``, ``radius``);
 * ``/windowed_uncertainty/retrievals/polara``: the 1-sigma uncertainties under
   the names of the values they belong to (``<name>``, ``<name>_random``,
   ``<name>_systematic``, and ``<name>_structural`` where the file has it).
 
-Each cycle is mapped onto the campaign's flights and 60 s windows from the
-merged frame itself (``flight_number``, ``time_start``/``time_end`` on the
-file's time convention, ``window_index`` at the cycle midpoint). Nothing is
-averaged onto the windows.
+Each record is mapped onto the campaign's flights from the merged frame
+itself, and its values are repeated over the seconds it covers (start
+inclusive, end exclusive; fill elsewhere), the way the 60 s window values of
+the ISARA group are. ``record_index`` numbers the records; ``time_start``,
+``time_end`` and ``time_mid`` give each record's own limits on the file's time
+convention. Nothing is averaged. Text variables of the source become integers
+(a date) or numbered categories (flag_values, flag_meanings). Up to V10.1 the
+groups had their own ``cycle`` axis instead.
 
 Basis. POLARA runs at a standard state (``polara.T_ref_K``, ``P_ref_hPa``:
 273.15 K and 1000 hPa for the PI-Neph, 1013.25 hPa for the LiNeph). With
@@ -266,6 +270,20 @@ def map_cycles(cyc, df, fgrid, win_idx, cfg, basis_state=None):
         out["time_mid"][c] = tm[c] - base_midnight
     if not convert:
         out["factor"][:] = 1.0
+    # merged rows each record covers: start inclusive, end exclusive, so two
+    # records that meet at one instant never share a second; a record shorter
+    # than the time step keeps the one row at its start
+    row_record = np.full(len(epoch), -1, np.int64)
+    j1 = np.searchsorted(epoch, t1, side="left")
+    for c in range(n):
+        f = out["flight"][c]
+        if f < 0:
+            continue
+        rows = np.arange(i0[c], max(j1[c], min(i0[c] + 1, i1[c])))
+        rows = rows[fgrid.row_flight[rows] == f]
+        row_record[rows] = c
+    out["row_record"] = row_record
+    out["on_grid"] = np.isin(np.arange(n), row_record[row_record >= 0])
     out["flight_number"] = np.where(
         out["flight"] >= 0, np.asarray(fgrid.flight_number)[np.clip(out["flight"], 0, None)],
         -1).astype(np.int32)
@@ -293,8 +311,16 @@ def _state_note(state, src=None, instrument="PI-Neph"):
     }[state]
 
 
+RECORD_CM = ("time: value of the POLARA record that covers the second (repeated over the "
+             "seconds of the record)")
+
+
 def write(w, cyc, m, cfg):
-    """Write both POLARA groups with the open exporter ``w`` (_Writer)."""
+    """Write both POLARA groups with the open exporter ``w`` (_Writer).
+
+    Every per-record variable goes onto the file's (flight, time) grid: the
+    value of a record is repeated over the seconds the record covers, fill
+    elsewhere (V10.2; before that the groups had their own ``cycle`` axis)."""
     v = cyc["vars"]
     n = cyc["n"]
     pc = cfg.polara
@@ -304,23 +330,43 @@ def write(w, cyc, m, cfg):
     wl = np.asarray(v["wavelength"][1], float)
     rad = np.asarray(v["radius"][1], float)
     for g in (G_VAL, G_UNC):
-        w.dim("cycle", n, gpath=g)
         w.dim("wavelength_polara", len(wl), gpath=g)
         w.dim("radius", len(rad), gpath=g)
-        w.raw_var(g, "cycle", ("cycle",), np.arange(n, dtype=np.int32), dtype=np.int32, attrs={
-            "long_name": f"POLARA retrieval record (one {tx['record']})"})
         w.raw_var(g, "wavelength_polara", ("wavelength_polara",), wl, dtype=np.float64, attrs={
             "units": "nm", "standard_name": "radiation_wavelength",
             "long_name": tx["wavelength"] or v["wavelength"][2].get("long_name", f"{inst} wavelength")})
         w.raw_var(g, "radius", ("radius",), rad, dtype=np.float64, attrs=dict(
             v["radius"][2], units="um"))
 
+    rr = m["row_record"]
+    has = rr >= 0
+    rc = np.clip(rr, 0, None)
+
+    def put(group, name, a, attrs, dtype=None, extra_dim=None):
+        """One per-record array (n, ...) onto (flight, time, ...)."""
+        a = np.asarray(a)
+        attrs = dict(attrs)
+        attrs.setdefault("cell_methods", RECORD_CM)
+        integer = np.issubdtype(a.dtype, np.integer)
+        if dtype is None:
+            dtype = a.dtype if integer else np.float32
+        x = a.astype(float)
+        if integer:
+            # the source's own fill value (netCDF default of the type) -> fill here
+            x[a == netCDF4.default_fillvals[a.dtype.str[1:]]] = np.nan
+        per_row = np.where(has.reshape((-1,) + (1,) * (x.ndim - 1)), x[rc], np.nan)
+        if x.ndim == 1:
+            w.scatter2d(group, name, per_row, attrs=attrs, dtype=dtype)
+        else:
+            w.scatter3d(group, name, (per_row[:, k] for k in range(x.shape[1])), extra_dim,
+                        attrs=attrs, dtype=dtype)
+
     basis_txt = ("Extensive values (scattering, absorption, volume, dV/dln r) and their "
                  f"absolute uncertainties were retrieved at the {inst} standard state "
                  f"({pc.T_ref_K:g} K, {pc.P_ref_hPa:g} hPa) and "
-                 + ("converted to ambient temperature and pressure with the cycle-mean "
+                 + ("converted to ambient temperature and pressure with the record-mean "
                     "factor (P/P_ref)(T_ref/T) of the aircraft static state; they are fill "
-                    "where that state is missing over the whole cycle."
+                    "where that state is missing over the whole record."
                     if conv else "are reported there (no conversion)."))
     src = cyc["attrs"]
     w.group_attrs(G_VAL, {
@@ -330,11 +376,15 @@ def write(w, cyc, m, cfg):
                       + ("PI-Neph cycle" if inst == "PI-Neph" else tx["cycle"])),
         "comment": (
             "Independent of ISARA: no sizer PSD and no ISARA output is used. One record "
-            f"per {tx['cycle']} ({tx['length']}) on the group-local dimension 'cycle'; "
-            "flight_number, time_start, time_end and time_mid place it on the file's "
-            "(flight, time) grid, and window_index is the 60 s window that contains the "
-            f"cycle midpoint (/windowed/observations/window_index; {tx['per_window']}). "
-            "Nothing is averaged onto the windows. Variables without a state suffix are "
+            f"per {tx['cycle']} ({tx['length']}). On the file's (flight, time) grid: the "
+            "values of a record are repeated over the seconds it covers (start inclusive, "
+            "end exclusive) and are fill elsewhere, as the 60 s window values of "
+            "/windowed/retrievals/isara are repeated over their window. record_index "
+            "numbers the records, so that they can be counted and each used once; "
+            "time_start, time_end and time_mid give the record's own limits. Nothing is "
+            "averaged, and the records do not follow the 60 s windows "
+            f"(/windowed/observations/window_index): {tx['per_window']}. Variables without "
+            "a state suffix are "
             "the " + _state_note("", instrument=inst) + "; _dry, _wet and _ambient, where present, are "
             "derived from it with one kappa growth step (" + _state_note("dry", src)
             + "; " + _state_note("wet", src) + "; " + _state_note("ambient", src)
@@ -350,9 +400,9 @@ def write(w, cyc, m, cfg):
         "source": str(src.get("source", "")),
         "measurement_basis": ("ambient temperature and pressure" if conv else
                               f"STP ({pc.T_ref_K:g} K, {pc.P_ref_hPa:g} hPa)"),
-        "n_cycles": np.int32(n),
-        "n_cycles_on_a_flight": np.int32(int((m["flight"] >= 0).sum())),
-        "n_cycles_in_a_window": np.int32(int((m["window_index"] >= 0).sum())),
+        "n_records": np.int32(n),
+        "n_records_on_a_flight": np.int32(int((m["flight"] >= 0).sum())),
+        "n_records_on_the_grid": np.int32(int(m["on_grid"].sum())),
     })
     for k, val in src.items():
         if k not in ("Conventions", "title", "institution", "source", "history",
@@ -365,49 +415,43 @@ def write(w, cyc, m, cfg):
             "Same names and dimensions as in " + G_VAL + ": <name> is the total 1-sigma "
             "uncertainty, <name>_random and <name>_systematic its "
             + ("parts (the " if structural else "two parts (the ")
-            + "systematic part is common to neighbouring cycles and does not average "
+            + "systematic part is common to neighbouring records and does not average "
             "down). " + (
                 "<name>_structural is a third part, the error of the retrieval setup as "
                 "found by comparison with independent data; it is common to a flight, does "
                 "not average down, and is fill where it could not be tested, not where it "
                 "is zero. " if structural else "") + "The uncertainties of refractive_index_imag and dvdlnr are in "
             "logarithmic units (sigma of ln x); every variable states its scale in "
-            "the attribute sigma_scale. " + basis_txt),
+            "the attribute sigma_scale. Values are repeated over the seconds of a record, "
+            "so averaging over time does not reduce any of them. " + basis_txt),
         "sigma_convention": "1-sigma, symmetric (in ln x where stated)",
     })
 
-    # ---- placement on the campaign grid --------------------------------
+    # ---- the records on the campaign grid -------------------------------
     tcm = ("seconds since UTC midnight of the takeoff day of the flight (the root time "
-           f"convention; can exceed 86400); of the {inst} file date where no flight matches")
-    w.raw_var(G_VAL, "flight_number", ("cycle",), m["flight_number"], dtype=np.int32, fill=-1,
-              attrs={"long_name": "flight (value of the root 'flight' coordinate) the cycle belongs to",
-                     "comment": "fill: the cycle lies outside every flight envelope of this file"})
-    for key, ln in (("time_start", "cycle start"), ("time_end", "cycle end"),
-                    ("time_mid", "cycle midpoint")):
-        w.raw_var(G_VAL, key, ("cycle",), m[key], dtype=np.float64,
-                  attrs={"units": "s", "long_name": ln, "comment": tcm})
-    w.raw_var(G_VAL, "window_index", ("cycle",), m["window_index"], dtype=np.int32, fill=-1,
-              attrs={"units": "1",
-                     "long_name": "60 s window that contains the cycle midpoint",
-                     "comment": ("matches /windowed/observations/window_index; fill: no "
-                                 "window (outside the flights, or no window was formed there)")})
-    for key, units, ln in (("latitude", "degrees_north", "latitude, cycle mean"),
-                           ("longitude", "degrees_east", "longitude, cycle mean"),
-                           ("altitude", "m", "altitude, cycle mean")):
-        w.raw_var(G_VAL, key, ("cycle",), m[key], dtype=np.float32,
-                  attrs={"units": units, "long_name": ln})
+           "convention; can exceed 86400)")
+    for g in (G_VAL, G_UNC):
+        put(g, "record_index", np.arange(n, dtype=np.int32), {
+            "units": "1",
+            "long_name": f"number of the POLARA record (one {tx['record']}) that covers the second",
+            "comment": ("position of the record in the source file, from 0; the same in "
+                        f"{G_VAL} and {G_UNC}. fill: no record covers the second")})
+    for key, ln in (("time_start", "start of the record"), ("time_end", "end of the record"),
+                    ("time_mid", "midpoint of the record")):
+        put(G_VAL, key, np.asarray(m[key], float), {"units": "s", "long_name": ln, "comment": tcm},
+            dtype=np.float64)
     if conv:
-        w.raw_var(G_VAL, "ambient_to_stp_factor", ("cycle",), m["stp_factor"], dtype=np.float32,
-                  attrs={"units": "1",
-                         "long_name": ("factor from the ambient to the STP basis, (1013.25 hPa "
-                                       "/ P)(T / 273.15 K), cycle mean"),
-                         "comment": ("x_STP = x_ambient * ambient_to_stp_factor at 273.15 K and "
-                                     "1013.25 hPa, as elsewhere in this file. To recover the "
-                                     f"values at the {inst} standard state ({pc.T_ref_K:g} K, "
-                                     f"{pc.P_ref_hPa:g} hPa) multiply further by "
-                                     f"{pc.P_ref_hPa:g}/1013.25.")})
+        put(G_VAL, "ambient_to_stp_factor", np.asarray(m["stp_factor"], float), {
+            "units": "1",
+            "long_name": ("factor from the ambient to the STP basis, (1013.25 hPa "
+                          "/ P)(T / 273.15 K), record mean"),
+            "comment": ("x_STP = x_ambient * ambient_to_stp_factor at 273.15 K and "
+                        "1013.25 hPa, as elsewhere in this file. To recover the "
+                        f"values at the {inst} standard state ({pc.T_ref_K:g} K, "
+                        f"{pc.P_ref_hPa:g} hPa) multiply further by "
+                        f"{pc.P_ref_hPa:g}/1013.25.")})
 
-    # ---- the per-cycle file ---------------------------------------------
+    # ---- the per-record file --------------------------------------------
     written = set()
     fac = m["factor"]
     for name, (dims, a, attrs) in v.items():
@@ -418,10 +462,19 @@ def write(w, cyc, m, cfg):
         if (group, out_name) in written:
             raise ValueError(f"POLARA export: two source variables map to {group}/{out_name}")
         written.add((group, out_name))
-        odims = tuple(DIMS[d] for d in dims)
+        extra = DIMS[dims[1]] if len(dims) > 1 else None
         attrs = dict(attrs)
         if a.dtype == object:
-            w.raw_var(group, out_name, odims, a, dtype=str, attrs=attrs)
+            # text per record: a date as an integer, anything else as a numbered category
+            if base == "flight_date":
+                put(group, out_name, np.array([int(x) for x in a], np.int32),
+                    dict(attrs, units="1", comment="YYYYMMDD as an integer"))
+            else:
+                cats = sorted({str(x) for x in a})
+                codes = np.array([cats.index(str(x)) for x in a], np.int8)
+                put(group, out_name, codes, dict(
+                    attrs, flag_values=np.arange(len(cats), dtype=np.int8),
+                    flag_meanings=" ".join((c or "none").replace(" ", "_") for c in cats)))
             continue
         if base in STATE_BASES:
             attrs["state"] = _state_note(state, src, inst)
@@ -444,13 +497,10 @@ def write(w, cyc, m, cfg):
                 attrs["stp_reference"] = (f"{pc.T_ref_K:g} K, {pc.P_ref_hPa:g} hPa "
                                           f"({tx['stp_source']})")
                 attrs["basis_conversion"] = (
-                    "multiplied by the cycle-mean (P/P_ref)(T_ref/T) of the aircraft static "
+                    "multiplied by the record-mean (P/P_ref)(T_ref/T) of the aircraft static "
                     "state" if ext else
                     "relative (logarithmic) uncertainty: unchanged by the basis conversion")
-        if np.issubdtype(a.dtype, np.floating):
-            w.raw_var(group, out_name, odims, a, dtype=np.float32, attrs=attrs)
-        else:
-            w.raw_var(group, out_name, odims, a, dtype=a.dtype, attrs=attrs)
+        put(group, out_name, a, attrs, extra_dim=extra)
     return sorted(written)
 
 
@@ -463,4 +513,5 @@ def export_groups(w, df, fgrid, win_idx, cfg, basis_state=None):
     write(w, cyc, m, cfg)
     return {"n_cycles": cyc["n"], "n_on_flight": int((m["flight"] >= 0).sum()),
             "n_in_window": int((m["window_index"] >= 0).sum()),
+            "n_on_grid": int(m["on_grid"].sum()),
             "n_no_factor": int((~np.isfinite(m["factor"])).sum())}

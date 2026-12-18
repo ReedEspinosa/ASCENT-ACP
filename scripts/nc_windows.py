@@ -195,12 +195,17 @@ def load(path, psd=True):
 
 
 def load_polara(path):
-    """The POLARA group of a product file: one row per PI-Neph cycle.
+    """The POLARA group of a product file: one row per record (PI-Neph cycle
+    or set of LiNeph rows).
 
     Returns a dict of float arrays (fill -> NaN) keyed by variable name, the
     uncertainties as ``u_<name>`` (with ``_random`` / ``_systematic`` kept),
-    string variables as lists, and ``wavelength`` / ``radius``; None when the
-    file has no POLARA group.
+    string variables as arrays of str, and ``wavelength`` / ``radius``; None
+    when the file has no POLARA group. Reads both layouts: the record list
+    of the files up to V10.1 (dimension ``cycle``) and the (flight, time) grid
+    from V10.2, where each record is taken once, at its first second, and
+    ``flight_number`` and ``window_index`` (the 60 s window that holds the
+    record's midpoint) are worked out from the grid.
     """
     with netCDF4.Dataset(path) as d:
         if "polara" not in d["windowed/retrievals"].groups:
@@ -208,15 +213,34 @@ def load_polara(path):
         g = d["windowed/retrievals/polara"]
         u = d["windowed_uncertainty/retrievals/polara"]
         p = {}
+        on_grid = "record_index" in g.variables
+        if on_grid:
+            ri = np.ma.filled(g["record_index"][:], -1)
+            f_i, t_i = np.nonzero(ri >= 0)
+            _, first = np.unique(ri[f_i, t_i], return_index=True)
+            f1, t1 = f_i[first], t_i[first]
         for grp, pre in ((g, ""), (u, "u_")):
             for name, v in grp.variables.items():
                 if name in ("cycle", "wavelength_polara", "radius"):
                     continue
-                a = v[:]
+                a = v[:][f1, t1] if on_grid else v[:]
                 if v.dtype is str or getattr(v.dtype, "kind", "O") in "OSU":
                     p[pre + name] = np.array([str(x) for x in a])
+                elif on_grid and hasattr(v, "flag_meanings") and hasattr(v, "flag_values"):
+                    names = np.array(str(v.flag_meanings).split() + [""])
+                    p[pre + name] = names[np.ma.filled(a, -1).astype(int)]
+                elif on_grid and name.endswith("_file_date"):
+                    p[pre + name] = np.array([str(int(x)) for x in np.ma.filled(a, 0)])
                 else:
                     p[pre + name] = np.ma.filled(a.astype(float), np.nan)
+        if on_grid:
+            p["flight_number"] = np.asarray(d["flight"][:]).astype(float)[f1]
+            sec = np.asarray(d["time"][:], float)
+            j = np.clip(np.searchsorted(sec, p["time_mid"]), 1, len(sec) - 1)
+            j = np.where(np.abs(sec[j - 1] - p["time_mid"]) < np.abs(sec[j] - p["time_mid"]), j - 1, j)
+            wi = d["windowed/observations/window_index"][:]
+            p["window_index"] = np.ma.filled(wi[f1, j].astype(float), np.nan)
+            p["window_index"][p["window_index"] < 0] = np.nan
         p["wavelength"] = np.asarray(g["wavelength_polara"][:], float)
         p["radius"] = np.asarray(g["radius"][:], float)
         p["version"] = str(getattr(g, "algorithm_version", ""))

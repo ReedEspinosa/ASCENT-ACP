@@ -62,7 +62,7 @@
   "coarse_diameter": "aerodynamic"
  },
  "output": {
-  "version": "V10"
+  "version": "V10.2"
  },
  "merge": {
   "icartt_dir": "/Users/wrespino/Synced/ACMAP_Meloe/SuborbitalDataSets/SEAC4RS",

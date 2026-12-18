@@ -57,6 +57,11 @@ Follow-up 2026-12-17 (`processing_logs/asiaaq_deepdive_20261217/`):
 Some Korean instruments on board require the PI's approval before use; they are
 not merged.
 
+**AEROMMA, correction 2026-12-17 (Reed):** the NOAA LiNeph was probably on
+board, so "no nephelometer" in the table above may be wrong. Not checked;
+the data are in NOAA's archive behind its data-policy form and have not been
+processed.
+
 ## PACE-PAX
 
 Config `configs/pacepax_2024_full.json`. 0 of 12 pre-retrieval checks flagged;

@@ -115,6 +115,16 @@ def test_name_mapping(name, expected):
     assert polara.target(name)[:3] == expected
 
 
+def R(ds, name, c):
+    """Value of record ``c`` on the (flight, time) grid; it must be the same
+    in every second the record covers."""
+    m = ds["record_index"].values == c
+    assert m.any(), f"record {c} is not on the grid"
+    a = ds[name].values[m]
+    assert np.array_equal(a, np.broadcast_to(a[0], a.shape), equal_nan=True)
+    return a[0]
+
+
 def test_no_group_without_a_cycles_file(tmp_path):
     df, masks, res, grid, cfg = build_results()
     dt = xr.open_datatree(netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc"))
@@ -129,7 +139,7 @@ def test_missing_cycles_file_stops_the_export(tmp_path):
         netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc")
 
 
-def test_cycles_are_placed_on_flights_and_windows(tmp_path):
+def test_records_are_placed_on_the_time_grid(tmp_path):
     df, masks, res, grid, cfg = build_results(n=180)     # 12:00:00-12:02:59 UTC, 3 windows
     t0 = 12 * 3600.0
     # cycle 0: midpoint in window 0; cycle 1: starts in window 1, midpoint in
@@ -139,30 +149,33 @@ def test_cycles_are_placed_on_flights_and_windows(tmp_path):
     dt = xr.open_datatree(netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc"))
     p = dt["/windowed/retrievals/polara"].to_dataset()
     u = dt["/windowed_uncertainty/retrievals/polara"].to_dataset()
-    assert (p.sizes["cycle"], p.sizes["wavelength_polara"], p.sizes["radius"]) == (3, 3, 4)
-    assert u.sizes["cycle"] == 3
+    assert (p.sizes["wavelength_polara"], p.sizes["radius"]) == (3, 4)
+    assert "cycle" not in p.sizes and "cycle" not in u.sizes
+    assert p.scattering.dims == ("flight", "time", "wavelength_polara")
+    assert p.dvdlnr.dims == ("flight", "time", "radius") and p.chi2_per_observation.dims == ("flight", "time")
     assert list(p.wavelength_polara.values) == [473, 532, 671]
 
-    win = dt["/windowed/observations"]["window_index"].values       # (flight, time)
-    sec = dt["time"].values
-    for c, expect_mid in ((0, t0 + 27.5), (1, t0 + 122.5)):
-        assert p.flight_number.values[c] == dt["flight"].values[0]
-        assert p.time_mid.values[c] == pytest.approx(expect_mid)
-        j = int(np.argmin(np.abs(sec - expect_mid)))
-        assert p.window_index.values[c] == win[0, j] >= 0
-    assert p.window_index.values[0] != p.window_index.values[1]
-    # the stale window_index of the source file was not used
-    assert 99 not in p.window_index.values
-    # outside the frame: kept, but on no flight and in no window
-    assert not (p.flight_number.values[2] >= 0)
-    assert not (p.window_index.values[2] >= 0)
-    assert p.time_start.values[2] == pytest.approx(t0 + 3600)
-    assert p.attrs["n_cycles"] == 3 and p.attrs["n_cycles_on_a_flight"] == 2
+    # each record is repeated over the seconds it covers: start inclusive, end exclusive
+    sec = np.broadcast_to(dt["time"].values, p.record_index.shape)
+    for c, start in ((0, t0 + 5), (1, t0 + 100)):
+        m = p.record_index.values == c
+        assert m.sum() == 45 and sec[m].min() == start and sec[m].max() == start + 44
+        assert R(p, "time_start", c) == pytest.approx(start)
+        assert R(p, "time_mid", c) == pytest.approx(start + 22.5)
+        assert (u.record_index.values == c).sum() == 45
+    # nothing outside the records
+    none = ~(p.record_index.values >= 0)
+    assert np.isnan(p.refractive_index_real.values[none]).all() and np.isnan(p.chi2_per_observation.values[none]).all()
+    # a record outside the flights is not on the grid, and is counted
+    assert not (p.record_index.values == 2).any()
+    assert (p.attrs["n_records"], p.attrs["n_records_on_a_flight"], p.attrs["n_records_on_the_grid"]) == (3, 2, 2)
+    # the grid already says which flight and window a second belongs to
+    assert "flight_number" not in p and "window_index" not in p and "latitude" not in p
 
     # names, groups and pass-through
-    assert float(p.refractive_index_real[0, 1]) == pytest.approx(1.53)
-    assert float(u.refractive_index_real[0, 1]) == pytest.approx(0.02)
-    assert float(u.refractive_index_real_random[0, 1]) == pytest.approx(0.01)
+    assert float(R(p, "refractive_index_real", 0)[1]) == pytest.approx(1.53)
+    assert float(R(u, "refractive_index_real", 0)[1]) == pytest.approx(0.02)
+    assert float(R(u, "refractive_index_real_random", 0)[1]) == pytest.approx(0.01)
     assert "refractive_index_real_info" in p and "refractive_index_real_prior_dominated" in p
     assert "chi2_per_observation" in p and "level_source" in p
     # the source times are replaced by time_start/time_end on the file's convention
@@ -176,9 +189,11 @@ def test_cycles_are_placed_on_flights_and_windows(tmp_path):
     assert u.refractive_index_imag.attrs["sigma_scale"].startswith("logarithmic")
     assert u.refractive_index_imag.attrs["units"] == "1"
     assert "logarithm" in u.refractive_index_imag.attrs["long_name"]
-    assert str(p.level_source.values[0]) == "crd"
+    # text of the source: a numbered category, and the date as an integer
+    assert p.level_source.attrs["flag_meanings"].split()[int(R(p, "level_source", 0))] == "crd"
+    assert int(R(p, "pineph_file_date", 0)) == 20210513
     # native target: nothing converted, labelled STP
-    assert float(p.scattering[0, 0]) == pytest.approx(50.0)
+    assert float(R(p, "scattering", 0)[0]) == pytest.approx(50.0)
     assert p.scattering.attrs["measurement_conditions"] == "STP"
     assert "ambient_to_stp_factor" not in p
 
@@ -202,36 +217,35 @@ def test_extensive_values_go_to_the_ambient_basis(tmp_path):
     assert p.attrs["measurement_basis"] == "ambient temperature and pressure"
     for name, src in (("scattering", 50.0), ("scattering_dry", 45.0), ("scattering_ambient", 70.0),
                       ("absorption", 2.0)):
-        assert float(p[name][0, 0]) == pytest.approx(src * F, rel=1e-5)
+        assert float(R(p, name, 0)[0]) == pytest.approx(src * F, rel=1e-5)
         assert p[name].attrs["measurement_conditions"] == "ambient"
         assert p[name].attrs["source_measurement_conditions"] == "STP"
         assert "1000 hPa" in p[name].attrs["stp_reference"]
-    assert float(p.volume_fine[0]) == pytest.approx(10.0 * F, rel=1e-5)
-    assert float(p.dvdlnr[0, 2]) == pytest.approx(3.0 * F, rel=1e-5)
+    assert float(R(p, "volume_fine", 0)) == pytest.approx(10.0 * F, rel=1e-5)
+    assert float(R(p, "dvdlnr", 0)[2]) == pytest.approx(3.0 * F, rel=1e-5)
     # absolute sigmas scale with the values, logarithmic ones do not
-    assert float(u.scattering[0, 0]) == pytest.approx(4.0 * F, rel=1e-5)
-    assert float(u.scattering_ambient[0, 0]) == pytest.approx(7.0 * F, rel=1e-5)
-    assert float(u.volume_fine[0]) == pytest.approx(1.0 * F, rel=1e-5)
-    assert float(u.dvdlnr[0, 2]) == pytest.approx(0.6)
+    assert float(R(u, "scattering", 0)[0]) == pytest.approx(4.0 * F, rel=1e-5)
+    assert float(R(u, "scattering_ambient", 0)[0]) == pytest.approx(7.0 * F, rel=1e-5)
+    assert float(R(u, "volume_fine", 0)) == pytest.approx(1.0 * F, rel=1e-5)
+    assert float(R(u, "dvdlnr", 0)[2]) == pytest.approx(0.6)
     # intensive: untouched
-    assert float(p.refractive_index_real[0, 0]) == pytest.approx(1.53)
-    assert float(p.refractive_index_real_dry[0, 0]) == pytest.approx(1.54)
+    assert float(R(p, "refractive_index_real", 0)[0]) == pytest.approx(1.53)
+    assert float(R(p, "refractive_index_real_dry", 0)[0]) == pytest.approx(1.54)
     # dry imaginary index (polara-0.3.1): a state product whose sigma is of ln mi
-    assert float(p.refractive_index_imag_dry[0, 0]) == pytest.approx(0.0065)
+    assert float(R(p, "refractive_index_imag_dry", 0)[0]) == pytest.approx(0.0065)
     assert "20" in p.refractive_index_imag_dry.attrs["state"]
-    assert float(u.refractive_index_imag_dry[0, 0]) == pytest.approx(0.55)
+    assert float(R(u, "refractive_index_imag_dry", 0)[0]) == pytest.approx(0.55)
     assert u.refractive_index_imag_dry.attrs["sigma_scale"].startswith("logarithmic")
     assert u.refractive_index_imag_dry.attrs["units"] == "1"
-    assert float(p.ssa[0, 0]) == pytest.approx(0.96)
-    assert float(p.kappa[0]) == pytest.approx(0.2) and float(u.kappa[0]) == pytest.approx(0.05)
+    assert float(R(p, "ssa", 0)[0]) == pytest.approx(0.96)
+    assert float(R(p, "kappa", 0)) == pytest.approx(0.2) and float(R(u, "kappa", 0)) == pytest.approx(0.05)
     assert "measurement_conditions" not in p.kappa.attrs
-    assert int(p.rh_water_flag[0]) == 1
+    assert int(R(p, "rh_water_flag", 0)) == 1
     # the file-wide factor convention (1013.25 hPa)
-    assert float(p.ambient_to_stp_factor[0]) == pytest.approx(
+    assert float(R(p, "ambient_to_stp_factor", 0)) == pytest.approx(
         (1013.25 / P_HPA) * ((T_C + 273.15) / 273.15), rel=1e-5)
-    # a cycle with no static state: extensive values are fill, intensive stay
-    assert np.isnan(float(p.scattering[1, 0])) and np.isnan(float(u.scattering[1, 0]))
-    assert float(p.refractive_index_real[1, 0]) == pytest.approx(1.53)
+    # the record an hour after the last row is on no flight, so not on the grid
+    assert not (p.record_index.values == 1).any()
     assert "20%" in p.scattering_dry.attrs["state"]
 
 
@@ -264,14 +278,27 @@ def test_lineph_file_with_structural_uncertainties(tmp_path):
     p = dt[polara.G_VAL].to_dataset()
     u = dt[polara.G_UNC].to_dataset()
     F = (P_HPA / 1013.25) * (273.15 / (T_C + 273.15))
-    assert float(u.volume_fine_structural[0]) == pytest.approx(0.8 * F, rel=1e-5)
-    assert float(u.refractive_index_imag_structural[0, 0]) == pytest.approx(0.1)
+    assert float(R(u, "volume_fine_structural", 0)) == pytest.approx(0.8 * F, rel=1e-5)
+    assert float(R(u, "refractive_index_imag_structural", 0)[0]) == pytest.approx(0.1)
     assert u.refractive_index_imag_structural.attrs["sigma_scale"].startswith("logarithmic")
     assert not [k for k in p if "structural" in k or "_unc" in k]
     assert "lineph_file_date" in p and "pineph_file_date" not in p
     text = _all_text(dt)
     assert "PI-Neph" not in text and "LiNeph" in text
     assert "_structural" in u.attrs["comment"] and "AOP" in p.attrs["comment"]
+
+
+def test_records_that_meet_share_no_second(tmp_path):
+    df, masks, res, grid, cfg = build_results(n=180)
+    t0 = 12 * 3600.0
+    # the second record starts at the instant the first ends (45 s later)
+    cfg.polara.cycles_nc = str(_cycles(tmp_path / "cyc.nc", [t0 + 5, t0 + 50]))
+    cfg.basis.target = "native"
+    dt = xr.open_datatree(netcdf_export.export(df, masks, res, grid, cfg, path=tmp_path / "a.nc"))
+    ri = dt["/windowed/retrievals/polara"]["record_index"].values
+    sec = np.broadcast_to(dt["time"].values, ri.shape)
+    assert (ri == 0).sum() == 45 and (ri == 1).sum() == 45
+    assert sec[ri == 0].max() == t0 + 49 and sec[ri == 1].min() == t0 + 50
 
 
 def test_unknown_instrument_stops_the_export(tmp_path):

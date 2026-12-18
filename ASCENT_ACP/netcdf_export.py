@@ -770,14 +770,17 @@ class _Writer:
                   dtype=np.float32):
         """3-D (flight, time, extra) written one extra-dim slice at a time."""
         g = self.group(gpath)
-        fill = np.dtype(dtype).type(np.nan)
+        integer = not np.issubdtype(np.dtype(dtype), np.floating)
+        fill = np.dtype(dtype).type(-1 if integer else np.nan)
         v = g.createVariable(name, dtype, ("flight", "time", extra_dim),
                              fill_value=fill,
                              chunksizes=self._chunk2d + (1,), **self.comp)
         for k, per_row in enumerate(per_row_slices):
             if per_row is None:  # wavelength not covered -> leave as fill
                 continue
-            v[:, :, k] = flights.scatter(self.fg, per_row, dtype=dtype)
+            if integer:
+                per_row = np.where(np.isnan(per_row), fill, per_row)
+            v[:, :, k] = flights.scatter(self.fg, per_row, fill=fill, dtype=dtype)
         attrs = dict(attrs or {})
         attrs.setdefault("coordinates", "latitude longitude")
         for kk, val in attrs.items():
@@ -2117,9 +2120,59 @@ def _clock_alignment_ds(cfg):
 # --------------------------------------------------------------------------- #
 # assembly
 # --------------------------------------------------------------------------- #
+def _write_modeled_psd(w, modeled_psd, grid, cfg, win_idx, basis):
+    """dndlogdp_modeled and dp_modeled: the size distribution of the fit state."""
+    dp, dnd = modeled_psd
+    cm = _WINDOW_CM.format(w=cfg.window.window_s)
+    cut = cfg.psd.impactor_d50_aero_um > 0
+    anchored = cfg.isara.psd_correction_form == "anchored"
+    how = ("all bins x C (psd_common_factor); optical-sizer bins x R (psd_overlap_ratio) "
+           "and, above 0.2 um, x exp(s x + c x^2) with x = ln(D/0.2 um) at the nominal "
+           "diameter, s = psd_correction_slope, c = psd_correction_curvature"
+           if anchored else
+           "all bins x psd_correction_scale; optical-sizer bins above 0.2 um x "
+           "(D/0.2 um)^psd_correction_slope at the nominal diameter")
+    w.scatter3d(G_ISARA, "dndlogdp_modeled",
+                (_broadcast(dnd[:, k], win_idx) for k in range(len(grid))), "dp_mid", attrs={
+        "units": "cm-3", "cell_methods": cm,
+        "measurement_conditions": basis.get("psd", "unspecified"),
+        "long_name": "number size distribution dN/dlogDp of the window's optical fit state",
+        "comment": (
+            "The archived window-mean size distribution (/windowed/observations/dndlogdp) "
+            "after the adjustment that makes Mie on it reproduce the measured dry "
+            "scattering: " + how + ". Before that the optical-sizer bins are remapped "
+            "to the retrieved refractive index, which moves their diameters, so each "
+            "value belongs to the diameter in dp_modeled of the same window and bin, "
+            "not to dp_mid. "
+            + ("The nephelometer cut is not applied here: the *_modeled optics are Mie "
+               "on dndlogdp_modeled x /windowed/observations/impactor_penetration at "
+               "dp_modeled. " if cut else
+               "The *_modeled optics are Mie on dndlogdp_modeled at dp_modeled. ")
+            + "Best constrained at about 0.2 to 0.6 um, where the scattering responds; "
+            "above about 1 um it is a smooth extrapolation of the fitted curve, and "
+            "below 0.2 um the archived values times C. The fit can take up errors that "
+            "are not sizing errors (nephelometer truncation and cut, particle shape, "
+            "refractive index), so this is the distribution consistent with the optics, "
+            "not an independent measurement. Fill: no retrieval in the window, or no "
+            "data in the bin.")})
+    w.scatter3d(G_ISARA, "dp_modeled",
+                (_broadcast(dp[:, k], win_idx) for k in range(len(grid))), "dp_mid", attrs={
+        "units": "um", "cell_methods": cm,
+        "long_name": "geometric mean diameter of each bin of dndlogdp_modeled",
+        "comment": (
+            "Equal to dp_mid for the bins of the mobility and aerodynamic sizers. For "
+            "the optical sizer: dp_mid remapped from the calibration refractive index "
+            "to the window's retrieved one, so it differs from window to window. Bin "
+            "widths in log D follow from the spacing of dp_modeled, as in the Mie "
+            "calculation of the retrieval.")})
+
+
 def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=None,
-           basis_state=None):
+           basis_state=None, modeled_psd=None):
     """Write the full grouped v3 netCDF; returns the output Path.
+
+    ``modeled_psd`` = (dp, dnd) from fit_state.modeled_psd, rows as in
+    ``results_df``: written as dp_modeled and dndlogdp_modeled.
 
     ``basis_state`` (basis.BasisState) says that ``df`` and the results were
     converted to the ambient basis (V9); without it the variables keep the
@@ -2154,14 +2207,16 @@ def export(df, masks, results_df, grid, cfg, meta=None, path=None, uncertainty=N
             _write_observations(w, df, masks, cfg, meta, colmeta, fammap, bin_tables,
                                 basis_state)
         _write_windowed_parent(w, results_df, grid, cfg, win_idx)
-        _write_retrievals(w, results_df, grid, cfg, win_idx,
-                          basis=_retrieval_input_basis(df, grid, cfg, colmeta))
+        rbasis = _retrieval_input_basis(df, grid, cfg, colmeta)
+        _write_retrievals(w, results_df, grid, cfg, win_idx, basis=rbasis)
+        if modeled_psd is not None:
+            _write_modeled_psd(w, modeled_psd, grid, cfg, win_idx, rbasis or {})
         if uncertainty is not None and len(uncertainty):
             _write_uncertainty(w, uncertainty, grid, cfg, win_idx)
         pol = polara.export_groups(w, df, fgrid, win_idx, cfg, basis_state)
         if pol is not None:
-            print(f"  POLARA: {pol['n_cycles']} cycles, {pol['n_on_flight']} on a flight, "
-                  f"{pol['n_in_window']} in a window, {pol['n_no_factor']} without a "
+            print(f"  POLARA: {pol['n_cycles']} records, {pol['n_on_flight']} on a flight, "
+                  f"{pol['n_on_grid']} on the grid, {pol['n_no_factor']} without a "
                   "basis factor", flush=True)
     finally:
         w.close()

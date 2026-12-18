@@ -345,7 +345,8 @@ def stage_export(cfg, state=None):
     unc = fit_state.fill_measurement_sigmas(res, unc, grid, cfg)
     out = netcdf_export.export(df, masks, res, grid, cfg, meta=meta,
                                path=_paths(cfg)["netcdf"], uncertainty=unc,
-                               basis_state=bstate)
+                               basis_state=bstate,
+                               modeled_psd=fit_state.modeled_psd(res, grid, cfg))
     print(f"  wrote {out}", flush=True)
     return out
 

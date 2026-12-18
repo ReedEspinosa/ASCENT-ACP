@@ -26,10 +26,15 @@ PACE-PAX v10 2026-12-18.**
 | ACTIVATE 2020, 2022 | V10.1 | 2026-12-17 | re-merged: no interpolated windows, 79 flights in 2022 (below) |
 | FIREX-AQ 2019 | V10.1 | 2026-12-17 | POLARA group added, from the NOAA LiNeph (below) |
 | ASIA-AQ 2024 | V10 | 2026-12-17 | new campaign, without kappa (below) |
+| all twelve files | V10.2 | 2026-12-17 | `dndlogdp_modeled`; POLARA on the time grid (below) |
 
-A two-page note per campaign (limitations, known issues, departures from the
-normal procedure) goes with the files:
-`release_notes/ISARA_V10p1_campaign_notes.pdf`.
+V10.2 is the set that is distributed. It was given to all twelve files at once,
+whatever their number before, so that the set carries one version; no V10 file
+that has a V10.1 was distributed. The earlier files are kept on disk.
+
+A note per campaign (how a retrieval is made, limitations, known issues,
+departures from the normal procedure) goes with the files:
+`release_notes/ISARA_V10p2_campaign_notes.pdf`.
 
 Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
 
@@ -48,6 +53,55 @@ Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
    those seconds except next to take-off and landing. It now fills at most 10 s,
    or one missed sample of a slow instrument. No other V10 file has such
    windows.
+
+### v10.2: modeled size distribution; POLARA on the time grid (2026-12-17)
+
+Export only: every file is made again from the bundle of its V10 or V10.1
+retrieval. No variable that existed outside the POLARA groups changes
+(`processing_logs/v10p2_20261217/`, local).
+
+**`dndlogdp_modeled` and `dp_modeled`** in `/windowed/retrievals/isara`, on
+`(flight, time, dp_mid)`: the size distribution of the window's fit state,
+until now called a fitting device and not written.
+
+- It is the archived `dndlogdp` with the optical-sizer bins remapped to the
+  retrieved refractive index, times C, times R on optical bins and
+  exp(s x + c x^2) on those above 0.2 um. The remap moves the diameters, so the
+  values belong to `dp_modeled` (per window), not to `dp_mid`.
+- The nephelometer cut is not applied: the `_modeled` optics are Mie on
+  `dndlogdp_modeled` x `impactor_penetration` at `dp_modeled`. Recomputed that
+  way from the files, scattering and absorption equal the stored values to
+  5e-6 or better (60 windows in each of the twelve files).
+- Built at export by `fit_state.modeled_psd` with the functions of the fit
+  (`_base`, `psd_state`) from the stored parameters; no refit.
+- Why now: users are told to rely on the fit state, and could not rebuild it
+  (the remap is not in the file). Best constrained at 0.2-0.6 um; an
+  extrapolation above about 1 um; archived x C below 0.2 um. The comment of the
+  variable says so.
+
+**POLARA on `(flight, time)`** (SEAC4RS, FIREX-AQ). The groups
+`/windowed/retrievals/polara` and `/windowed_uncertainty/retrievals/polara`
+lose their `cycle` axis.
+
+- A record's values are repeated over the seconds it covers, start inclusive
+  and end exclusive, and are fill elsewhere, as ISARA's window values are.
+  Records never overlap in either campaign; 2186 (SEAC4RS) and 290 (FIREX-AQ)
+  start at the instant the one before ends.
+- `record_index` (in both groups) numbers the records; `time_start`,
+  `time_end`, `time_mid` stay. `n_records`, `n_records_on_a_flight`,
+  `n_records_on_the_grid` replace the `n_cycles*` attributes. A record outside
+  every flight is not in the file (none in either campaign).
+- Gone, because the grid gives them: `cycle`, `flight_number`, `window_index`,
+  `latitude`, `longitude`, `altitude`.
+- Text variables become numbers: the file date an integer (YYYYMMDD), the
+  others (`level_source`, `kappa_source`, `bc_source`, `calibration_group`)
+  categories with `flag_values` and `flag_meanings`.
+- Every other record variable is on the grid with the value it had (147
+  variables in FIREX-AQ, 119 in SEAC4RS, checked second by second).
+- Size with both changes: +10 MB (SEAC4RS), +14 MB (FIREX-AQ); the ten files
+  without POLARA change by -6 to +9 MB.
+- `scripts/nc_windows.py` (`load_polara`) reads both layouts and returns one
+  row per record as before.
 
 ### v10: ASIA-AQ, files without kappa (2026-12-17)
 
