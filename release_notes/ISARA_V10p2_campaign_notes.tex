@@ -21,14 +21,14 @@
 \begin{document}
 \small
 
-{\Large\textbf{ASCENT-ACP ISARA products, V10 and V10.1}}\hfill 17 December 2026\par
+{\Large\textbf{ASCENT-ACP ISARA products, V10.2}}\hfill 17 December 2026\par
 {\normalsize What to know before using each file}
 
 \vspace{2pt}
-This note goes with the twelve files \texttt{ISARA\_<campaign>\_<year>\_<variant>\_60s\_V10[.1].nc}.
+This note goes with the twelve V10.2 files, \texttt{ISARA\_<campaign>\_<year>\_\allowbreak<variant>\_60s\_V10.2.nc}.
 It explains in brief how a retrieval is made, then lists for every campaign what was done differently and
 what to be careful with. Code and full notes: github.com/ReedEspinosa/ASCENT-ACP
-(commit df08560; \texttt{NETCDF\_OUTPUT\_SPEC.md} describes the file layout and every version).
+(commit 34c8b3f; \texttt{NETCDF\_OUTPUT\_SPEC.md} describes the file layout).
 
 \head{1. How a retrieval is made}
 \begin{enumerate}
@@ -56,25 +56,25 @@ what to be careful with. Code and full notes: github.com/ReedEspinosa/ASCENT-ACP
 \end{enumerate}
 
 \head{2. The files at a glance}
-{\footnotesize\setlength{\tabcolsep}{4.2pt}
-\begin{tabular}{@{}llrr rrr rr rr@{}}
+{\footnotesize\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}lrr rrr rr rr@{}}
 \toprule
- & & & & \multicolumn{3}{c}{Kappa} & \multicolumn{2}{c}{Size factors} & \multicolumn{2}{c}{Scattering ratio} \\
-\cmidrule(lr){5-7}\cmidrule(lr){8-9}\cmidrule(l){10-11}
-File (variant) & Version & Flights & Windows & windows & median & below 0 & $C$ & $R$ & archived & fitted \\
+ & & & \multicolumn{3}{c}{Kappa} & \multicolumn{2}{c}{Size factors} & \multicolumn{2}{c}{Scattering ratio} \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-8}\cmidrule(l){9-10}
+File (variant) & Flights & Windows & windows & median & below 0 & $C$ & $R$ & archived & fitted \\
 \midrule
-SEAC4RS 2013 (submicron), LAS & V10 & 21 & 3398 & 3238 & 0.11 & 14\% & 1 & 0.95 & 1.63 & 1.00 \\
-SEAC4RS 2013 (submicronUHSAS) & V10 & 21 & 3397 & 3237 & 0.11 & 14\% & 1 & 0.97 & 1.20 & 1.00 \\
-KORUS-AQ 2016 (PM2p5) & V10.1 & 28 & 5573 & 5397 & 0.33 & 0\% & 1 & 1.25 & 1.31 & 1.01 \\
-DISCOVER-AQ California 2013 (submicron) & V10 & 11 & 2292 & 2275 & 0.30 & 0\% & 1.55 & 0.86 & 1.73 & 1.00 \\
-DISCOVER-AQ Texas 2013 (total) & V10 & 10 & 2786 & 2743 & 0.22 & 0\% & 1 & 1.53 & 1.52 & 0.97 \\
-DISCOVER-AQ Colorado 2014 (submicron) & V10 & 23 & 3634 & 2981 & 0.04 & 7\% & 1.25 & 0.79 & 1.68 & 0.99 \\
-ACTIVATE 2020 (total) & V10.1 & 34 & 1956 & 1379 & 0.05 & 15\% & 1 & none & 0.92 & 0.99 \\
-ACTIVATE 2021 (PM3) & V10 & 53 & 4393 & 4311 & 0.07 & 4\% & 1 & none & 0.89 & 0.98 \\
-ACTIVATE 2022 (PM3) & V10.1 & 77 & 6234 & 6011 & 0.11 & 3\% & 1 & none & 0.94 & 0.98 \\
-FIREX-AQ 2019 (PM2) & V10.1 & 19 & 2337 & 1289 & $-0.02$ & 64\% & 1 & 0.99 & 1.22 & 1.01 \\
-PACE-PAX 2024 (total) & V10 & 17 & 2123 & 1560 & 0.07 & 3\% & 1 & none & 1.45 & 0.99 \\
-ASIA-AQ 2024 (submicron) & V10 & 16 & 5042 & \multicolumn{3}{c}{not retrieved} & 1 & none & 1.56 & 0.98 \\
+SEAC4RS 2013 (submicron), LAS & 21 & 3398 & 3238 & 0.11 & 14\% & 1 & 0.95 & 1.63 & 1.00 \\
+SEAC4RS 2013 (submicronUHSAS) & 21 & 3397 & 3237 & 0.11 & 14\% & 1 & 0.97 & 1.20 & 1.00 \\
+KORUS-AQ 2016 (PM2p5) & 28 & 5573 & 5397 & 0.33 & 0\% & 1 & 1.25 & 1.31 & 1.01 \\
+DISCOVER-AQ California 2013 (submicron) & 11 & 2292 & 2275 & 0.30 & 0\% & 1.55 & 0.86 & 1.73 & 1.00 \\
+DISCOVER-AQ Texas 2013 (total) & 10 & 2786 & 2743 & 0.22 & 0\% & 1 & 1.53 & 1.52 & 0.97 \\
+DISCOVER-AQ Colorado 2014 (submicron) & 23 & 3634 & 2981 & 0.04 & 7\% & 1.25 & 0.79 & 1.68 & 0.99 \\
+ACTIVATE 2020 (total) & 34 & 1956 & 1379 & 0.05 & 15\% & 1 & none & 0.92 & 0.99 \\
+ACTIVATE 2021 (PM3) & 53 & 4393 & 4311 & 0.07 & 4\% & 1 & none & 0.89 & 0.98 \\
+ACTIVATE 2022 (PM3) & 77 & 6234 & 6011 & 0.11 & 3\% & 1 & none & 0.94 & 0.98 \\
+FIREX-AQ 2019 (PM2) & 19 & 2337 & 1289 & $-0.02$ & 64\% & 1 & 0.99 & 1.22 & 1.01 \\
+PACE-PAX 2024 (total) & 17 & 2123 & 1560 & 0.07 & 3\% & 1 & none & 1.45 & 0.99 \\
+ASIA-AQ 2024 (submicron) & 16 & 5042 & \multicolumn{3}{c}{not retrieved} & 1 & none & 1.56 & 0.98 \\
 \bottomrule
 \end{tabular}}
 
@@ -99,11 +99,22 @@ ASIA-AQ 2024 (submicron) & V10 & 16 & 5042 & \multicolumn{3}{c}{not retrieved} &
 
 \head{3. True of every file}
 \begin{itemize}
-\item \textbf{The archived sizes are not changed.} \texttt{dndlogdp} is the size distribution as archived.
-  The adjusted one is not stored; $C$, $R$, slope and curvature are (\texttt{psd\_common\_factor},
-  \texttt{psd\_overlap\_ratio}, \texttt{psd\_correction\_slope}, \texttt{psd\_correction\_curvature}), so it
-  can be rebuilt. Use the \texttt{\_modeled} variables, not your own calculation on \texttt{dndlogdp}, if
-  you want optics consistent with the nephelometer.
+\item \textbf{One time grid.} Every variable is on (flight, time) at 1\,s. A retrieved value is repeated
+  over the seconds of its 60\,s window; \texttt{window\_index} numbers the windows, so each can be taken
+  once. Averaging over time does not reduce an uncertainty.
+\item \textbf{Two size distributions.} \texttt{dndlogdp} is the one archived, unchanged.
+  \texttt{dndlogdp\_modeled} is the adjusted one of step 2: \texttt{dndlogdp} times $C$
+  (\texttt{psd\_common\_factor}), times $R$ on optical-sizer bins (\texttt{psd\_overlap\_ratio}) and, on
+  those bins above $D_0 = 0.2$\um, times $\exp(s\,x + c\,x^2)$ with $x = \ln(D/D_0)$,
+  $s$ = \texttt{psd\_correction\_slope}, $c$ = \texttt{psd\_correction\_curvature}. The optical-sizer
+  diameters are also moved to the retrieved refractive index, so its values belong to the diameters in
+  \texttt{dp\_modeled}, which differ a little from window to window. The \texttt{\_modeled} optics are a
+  Mie calculation on \texttt{dndlogdp\_modeled} times \texttt{impactor\_penetration}.
+\item \textbf{How far to trust \texttt{dndlogdp\_modeled}.} It is our best estimate of the sizes between
+  about 0.2 and 0.6\um, where scattering responds. Above about 1\um{} it is a smooth extrapolation, and
+  below 0.2\um{} it is the archived value times $C$. The fit can also take up errors that are not sizing
+  errors (the nephelometer's cut and truncation, particle shape), so it is the distribution consistent
+  with the optics, not a second measurement.
 \item \textbf{Real refractive index.} It stays near the middle of its allowed range (1.47 to 1.56) and
   carries little information. The imaginary part and kappa are effective values that depend on it and on
   the adjusted sizes.
@@ -130,7 +141,7 @@ ASIA-AQ 2024 (submicron) & V10 & 16 & 5042 & \multicolumn{3}{c}{not retrieved} &
 \vspace{-4pt}
 \begin{multicols}{2}
 
-\begin{campaign}{SEAC4RS 2013}{DC-8 \textbullet{} V10 \textbullet{} two files}
+\begin{campaign}{SEAC4RS 2013}{DC-8 \textbullet{} two files}
 \diff one file per optical sizer (LAS, UHSAS). Absorption at 470 and 532\,nm only.
 
 \aware
@@ -140,12 +151,14 @@ ASIA-AQ 2024 (submicron) & V10 & 16 & 5042 & \multicolumn{3}{c}{not retrieved} &
   curve about doubles its counts at 0.3 to 0.5\um) and the UHSAS oversizes above 0.25\um, more so later
   in the campaign.
 \item The two files agree to about 5\% in the imaginary index and 1\% in kappa (medians).
-\item The file also holds a second, independent retrieval from the PI-Neph (group \texttt{polara}). Its
-  kappa is about 1.6 times ISARA's: its water comes from DASH-SP, ISARA's from gamma.
+\item The file also holds a second, independent retrieval from the PI-Neph (group \texttt{polara}), on
+  the same time grid: a record of about 45\,s is repeated over its seconds and
+  \texttt{record\_index} numbers the records. They do not line up with the 60\,s windows. Its kappa is
+  about 1.6 times ISARA's: its water comes from DASH-SP, ISARA's from gamma.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{KORUS-AQ 2016}{DC-8 \textbullet{} V10.1}
+\begin{campaign}{KORUS-AQ 2016}{DC-8}
 \diff scattering at 550 and 700\,nm and absorption at 532 and 660\,nm only. Nephelometer cut of
 2.5\um{} set by us: the archive says total, but the nephelometer sees a third to a half of the coarse
 scattering the LAS reports.
@@ -154,19 +167,20 @@ scattering the LAS reports.
 \begin{itemize}
 \item The cut is known only to within 1.9 to 3.1\um. The imaginary index changes by under 0.35 of its
   uncertainty across that range; kappa does not change.
-\item The LAS counts low on haze flights, by 1.2 to 1.5.
-\item V10 (no cut, file name \emph{total}) is kept. V10.1 has 5573 windows against 5365.
+\item The LAS counts low, by 1.2 to 1.5, on all flights of the haze period (19 to 30 May, 8 and 9
+  June); the SMPS confirms it and $R$ corrects it. Within a flight the deficit does not depend on
+  loading.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{DISCOVER-AQ 2013 California}{P-3B \textbullet{} V10}
+\begin{campaign}{DISCOVER-AQ 2013 California}{P-3B}
 \diff $C = 1.55$. CCN and composition mass show that SMPS, UHSAS and LAS count only 0.6 to 0.7 of
 the particles; two nephelometers agree.
 
 \aware the archived size distributions are low by that factor at all sizes.
 \end{campaign}
 
-\begin{campaign}{DISCOVER-AQ 2013 Texas}{P-3B \textbullet{} V10}
+\begin{campaign}{DISCOVER-AQ 2013 Texas}{P-3B}
 \diff the archive labels LARGE's optics as standard conditions; the data are ambient and are treated so.
 Total nephelometer, with the APS for coarse sizes.
 
@@ -178,14 +192,14 @@ Total nephelometer, with the APS for coarse sizes.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{DISCOVER-AQ 2014 Colorado}{P-3B \textbullet{} V10}
+\begin{campaign}{DISCOVER-AQ 2014 Colorado}{P-3B}
 \diff $C = 1.25$ (all sizers lose particles, less than in California). The 700\,nm scattering is not used:
 it is erratic on 8 of 16 flights. Optics treated as ambient, as in Texas.
 
 \aware median kappa is 0.04, far below the other DISCOVER-AQ files. We have not explained this.
 \end{campaign}
 
-\begin{campaign}{ACTIVATE 2020}{HU-25 Falcon \textbullet{} V10.1}
+\begin{campaign}{ACTIVATE 2020}{HU-25 Falcon}
 \diff (all ACTIVATE years) instrument clocks are aligned for each flight day before the windows are cut,
 and LARGE's inlet flag must be clear.
 
@@ -193,24 +207,18 @@ and LARGE's inlet flag must be clear.
 \begin{itemize}
 \item Sizers and nephelometer agree without adjustment (0.92).
 \item No windows on the leak flights of 25, 26 and 28 August.
-\item V10.1 replaces V10, which held two windows with interpolated data.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{ACTIVATE 2021 and 2022}{HU-25 Falcon \textbullet{} V10, V10.1}
+\begin{campaign}{ACTIVATE 2021 and 2022}{HU-25 Falcon}
 \diff nephelometer cut of 3.25\um{} set by us. The archive gives a 1\um{} cyclone, but sea salt well above
 1\um{} reaches the ``submicron'' nephelometers. Why is not known.
 
-\aware
-\begin{itemize}
-\item 2022 V10.1 replaces V10, which held ten windows with interpolated data and four flights stored as
-  two halves.
-\item On 5 February 2022 the clock offset of the optical data is poorly known; 107 windows move by 1 to
-  5\% between V10 and V10.1.
-\end{itemize}
+\aware on 5 February 2022 the clock offset of the optical data is poorly known: a shift of $-5$\,s
+is applied, and no shift fits equally well. The choice moves 107 windows by 1 to 5\%.
 \end{campaign}
 
-\begin{campaign}{FIREX-AQ 2019}{DC-8 \textbullet{} V10.1}
+\begin{campaign}{FIREX-AQ 2019}{DC-8}
 \diff nephelometer cut of 2.25\um{} set by us (the archive names a 1\um{} cyclone and calls the variables
 total). Unheated LAS. Dry RH assumed 20\%.
 
@@ -224,14 +232,15 @@ total). Unheated LAS. Dry RH assumed 20\%.
 \item Absorption is the PSAP's. It reads 0.80 of NOAA's photoacoustic value at 532\,nm. We note the
   difference and do not treat it as a PSAP bias.
 \item Smoke plumes are often shorter than a 60\,s window.
-\item New in V10.1: a second retrieval from the NOAA LiNeph (group \texttt{polara}). It shares its
+\item The file also holds a second retrieval, from the NOAA LiNeph (group \texttt{polara}; records of
+  about 7\,s on the same time grid, numbered by \texttt{record\_index}). It shares its
   scattering level and absorption with ISARA; its kappa comes from NOAA's extinction and disagrees with
   ISARA's; its fine-mode radius is 15\% below the sizers; 478 of 1302 records are flagged for uncertain
   timing.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{PACE-PAX 2024}{CIRPAS Twin Otter \textbullet{} V10}
+\begin{campaign}{PACE-PAX 2024}{CIRPAS Twin Otter}
 \diff no SMPS. Sizes come from the UHSAS and, above 0.95\um, the APS (density 1.8 assumed). Absorption
 from a TAP at 465, 520 and 640\,nm. Total nephelometer only.
 
@@ -246,7 +255,7 @@ from a TAP at 465, 520 and 640\,nm. Total nephelometer only.
 \end{itemize}
 \end{campaign}
 
-\begin{campaign}{ASIA-AQ 2024}{DC-8 \textbullet{} V10}
+\begin{campaign}{ASIA-AQ 2024}{DC-8}
 \diff \textbf{no kappa and no humidified or ambient products.} Gamma is not used at all.
 
 \aware
@@ -264,7 +273,8 @@ from a TAP at 465, 520 and 640\,nm. Total nephelometer only.
 \end{campaign}
 
 \begin{campaign}{Not produced}{}
-DISCOVER-AQ 2011 has no file in this version. AEROMMA 2023 carried no nephelometer or PSAP.
+DISCOVER-AQ 2011 has no file in this version. The AEROMMA 2023 data are held in NOAA's archive and have
+not been processed yet.
 \end{campaign}
 
 \end{multicols}
