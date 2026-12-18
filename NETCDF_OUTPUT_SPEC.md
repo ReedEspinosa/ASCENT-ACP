@@ -25,6 +25,11 @@ PACE-PAX v10 2026-12-18.**
 | KORUS-AQ 2016 | V10.1 | 2026-12-17 | effective nephelometer cut of 2.5 um; file name changes from `total` to `PM2p5` (below) |
 | ACTIVATE 2020, 2022 | V10.1 | 2026-12-17 | re-merged: no interpolated windows, 79 flights in 2022 (below) |
 | FIREX-AQ 2019 | V10.1 | 2026-12-17 | POLARA group added, from the NOAA LiNeph (below) |
+| ASIA-AQ 2024 | V10 | 2026-12-17 | new campaign, without kappa (below) |
+
+A two-page note per campaign (limitations, known issues, departures from the
+normal procedure) goes with the files:
+`release_notes/ISARA_V10p1_campaign_notes.pdf`.
 
 Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
 
@@ -43,6 +48,30 @@ Known faults of the V10 files made 2026-12-15, fixed in the code 2026-12-18:
    those seconds except next to take-off and landing. It now fills at most 10 s,
    or one missed sample of a slow instrument. No other V10 file has such
    windows.
+
+### v10: ASIA-AQ, files without kappa (2026-12-17)
+
+`ISARA_ASIAAQ_2024_submicron_60s_V10.nc` (DC-8; merged frame V3, made with the
+merge engine that no longer fills long gaps). 5042 of 5244 windows retrieved on
+16 flights; amplitude 1.56, imaginary index 0.021 (measured SSA 0.88 at 550 nm).
+
+- **No kappa and no humidified or ambient products** (decision of 2026-12-17).
+  LARGE's gamma is 5-8 times too low for the composition and the archive holds
+  no nephelometer RH (`CAMPAIGN_SCOUTING_2026-12.md`). A kappa from AMS
+  composition would be possible and is not used: composition stays an
+  independent check on the retrieval.
+- **New setting `isara.retrieve_kappa`** (default true) with `isara.kappa_note`.
+  When false, gamma is used nowhere: the wet and ambient scattering targets are
+  missing, so kappa is not attempted (`attempt_flag_kappa` = 0), and the dry
+  scattering is taken as sampled, not adjusted to `filters.dry_ref_rh`.
+- **In the file:** root attributes `kappa_retrieved` ("no") and `kappa_note`;
+  the root comment and the comment of `kappa` say so; `kappa` holds fill; the
+  `_wet` and `_ambient` variables are absent. `gamma550` stays under
+  `/observations` as archived. Files with kappa gain `kappa_retrieved` = "yes"
+  when next exported; nothing else changes for them.
+- A bundle is exported only under the `retrieve_kappa` it was retrieved with.
+- The dry products equal those of the test retrieval of 2026-12-16, which used
+  gamma and the frame V2, in 5031 of 5042 windows.
 
 ### v10.1: FIREX-AQ (2026-12-17)
 

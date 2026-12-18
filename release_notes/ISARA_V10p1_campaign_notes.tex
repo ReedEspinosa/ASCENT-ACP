@@ -1,0 +1,208 @@
+\documentclass[10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1.5cm,top=1.3cm,bottom=1.4cm]{geometry}
+\usepackage{multicol,enumitem,booktabs,microtype}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\setlength{\columnsep}{0.6cm}
+\setlist[itemize]{leftmargin=0.9em,itemsep=0pt,topsep=1pt,parsep=0pt,label=\textbullet}
+\newcommand{\camp}[2]{\vspace{4pt}\textbf{#1}\hfill{\footnotesize #2}\par\vspace{-1pt}}
+\newcommand{\um}{\,\textmu m}
+\usepackage{textcomp}
+\pagestyle{empty}
+\begin{document}
+\small
+
+{\large\textbf{ASCENT-ACP ISARA products, V10 and V10.1: notes by campaign}}\hfill 17 December 2026
+
+\vspace{2pt}
+Limitations, known issues and departures from the normal procedure for each
+released file. Code: ASCENT-ACP commit 3848dd9. Full record: \texttt{NETCDF\_OUTPUT\_SPEC.md}
+(file versions), \texttt{CAMPAIGN\_INTAKE.md}, \texttt{CAMPAIGN\_SCOUTING\_2026-12.md}.
+
+\textbf{Normal procedure.} One retrieval per 60\,s window outside cloud. Inputs
+are LARGE's dry scattering at 450, 550 and 700\,nm (TSI nephelometer),
+absorption at 470, 532 and 660\,nm (PSAP) and the humidity exponent gamma at
+550\,nm, with a size distribution from the SMPS below about 0.1\um{} and an
+optical sizer (LAS or UHSAS) above. The fit returns the dry complex refractive
+index and scales the size distribution to the measured scattering; kappa follows
+from gamma, with growth counted from the nephelometer RH. All values are
+converted from standard to ambient temperature and pressure. The whole version
+number is the method; the decimal is a revision of one file.
+
+\vspace{3pt}
+{\footnotesize
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+File (variant) & Version & Flights & Windows & With kappa & Median kappa & kappa $<0$ & Amplitude \\
+\midrule
+SEAC4RS 2013 (submicron, LAS) & V10 & 21 & 3398 & 3238 & 0.11 & 14\% & 1.63 \\
+SEAC4RS 2013 (submicronUHSAS) & V10 & 21 & 3397 & 3237 & 0.11 & 14\% & 1.20 \\
+KORUS-AQ 2016 (PM2p5) & V10.1 & 28 & 5573 & 5397 & 0.33 & 0\% & 1.31 \\
+DISCOVER-AQ 2013 California (submicron) & V10 & 11 & 2292 & 2275 & 0.30 & 0\% & 1.73 \\
+DISCOVER-AQ 2013 Texas (total) & V10 & 10 & 2786 & 2743 & 0.22 & 0\% & 1.52 \\
+DISCOVER-AQ 2014 Colorado (submicron) & V10 & 23 & 3634 & 2981 & 0.04 & 7\% & 1.68 \\
+ACTIVATE 2020 (total) & V10.1 & 34 & 1956 & 1379 & 0.05 & 15\% & 0.92 \\
+ACTIVATE 2021 (PM3) & V10 & 53 & 4393 & 4311 & 0.07 & 4\% & 0.89 \\
+ACTIVATE 2022 (PM3) & V10.1 & 77 & 6234 & 6011 & 0.11 & 3\% & 0.94 \\
+FIREX-AQ 2019 (PM2) & V10.1 & 19 & 2337 & 1289 & $-0.02$ & 64\% & 1.22 \\
+PACE-PAX 2024 (total) & V10 & 17 & 2123 & 1560 & 0.07 & 3\% & 1.45 \\
+ASIA-AQ 2024 (submicron) & V10 & 16 & 5042 & none & \multicolumn{2}{c}{not retrieved} & 1.56 \\
+\bottomrule
+\end{tabular}}
+
+{\footnotesize Flights: those with at least one retrieval. Amplitude: measured
+scattering over the scattering modeled from the archived size distribution
+(median); 1 means the sizers and the nephelometer agree.}
+
+\begin{multicols}{2}
+
+\camp{All files}{}
+\begin{itemize}
+\item \textbf{Size distributions.} Those under \texttt{/observations} are as
+  archived. The amplitude shows how far they are from the nephelometer; the
+  adjusted distribution is in the retrieval group.
+\item \textbf{Altitude.} Sizer-based scattering falls against the nephelometer
+  with altitude in every campaign. The fit takes it up window by window; the
+  archived distributions read low aloft.
+\item \textbf{LAS.} It undersizes between about 0.3 and 0.75\um{} in every file
+  that uses it.
+\item \textbf{Nephelometer cuts} set by us (KORUS-AQ, FIREX-AQ, ACTIVATE
+  2021 and 2022) are inferred from closure with the sizers and are not
+  documented by the data provider. Retrieved properties then describe the
+  aerosol behind the cut; the reported size distribution is not cut.
+\item \textbf{Nephelometer RH} is not archived for SEAC4RS, KORUS-AQ,
+  DISCOVER-AQ Texas and Colorado and ASIA-AQ (30\% assumed) and FIREX-AQ
+  (20\%). The
+  assumption is consistent for kappa; its effect on the refractive index is
+  not quantified.
+\item \textbf{Absorption} is the bulk PSAP value in every file, also where
+  the scattering is measured behind a cut.
+\item \textbf{Negative kappa} is allowed. Humidified and ambient products
+  exist only where kappa is not negative.
+\item \textbf{Known fault.} \texttt{coarse\_scattering\_fraction} is missing,
+  where it should be small, in 1490 windows of DISCOVER-AQ Texas, 246 of each
+  SEAC4RS file and 26 of California. No retrieved value depends on it.
+\end{itemize}
+
+\camp{SEAC4RS 2013}{DC-8, V10, two files}
+\begin{itemize}
+\item \textbf{Procedure:} one file per optical sizer; absorption at 470 and
+  532\,nm only; 1\um{} cut as documented.
+\item The UHSAS oversizes above about 255\,nm, drifting with date. The LAS
+  undersizes above 0.3\um. Retrieved products of the two files agree closely.
+\item \textbf{POLARA group} (PI-Neph, POLARA 0.4.0): its kappa is about 1.6
+  times ISARA's. Its water comes from DASH-SP, ISARA's from gamma; they are
+  different measurements.
+\end{itemize}
+
+\camp{KORUS-AQ 2016}{DC-8, V10.1}
+\begin{itemize}
+\item \textbf{Procedure:} scattering at 550 and 700\,nm and absorption at 532
+  and 660\,nm only. Effective nephelometer cut of 2.5\um{} aerodynamic: the
+  header says total, but the nephelometer sees a third to a half of the coarse
+  scattering the LAS reports.
+\item The cut is not pinned down (1.9 to 3.1\um); the imaginary index moves by
+  under 0.35 of its uncertainty across 2.25 to 3.25\um. Where the loss occurs
+  is open.
+\item The LAS counts low on haze flights (factor 1.2 to 1.5).
+\item V10.1 against V10: 5573 windows instead of 5365 (30 of the old ones are
+  lost); median kappa unchanged.
+\end{itemize}
+
+\camp{DISCOVER-AQ 2013 California}{P-3B, V10}
+\begin{itemize}
+\item All sizers lose number (0.54 to 0.69 of five independent references).
+  \textbf{Procedure:} the distribution below 0.2\um{} is multiplied by 1.55.
+\end{itemize}
+
+\camp{DISCOVER-AQ 2013 Texas}{P-3B, V10}
+\begin{itemize}
+\item \textbf{Procedure:} LARGE optics are treated as ambient although the
+  header says standard conditions; total nephelometer, APS for coarse sizes.
+\item The UHSAS counts low by 1.4 to 1.6. The 550\,nm channel reads about 5\%
+  low throughout and is not corrected. In situ extinction is 0.67 of HSRL-2
+  in dry air; unexplained.
+\end{itemize}
+
+\camp{DISCOVER-AQ 2014 Colorado}{P-3B, V10}
+\begin{itemize}
+\item \textbf{Procedure:} optics treated as ambient, as in Texas. The 700\,nm
+  scattering is dropped on all flights (erratic on 8 of 16). Distribution
+  below 0.2\um{} multiplied by 1.25.
+\item The sizers lose number, less than in California.
+\end{itemize}
+
+\camp{ACTIVATE 2020}{HU-25 Falcon, V10.1}
+\begin{itemize}
+\item \textbf{Procedure} (all ACTIVATE years): instrument clocks are aligned
+  per flight day before windowing; the inlet flag is required.
+\item Near closure. The leak flights of 25, 26 and 28 August have no windows.
+\item V10.1: re-merged without interpolated seconds; 1948 of 1955 common
+  windows unchanged.
+\end{itemize}
+
+\camp{ACTIVATE 2021 and 2022}{HU-25 Falcon, V10 and V10.1}
+\begin{itemize}
+\item \textbf{Procedure:} effective nephelometer cut of 3.25\um{} aerodynamic
+  where the header gives a 1\um{} cyclone; sea salt reaches the ``submicron''
+  nephelometers. Why the cut is shifted is open.
+\item 2022 V10.1: re-merged; 79 flights (V10 stored four of them twice as
+  halves). The optical clock lag of 5 February 2022 is poorly known and moves
+  107 windows by 1 to 5\%.
+\end{itemize}
+
+\camp{FIREX-AQ 2019}{DC-8, V10.1}
+\begin{itemize}
+\item \textbf{Procedure:} effective cut of 2.25\um{} (header: 1\um{} cyclone,
+  variables named total); unheated LAS. Six flight days have no retrieval
+  because the archived LAS bins are wrong or absent (16 July, 26, 29, 30 and
+  31 August, 3 September).
+\item \textbf{Kappa is negative in 64\% of the windows that have one.} NOAA's
+  humidified extinction indicates more water at every composition. Which is
+  right is open.
+\item Absorption is the PSAP's. It reads 0.80 of NOAA's photoacoustic value at
+  532\,nm; the difference is noted, not read as a PSAP bias.
+\item Smoke plumes are often shorter than the 60\,s window.
+\item \textbf{POLARA group} (NOAA LiNeph, POLARA 0.5.0, new in V10.1): shares
+  scattering level and absorption with ISARA; its kappa (NOAA extinction)
+  disagrees with ISARA's; fine radius 15\% below the sizers; 478 of 1302
+  records flagged for uncertain timing.
+\end{itemize}
+
+\camp{PACE-PAX 2024}{CIRPAS Twin Otter, V10}
+\begin{itemize}
+\item \textbf{Procedure:} no mobility sizer. The APS supplies sizes above
+  0.95\um{} (density 1.8 assumed). Absorption from a TAP at 465, 520 and
+  640\,nm. Total nephelometer only.
+\item The ``dry'' state is the sampled one (median RH 40\%, above 45\% for
+  29\% of the time); scattering is not adjusted to a common dry RH.
+\item Gamma exists 42\% of the time. The UHSAS reads low; its last bin is not
+  used. Cloud threshold raised to 0.01\,g\,m$^{-3}$; no liquid water probe on
+  29 August and 3 September.
+\end{itemize}
+
+\camp{ASIA-AQ 2024}{DC-8, V10}
+\begin{itemize}
+\item \textbf{Procedure: no kappa and no humidified or ambient products}
+  (\texttt{isara.retrieve\_kappa = false}); gamma is used nowhere. LARGE's gamma is
+  5 to 8 times too low for the composition (0.06 at an inorganic fraction of
+  0.5 to 0.6; 0.34 on SEAC4RS, 0.48 on KORUS-AQ). The cause cannot be found
+  from the archive, which holds no nephelometer RH.
+\item A kappa from AMS composition (median 0.36) is possible. It is not used,
+  so that composition stays an independent check on the retrieval (closure).
+\item The total nephelometer reads about 15\% low at 700\,nm; the submicron
+  one is used. The UHSAS reads low above 0.2\um{} (amplitude 1.56).
+\item Strongest absorption of the set: measured single-scattering albedo
+  0.88 at 550\,nm (median), imaginary index 0.021.
+\end{itemize}
+
+\camp{Not produced}{}
+\begin{itemize}
+\item DISCOVER-AQ 2011: no file in this version. AEROMMA 2023: no nephelometer
+  or PSAP on board.
+\end{itemize}
+
+\end{multicols}
+\end{document}

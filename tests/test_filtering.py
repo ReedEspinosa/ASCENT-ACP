@@ -87,6 +87,21 @@ def test_dry_reference_rh_is_the_rh_of_the_dry_scattering():
     assert np.allclose(filtering.derive_optical_columns(humid, cfg)["RH_dry_ref"], 40.0)
 
 
+def test_without_kappa_nothing_is_derived_from_gamma():
+    cfg = make_cfg()
+    cfg.isara.retrieve_kappa = False
+    humid = make_df(**{P_OPT + "RH_Sc_submicron": 60.0})
+    opt = filtering.derive_optical_columns(humid, cfg)
+    # the dry scattering is as sampled, and its RH is the sample RH
+    assert np.allclose(opt["Sc450_dry"], 50.0)
+    assert np.allclose(opt["RH_dry_ref"], 60.0)
+    # no wet or ambient target, so no kappa is attempted
+    assert opt["Sc550_wet"].isna().all()
+    assert all(opt[c].isna().all() for c in opt.columns if c.endswith("_amb") and c.startswith("Sc"))
+    # the archived gamma is still carried as an observation
+    assert np.allclose(opt["gamma"], 0.3)
+
+
 def test_cloud_mask_padding():
     cfg = make_cfg()
     n_cdp = np.zeros(30)

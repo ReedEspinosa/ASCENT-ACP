@@ -105,6 +105,17 @@ from .windows import psd_col_name
 _COORD_NAMES = ("latitude", "longitude", "altitude")
 
 
+def _no_kappa_note(cfg):
+    """Text added to the root comment and to kappa where the file carries no
+    kappa (isara.retrieve_kappa = false); empty otherwise."""
+    if cfg.isara.retrieve_kappa:
+        return ""
+    return (" No kappa and no humidified or ambient products in this file "
+            "(isara.retrieve_kappa = false): those variables hold fill, and the "
+            "dry scattering is as sampled, not adjusted with gamma."
+            + (f" Reason: {cfg.isara.kappa_note}" if cfg.isara.kappa_note else ""))
+
+
 def wavelength_union(ch):
     """Sorted union of every wavelength (nm) appearing in the output."""
     return sorted({int(x) for x in
@@ -904,7 +915,8 @@ def _write_root(w, df, cfg, fgrid, meta, basis_state=None):
                     + (_BASIS_NOTE_AMBIENT if basis_state is not None and basis_state.converted
                        else _BASIS_NOTE_NATIVE)
                     + (f" Nephelometer cut: {cfg.psd.impactor_note}"
-                       if cfg.psd.impactor_note else "")),
+                       if cfg.psd.impactor_note else "")
+                    + _no_kappa_note(cfg)),
         "flight_segmentation": fg.source,
         "n_rows_dropped_outside_flights": int(fg.n_dropped),
         "dropped_rows_note": (
@@ -935,6 +947,8 @@ def _write_root(w, df, cfg, fgrid, meta, basis_state=None):
                               else "as archived (per-variable measurement_conditions)"),
         "impactor_rho_gcm3": float(cfg.psd.impactor_rho_gcm3),
         **({"impactor_note": cfg.psd.impactor_note} if cfg.psd.impactor_note else {}),
+        "kappa_retrieved": "yes" if cfg.isara.retrieve_kappa else "no",
+        **({"kappa_note": cfg.isara.kappa_note} if cfg.isara.kappa_note else {}),
         "isara_forward_engine": cfg.isara.forward_engine,
         "isara_estimator": cfg.isara.estimator,
         "config_json": cfg.to_json(),
@@ -1647,7 +1661,8 @@ def _write_retrievals(w, results_df, grid, cfg, win_idx, basis=None):
          "target (ratio objective). The search grid extends slightly "
          "negative (isara.kappa_min): negative values are effective "
          "(enhancement target below 1) and humidified products are only "
-         "computed for kappa >= 0. " + ref_note + ". " + state_note),
+         "computed for kappa >= 0. " + ref_note + ". " + state_note
+         + _no_kappa_note(cfg)),
         ("refractive_index_real_wet", "wet_RRI_unitless", "1",
          "real refractive index of the wet state", mix_note),
         ("refractive_index_imag_wet", "wet_IRI_unitless", "1",

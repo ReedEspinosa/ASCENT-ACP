@@ -292,6 +292,11 @@ def _check_bundle_kappa(bundle, cfg, path):
             f"{path} was retrieved with isara.kappa_dry_reference = {made!r} but the config "
             f"now says {cfg.isara.kappa_dry_reference!r}; set it to {made!r} to export this "
             "bundle as it is, or rerun from the retrieve stage")
+    had = bool(json.loads(bundle.get("config_json") or "{}").get("isara", {}).get("retrieve_kappa", True))
+    if had != bool(cfg.isara.retrieve_kappa):
+        raise ValueError(
+            f"{path} was retrieved with isara.retrieve_kappa = {had} but the config now says "
+            f"{bool(cfg.isara.retrieve_kappa)}; rerun from the retrieve stage")
 
 
 def stage_polara(cfg, force=False):

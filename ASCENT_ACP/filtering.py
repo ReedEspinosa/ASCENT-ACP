@@ -44,13 +44,24 @@ def derive_optical_columns(df, cfg):
     # the scattering is gamma-adjusted down to it (below). The kappa fit and
     # the wet / ambient states count their growth from this state
     # (isara.kappa_dry_reference).
-    out["RH_dry_ref"] = rh.clip(upper=flt.dry_ref_rh)
+    use_gamma = cfg.isara.retrieve_kappa
+    if not use_gamma:
+        # isara.retrieve_kappa = false: gamma is not trusted, so nothing is
+        # derived from it. The dry scattering stays as sampled, and the wet
+        # and ambient targets below are missing (no kappa is attempted).
+        out["RH_dry_ref"] = rh
+        gamma = pd.Series(np.nan, index=df.index)
+    else:
+        out["RH_dry_ref"] = rh.clip(upper=flt.dry_ref_rh)
 
     for wvl, suffix in ch.sca_suffixes.items():
         sc = df[varmap.resolve(df, suffix)]
-        needs_drying = rh > flt.dry_ref_rh
-        dried = gamma_adjust_scattering(sc, gamma, rh, flt.dry_ref_rh)
-        out[f"Sc{wvl}_dry"] = sc.where(~needs_drying, dried)
+        if use_gamma:
+            needs_drying = rh > flt.dry_ref_rh
+            dried = gamma_adjust_scattering(sc, gamma, rh, flt.dry_ref_rh)
+            out[f"Sc{wvl}_dry"] = sc.where(~needs_drying, dried)
+        else:
+            out[f"Sc{wvl}_dry"] = sc
     # Humidified scattering for the kappa retrieval (gamma-synthesized; the
     # merged dataset has no directly measured high-RH nephelometer channel)
     wet_wvl = str(cfg.channels.wet_wvl_sca[0])

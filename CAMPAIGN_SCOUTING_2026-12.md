@@ -12,7 +12,7 @@ product on 2026-12-18 (V10); the other two are not. Scripts and full outputs: `p
 | Hygroscopicity | gamma 550 nm | gamma 550 nm, present 42% of the time | extinction at ~79% and ~84% RH, 664 nm |
 | Sizes | SMPS 3-94 nm, UHSAS 59-1054 nm, APS | UHSAS, APS; no mobility sizer | merged NMASS + UHSAS 3-1070 nm |
 | Windows passing QC | 5244 | 1655 | not merged |
-| Ready? | runs today; kappa not trustworthy | V10 produced 2026-12-18 | needs an extinction-based path and a choice for absorption |
+| Ready? | V10 produced 2026-12-17, without kappa | V10 produced 2026-12-18 | needs an extinction-based path and a choice for absorption |
 
 ## ASIA-AQ
 
@@ -31,6 +31,15 @@ Follow-up 2026-12-17 (`processing_logs/asiaaq_deepdive_20261217/`):
    cause cannot be found from the files, which hold neither nephelometer RH.
    Dry products do not use gamma. No kappa or ambient product until LARGE
    has looked at it.
+   **Decision 2026-12-17 (Reed): the ASIA-AQ product is dry only.** Other
+   sources of kappa in the files: the CCN counters (0.5-0.7, but at a critical
+   diameter of about 50 nm and at supersaturation) and AMS composition by
+   volume mixing (median 0.36, nearly every window, the right size range).
+   The AMS route is an option and is not used: composition stays an
+   independent check on the retrieval (closure). Untested: how well it
+   predicts the measured kappa on KORUS-AQ and SEAC4RS. No DASH-SP and no
+   humidified extinction on board. The files hold no nephelometer RH, so
+   gamma cannot be recomputed.
 2. **The total nephelometer reads about 15% low at 700 nm (confirmed).**
    Submicron/total is 1.03 at 450 and 550 nm and 1.21 at 700; submicron
    cannot exceed total, and the total instrument's spectral curvature is the

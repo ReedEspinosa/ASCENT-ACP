@@ -365,6 +365,15 @@ class IsaraConfig:
     # by campaign in V9) and an ambient state that is grown even where the
     # ambient RH is at or below the nephelometer RH.
     kappa_dry_reference: str = "nephelometer"
+    # False: no kappa and no humidified or ambient products, for a campaign
+    # whose humidified scattering (gamma) cannot be trusted. gamma is then
+    # used nowhere: the wet and ambient scattering targets are missing, so
+    # the kappa step is not attempted, and the dry scattering is taken as
+    # sampled instead of being adjusted to filters.dry_ref_rh. The archived
+    # gamma stays under /observations. kappa_note states the reason and is
+    # exported (root attribute and the comment of kappa).
+    retrieve_kappa: bool = True
+    kappa_note: str = ""
 
 
 @dataclass
