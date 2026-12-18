@@ -70,6 +70,7 @@ merge engine that no longer fills long gaps). 5042 of 5244 windows retrieved on
   `/observations` as archived. Files with kappa gain `kappa_retrieved` = "yes"
   when next exported; nothing else changes for them.
 - A bundle is exported only under the `retrieve_kappa` it was retrieved with.
+- Made with commit df08560 (the file's `ascent_acp_git_sha`).
 - The dry products equal those of the test retrieval of 2026-12-16, which used
   gamma and the frame V2, in 5031 of 5042 windows.
 
